@@ -1268,3 +1268,109 @@ body.privacy-on .sensitive-value {
   .akun-cards-grid,
   .crm-grid { grid-template-columns: 1fr; }
 }
+
+/* ==================== TAHAP 7: PENGATURAN & AUDIT DATA ==================== */
+.set-grid-layout {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.set-main-col,
+.set-side-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.set-rek-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.bca-preview-bar {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--maroon);
+  color: var(--bg-cream);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.82rem;
+}
+.bca-preview-bar strong {
+  color: var(--butter);
+  font-size: 1rem;
+}
+
+.set-save-bar {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.audit-box {
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.audit-ok {
+  background: var(--sage-soft);
+  border: 1px solid #C2D4B8;
+  color: #36502B;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+}
+.audit-warn {
+  background: var(--butter-soft);
+  border: 1px solid var(--butter);
+  color: #6B4D0B;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+}
+.audit-list {
+  margin: 8px 0 6px 18px;
+}
+.audit-samples {
+  font-size: 0.74rem;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #D8B45A;
+  word-break: break-word;
+}
+
+.set-util-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.security-tip {
+  background: var(--bg-cream);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.master-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+@media (max-width: 960px) {
+  .set-grid-layout,
+  .set-rek-grid { grid-template-columns: 1fr; }
+}
