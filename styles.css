@@ -562,3 +562,297 @@ body.privacy-on .sensitive-value {
 
   .toast { bottom: 82px; left: 16px; right: 16px; text-align: center; }
 }
+
+/* ==================== TAHAP 4: DASHBOARD & MANAJEMEN KAS ==================== */
+.dash-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.dash-greeting {
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--maroon);
+}
+
+.dash-meta { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
+
+.dash-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.clay-select {
+  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.clay-select:focus { outline: none; border-color: var(--maroon); }
+
+.dash-alert {
+  background: var(--butter-soft);
+  border: 1px solid var(--butter);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.dash-alert-left { display: flex; align-items: center; gap: 12px; }
+.dash-alert-icon {
+  width: 38px; height: 38px; border-radius: 11px;
+  background: var(--butter); color: var(--maroon-dark);
+  display: grid; place-items: center; flex-shrink: 0;
+}
+.dash-alert-title { font-size: 0.9rem; font-weight: 700; color: var(--maroon-dark); }
+.dash-alert-sub { font-size: 0.78rem; color: #785B17; }
+.btn-alert-action {
+  border: none; background: var(--maroon); color: var(--bg-cream);
+  padding: 8px 14px; border-radius: 10px; font-family: inherit;
+  font-size: 0.8rem; font-weight: 600; cursor: pointer;
+}
+
+.dash-info-banner {
+  background: var(--sage-soft);
+  border: 1px solid #C8D9BE;
+  color: #3B5230;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  font-size: 0.82rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  line-height: 1.45;
+}
+.dash-info-banner svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+.dash-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 20px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+.spinner {
+  width: 22px; height: 22px;
+  border: 3px solid var(--border);
+  border-top-color: var(--maroon);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.dash-body { display: flex; flex-direction: column; gap: 18px; }
+
+/* KPI Grid */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  box-shadow: var(--shadow-card);
+  border-top: 4px solid var(--border);
+}
+.kpi-card.maroon-accent { border-top-color: var(--maroon); }
+.kpi-card.terracotta-accent { border-top-color: var(--terracotta); }
+.kpi-card.sage-accent { border-top-color: var(--sage); }
+.kpi-card.butter-accent { border-top-color: var(--butter); }
+
+.kpi-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 0.78rem; font-weight: 600; color: var(--text-muted);
+}
+.kpi-icon {
+  width: 32px; height: 32px; border-radius: 10px;
+  display: grid; place-items: center;
+}
+.kpi-icon svg { width: 17px; height: 17px; }
+.kpi-icon.maroon { background: var(--maroon-soft); color: var(--maroon); }
+.kpi-icon.terracotta { background: var(--terracotta-soft); color: #A64D34; }
+.kpi-icon.sage { background: var(--sage-soft); color: #4A693E; }
+.kpi-icon.butter { background: var(--butter-soft); color: #8A640E; }
+.kpi-icon.blush { background: var(--blush-soft); color: var(--maroon); }
+
+.kpi-val {
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin: 10px 0 6px;
+}
+.kpi-foot { font-size: 0.75rem; color: var(--text-muted); }
+
+/* Charts & Layout Grids */
+.grid-2-charts,
+.grid-2-bottom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.grid-kas-layout {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.stack-side { display: flex; flex-direction: column; gap: 16px; }
+
+.section-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; margin-bottom: 14px; flex-wrap: wrap;
+}
+.section-head.compact { margin-bottom: 12px; }
+.section-title { font-family: var(--font-serif); font-size: 1.05rem; color: var(--maroon); }
+.section-sub { font-size: 0.76rem; color: var(--text-muted); margin-top: 2px; }
+
+.chart-wrap { position: relative; height: 240px; width: 100%; }
+
+.total-kas-pill {
+  background: var(--bg-sand);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  display: flex; gap: 6px; align-items: center;
+}
+.total-kas-pill strong { color: var(--maroon); }
+
+/* Tabel Clay */
+.table-scroll { overflow-x: auto; }
+.max-h-table { max-height: 290px; overflow-y: auto; }
+.clay-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.clay-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  padding: 8px 10px;
+  border-bottom: 1.5px solid var(--border);
+  white-space: nowrap;
+}
+.clay-table td {
+  padding: 10px;
+  border-bottom: 1px solid #F3ECE1;
+  white-space: nowrap;
+}
+.clay-table .num { text-align: right; }
+.font-bold { font-weight: 700; }
+.text-sage { color: #4A693E; }
+.text-terracotta { color: #B44D35; }
+.empty-cell { text-align: center; color: var(--text-muted); padding: 24px !important; }
+
+/* Kotak Pelindung Dana BCA */
+.bca-shield-card {
+  background: linear-gradient(135deg, var(--maroon) 0%, #522328 100%);
+  color: var(--bg-cream);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-soft);
+}
+.bca-shield-top {
+  display: flex; align-items: center; justify-content: space-between;
+}
+.bca-shield-top svg { width: 20px; height: 20px; color: var(--butter); }
+.bca-total {
+  font-family: var(--font-serif);
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--butter);
+  margin: 4px 0;
+}
+.bca-caption { font-size: 0.75rem; opacity: 0.8; margin-bottom: 14px; }
+.bca-breakdown {
+  background: rgba(251, 247, 240, 0.1);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.bca-row {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 0.8rem;
+}
+
+/* Panel Ibu Intan */
+.ibu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.ibu-stat {
+  background: var(--bg-cream);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.ibu-stat span { font-size: 0.72rem; color: var(--text-muted); }
+.ibu-stat strong { font-size: 0.92rem; }
+.ibu-stat.highlight { background: var(--blush-soft); border-color: var(--blush); }
+.ibu-stat.highlight strong { color: var(--maroon); }
+
+/* Kalkulator Alokasi Profit */
+.alokasi-summary {
+  background: var(--bg-cream);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 8px;
+  margin-bottom: 14px;
+}
+.alok-line {
+  display: flex; justify-content: space-between; font-size: 0.84rem;
+}
+.alok-line.total {
+  padding-top: 8px; border-top: 1px dashed var(--border);
+  font-weight: 700; color: var(--maroon);
+}
+
+.alokasi-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.alok-box {
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+.alok-box.sage { background: var(--sage-soft); color: #39542E; }
+.alok-box.maroon { background: var(--maroon-soft); color: var(--maroon); }
+.alok-box.butter { background: var(--butter-soft); color: #78560B; }
+.alok-tag { font-size: 0.72rem; font-weight: 700; margin-bottom: 4px; }
+.alok-num { font-size: 0.95rem; font-weight: 800; }
+
+@media (max-width: 1120px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-kas-layout { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 820px) {
+  .grid-2-charts,
+  .grid-2-bottom,
+  .alokasi-cards { grid-template-columns: 1fr; }
+  .kpi-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi-val { font-size: 1.18rem; }
+}
