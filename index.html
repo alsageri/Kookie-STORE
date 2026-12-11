@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kookie Store Hub — v3.0</title>
+  <title>Kookie Store Hub — v3.1</title>
   <meta name="theme-color" content="#6E353B" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -27,30 +27,49 @@
         <div class="brand-logo">K</div>
         <div>
           <h1 class="brand-title">Kookie Store Hub</h1>
-          <p class="brand-sub">v3.0 Realtime Edition &bull; Supabase Cloud</p>
+          <p class="brand-sub">v3.1 Realtime &bull; Supabase Cloud</p>
         </div>
       </div>
 
       <div id="loginAlert" class="alert-box hidden"></div>
 
       <form id="loginForm" class="login-form">
-        <details id="connDetails" class="conn-details" open>
-          <summary>Koneksi Database Supabase (Disimpan di Browser Ini)</summary>
+        <!-- Mode 1: Terhubung Otomatis dari config.js (Tanpa Copas) -->
+        <div id="autoConnBox" class="auto-conn-badge hidden">
+          <div class="auto-conn-left">
+            <span class="live-dot"></span>
+            <div>
+              <div class="auto-conn-label" id="autoConnLabel">Kookie Store (Database Utama)</div>
+              <div class="auto-conn-sub">Terhubung otomatis &bull; Tidak perlu copas URL/Key</div>
+            </div>
+          </div>
+          <button type="button" id="btnShowManualConn" class="btn-chip" title="Atur koneksi manual">Ubah</button>
+        </div>
+
+        <!-- Mode 2: Pilih Database lewat Dropdown (Jika > 1 database di config.js) -->
+        <div id="selectConnBox" class="field-group hidden">
+          <label for="dbPresetSelect">Pilih Database</label>
+          <select id="dbPresetSelect"></select>
+        </div>
+
+        <!-- Mode 3: Fallback Manual (Hanya muncul jika config.js belum diisi atau klik Ubah) -->
+        <details id="connDetails" class="conn-details">
+          <summary>Pengaturan Koneksi Manual (Fallback)</summary>
           <div class="conn-inner">
             <div class="field-group">
               <label for="supaUrlInput">Project URL</label>
-              <input id="supaUrlInput" type="url" placeholder="https://xxxxxxxx.supabase.co" required />
+              <input id="supaUrlInput" type="url" placeholder="https://xxxxxxxx.supabase.co" />
             </div>
             <div class="field-group">
               <label for="supaKeyInput">Publishable Key (atau Anon Public Key)</label>
-              <input id="supaKeyInput" type="text" placeholder="sb_publishable_..." required />
+              <input id="supaKeyInput" type="text" placeholder="sb_publishable_..." />
             </div>
             <div class="conn-actions">
               <button type="button" id="btnTestSupa" class="btn-pill">
                 <i data-lucide="wifi"></i>
                 <span>Tes Koneksi</span>
               </button>
-              <span id="pingStatus" class="field-hint">Tempel Project URL &amp; Publishable Key dari Supabase.</span>
+              <span id="pingStatus" class="field-hint">Tips: Isi <code>config.js</code> 1 kali di GitHub agar tidak perlu copas lagi.</span>
             </div>
           </div>
         </details>
@@ -70,6 +89,31 @@
           </div>
         </div>
 
+        <!-- Blok Keamanan CAPTCHA (Otomatis Visual Canvas atau Cloudflare Turnstile) -->
+        <div id="captchaVisualBox" class="captcha-card">
+          <div class="captcha-head">
+            <label for="captchaInput">Verifikasi Keamanan (CAPTCHA)</label>
+            <span class="badge-pill sage"><i data-lucide="shield-check" style="width:12px;height:12px;"></i> Anti-Bot</span>
+          </div>
+          <div class="captcha-canvas-row">
+            <canvas id="captchaCanvas" width="210" height="54" aria-label="Kode CAPTCHA"></canvas>
+            <button type="button" id="btnRefreshCaptcha" class="btn-pill" title="Ganti kode CAPTCHA">
+              <i data-lucide="refresh-cw"></i>
+              <span>Ganti</span>
+            </button>
+          </div>
+          <input id="captchaInput" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="Ketik 5 karakter pada gambar di atas" required />
+        </div>
+
+        <!-- Widget Cloudflare Turnstile (Otomatis tampil jika turnstileSiteKey diisi di config.js) -->
+        <div id="captchaTurnstileBox" class="captcha-card hidden">
+          <div class="captcha-head">
+            <label>Verifikasi Cloudflare Turnstile</label>
+            <span class="badge-pill maroon">Server Verified</span>
+          </div>
+          <div id="turnstileWidget" class="captcha-turnstile-wrap"></div>
+        </div>
+
         <button type="submit" id="btnLoginSubmit" class="btn-primary full-width">
           <span>Masuk ke Dashboard</span>
           <i data-lucide="arrow-right"></i>
@@ -86,7 +130,7 @@
         <div class="brand-logo sm">K</div>
         <div>
           <div class="sidebar-title">Kookie Store</div>
-          <div class="sidebar-ver">Hub v3.0 Realtime</div>
+          <div class="sidebar-ver">Hub v3.1 Realtime</div>
         </div>
       </div>
 
@@ -247,7 +291,8 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <!-- Kookie Store Hub v3.0 Modules -->
+  <!-- Kookie Store Hub v3.1 Modules -->
+  <script src="config.js"></script>
   <script src="app.js"></script>
   <script src="dashboard.js"></script>
   <script src="kas.js"></script>

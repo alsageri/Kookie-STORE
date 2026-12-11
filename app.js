@@ -92,12 +92,44 @@ window.KookieApp = {
     this.modules[tabName] = renderFn;
   },
 
+  getConfiguredDatabases() {
+    const cfg = window.KOOKIE_CONFIG || {};
+    const list = Array.isArray(cfg.databases) ? cfg.databases : [];
+    return list.filter(db => {
+      const u = String(db.url || '').trim();
+      const k = String(db.publishableKey || db.key || '').trim();
+      return u.startsWith('https://') && !u.includes('TEMPEL_') && k.length > 10 && !k.includes('TEMPEL_');
+    }).map(db => ({
+      id: db.id || db.label || db.url,
+      label: db.label || db.url,
+      url: String(db.url).trim().replace(/\/+$/, ''),
+      publishableKey: String(db.publishableKey || db.key).trim()
+    }));
+  },
+
+  getActivePreset() {
+    const presets = this.getConfiguredDatabases();
+    if (!presets.length) return null;
+    const savedId = localStorage.getItem('kookie_supa_preset_id');
+    return presets.find(p => p.id === savedId) || presets[0];
+  },
+
   getSupaUrl() {
-    return (localStorage.getItem(STORAGE_KEYS.SUPA_URL) || '').trim().replace(/\/+$/, '');
+    const manual = (localStorage.getItem(STORAGE_KEYS.SUPA_URL) || '').trim().replace(/\/+$/, '');
+    const preset = this.getActivePreset();
+    if (preset && localStorage.getItem('kookie_manual_override') !== '1') {
+      return preset.url;
+    }
+    return manual || (preset ? preset.url : '');
   },
 
   getSupaKey() {
-    return (localStorage.getItem(STORAGE_KEYS.SUPA_KEY) || '').trim();
+    const manual = (localStorage.getItem(STORAGE_KEYS.SUPA_KEY) || '').trim();
+    const preset = this.getActivePreset();
+    if (preset && localStorage.getItem('kookie_manual_override') !== '1') {
+      return preset.publishableKey;
+    }
+    return manual || (preset ? preset.publishableKey : '');
   },
 
   initClient(url, key) {
@@ -765,8 +797,21 @@ window.KookieApp = {
     this.state.userEmail = '';
     document.getElementById('appView').classList.add('hidden');
     document.getElementById('loginView').classList.remove('hidden');
+    resetCaptchaState();
     if (reason) showLoginAlert(reason);
   }
+};
+
+// ==================== STATE CAPTCHA & BRUTE-FORCE PROTECTION ====================
+
+const authSecurity = {
+  captchaCode: '',
+  turnstileSiteKey: '',
+  turnstileWidgetId: null,
+  turnstileToken: '',
+  failCount: 0,
+  lockUntil: 0,
+  lockTimer: null
 };
 
 // ==================== BOOTSTRAP & EVENT BINDINGS ====================
@@ -774,18 +819,252 @@ window.KookieApp = {
 document.addEventListener('DOMContentLoaded', () => {
   if (window.lucide) lucide.createIcons();
   initPrivacyMode();
+  initConnectionUI();
+  initCaptchaUI();
   bindCoreEvents();
   bootstrapSupabaseSession();
 });
 
-function bindCoreEvents() {
-  const savedUrl = KookieApp.getSupaUrl();
-  const savedKey = KookieApp.getSupaKey();
-  if (savedUrl) document.getElementById('supaUrlInput').value = savedUrl;
-  if (savedKey) document.getElementById('supaKeyInput').value = savedKey;
-  if (savedUrl && savedKey) {
-    document.getElementById('connDetails').removeAttribute('open');
+function initConnectionUI() {
+  const presets = KookieApp.getConfiguredDatabases();
+  const autoBox = document.getElementById('autoConnBox');
+  const autoLabel = document.getElementById('autoConnLabel');
+  const selectBox = document.getElementById('selectConnBox');
+  const selectEl = document.getElementById('dbPresetSelect');
+  const manualDetails = document.getElementById('connDetails');
+  const urlInp = document.getElementById('supaUrlInput');
+  const keyInp = document.getElementById('supaKeyInput');
+
+  const isManualOverride = localStorage.getItem('kookie_manual_override') === '1';
+
+  if (presets.length === 1 && !isManualOverride) {
+    const p = presets[0];
+    autoLabel.textContent = p.label;
+    autoBox.classList.remove('hidden');
+    selectBox.classList.add('hidden');
+    manualDetails.classList.add('hidden');
+    urlInp.value = p.url;
+    keyInp.value = p.publishableKey;
+  } else if (presets.length > 1 && !isManualOverride) {
+    const active = KookieApp.getActivePreset();
+    selectEl.innerHTML = presets.map(p =>
+      `<option value="${KookieApp.escapeHtml(p.id)}" ${active && p.id === active.id ? 'selected' : ''}>${KookieApp.escapeHtml(p.label)}</option>`
+    ).join('');
+    selectBox.classList.remove('hidden');
+    autoBox.classList.add('hidden');
+    manualDetails.classList.add('hidden');
+    if (active) {
+      urlInp.value = active.url;
+      keyInp.value = active.publishableKey;
+    }
+  } else {
+    autoBox.classList.add('hidden');
+    selectBox.classList.add('hidden');
+    manualDetails.classList.remove('hidden');
+    const savedUrl = KookieApp.getSupaUrl();
+    const savedKey = KookieApp.getSupaKey();
+    if (savedUrl) urlInp.value = savedUrl;
+    if (savedKey) keyInp.value = savedKey;
+    if (!savedUrl || !savedKey) {
+      manualDetails.setAttribute('open', '');
+    } else {
+      manualDetails.removeAttribute('open');
+    }
   }
+}
+
+function initCaptchaUI() {
+  const cfg = window.KOOKIE_CONFIG || {};
+  const siteKey = String(cfg.turnstileSiteKey || '').trim();
+  const visualBox = document.getElementById('captchaVisualBox');
+  const visualInp = document.getElementById('captchaInput');
+  const tsBox = document.getElementById('captchaTurnstileBox');
+
+  if (siteKey) {
+    authSecurity.turnstileSiteKey = siteKey;
+    visualBox.classList.add('hidden');
+    visualInp.removeAttribute('required');
+    tsBox.classList.remove('hidden');
+    loadCloudflareTurnstile(siteKey);
+  } else {
+    authSecurity.turnstileSiteKey = '';
+    tsBox.classList.add('hidden');
+    visualBox.classList.remove('hidden');
+    visualInp.setAttribute('required', '');
+    generateVisualCaptcha();
+  }
+}
+
+function generateVisualCaptcha() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 5; i++) {
+    code += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  authSecurity.captchaCode = code;
+
+  const canvas = document.getElementById('captchaCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // Background gradasi hangat
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, '#FFFDF9');
+  grad.addColorStop(1, '#F3E9DD');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Garis gangguan melengkung
+  const strokePalette = ['#C8B5A2', '#D9A79A', '#A8BA9F', '#D8C39A'];
+  for (let i = 0; i < 5; i++) {
+    ctx.strokeStyle = strokePalette[i % strokePalette.length];
+    ctx.lineWidth = 1.2 + Math.random();
+    ctx.beginPath();
+    ctx.moveTo(Math.random() * 30, Math.random() * h);
+    ctx.bezierCurveTo(
+      w * 0.35, Math.random() * h,
+      w * 0.65, Math.random() * h,
+      w - Math.random() * 20, Math.random() * h
+    );
+    ctx.stroke();
+  }
+
+  // Titik noise
+  for (let i = 0; i < 42; i++) {
+    ctx.fillStyle = strokePalette[i % strokePalette.length];
+    ctx.beginPath();
+    ctx.arc(Math.random() * w, Math.random() * h, 1 + Math.random() * 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Karakter terdistorsi
+  const textPalette = ['#6E353B', '#2D2320', '#455F3A', '#8F321B', '#55262B'];
+  for (let i = 0; i < code.length; i++) {
+    ctx.save();
+    const x = 26 + i * 36 + (Math.random() * 6 - 3);
+    const y = 34 + (Math.random() * 10 - 5);
+    const angle = (Math.random() - 0.5) * 0.48;
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.font = `700 ${25 + Math.floor(Math.random() * 5)}px "Plus Jakarta Sans", Georgia, sans-serif`;
+    ctx.fillStyle = textPalette[i % textPalette.length];
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(code[i], 0, 0);
+    ctx.restore();
+  }
+
+  const inp = document.getElementById('captchaInput');
+  if (inp) inp.value = '';
+}
+
+function loadCloudflareTurnstile(siteKey) {
+  const renderWidget = () => {
+    const container = document.getElementById('turnstileWidget');
+    if (!container || !window.turnstile) return;
+    container.innerHTML = '';
+    authSecurity.turnstileToken = '';
+    authSecurity.turnstileWidgetId = window.turnstile.render(container, {
+      sitekey: siteKey,
+      theme: 'light',
+      callback: (token) => { authSecurity.turnstileToken = token; },
+      'expired-callback': () => { authSecurity.turnstileToken = ''; },
+      'error-callback': () => { authSecurity.turnstileToken = ''; }
+    });
+  };
+
+  if (window.turnstile) {
+    renderWidget();
+    return;
+  }
+
+  const script = document.createElement('script');
+  script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  script.async = true;
+  script.defer = true;
+  script.onload = renderWidget;
+  document.head.appendChild(script);
+}
+
+function resetCaptchaState() {
+  if (authSecurity.turnstileSiteKey) {
+    authSecurity.turnstileToken = '';
+    if (window.turnstile && authSecurity.turnstileWidgetId !== null) {
+      try { window.turnstile.reset(authSecurity.turnstileWidgetId); } catch (_) {}
+    }
+  } else {
+    generateVisualCaptcha();
+  }
+}
+
+function registerLoginFailure() {
+  authSecurity.failCount += 1;
+  resetCaptchaState();
+
+  if (authSecurity.failCount >= 5) {
+    authSecurity.lockUntil = Date.now() + 30000;
+    authSecurity.failCount = 0;
+    startLockoutCountdown();
+  }
+}
+
+function startLockoutCountdown() {
+  const btn = document.getElementById('btnLoginSubmit');
+  clearInterval(authSecurity.lockTimer);
+
+  const tick = () => {
+    const rem = Math.ceil((authSecurity.lockUntil - Date.now()) / 1000);
+    if (rem <= 0) {
+      clearInterval(authSecurity.lockTimer);
+      authSecurity.lockUntil = 0;
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<span>Masuk ke Dashboard</span><i data-lucide="arrow-right"></i>';
+        if (window.lucide) lucide.createIcons();
+      }
+      return;
+    }
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span>Terlalu banyak percobaan (${rem}d)</span>`;
+    }
+  };
+  tick();
+  authSecurity.lockTimer = setInterval(tick, 1000);
+}
+
+function bindCoreEvents() {
+  const btnShowManual = document.getElementById('btnShowManualConn');
+  if (btnShowManual) {
+    btnShowManual.addEventListener('click', () => {
+      const details = document.getElementById('connDetails');
+      details.classList.toggle('hidden');
+      if (!details.classList.contains('hidden')) {
+        details.setAttribute('open', '');
+      }
+    });
+  }
+
+  const dbSelect = document.getElementById('dbPresetSelect');
+  if (dbSelect) {
+    dbSelect.addEventListener('change', (e) => {
+      const id = e.target.value;
+      localStorage.setItem('kookie_supa_preset_id', id);
+      localStorage.removeItem('kookie_manual_override');
+      const preset = KookieApp.getConfiguredDatabases().find(p => p.id === id);
+      if (preset) {
+        document.getElementById('supaUrlInput').value = preset.url;
+        document.getElementById('supaKeyInput').value = preset.publishableKey;
+      }
+    });
+  }
+
+  const btnRefCap = document.getElementById('btnRefreshCaptcha');
+  if (btnRefCap) btnRefCap.addEventListener('click', generateVisualCaptcha);
+  const capCanvas = document.getElementById('captchaCanvas');
+  if (capCanvas) capCanvas.addEventListener('click', generateVisualCaptcha);
 
   document.getElementById('btnTogglePass').addEventListener('click', () => {
     const inp = document.getElementById('passwordInput');
@@ -892,35 +1171,93 @@ async function handleSupabaseLogin(e) {
   e.preventDefault();
   hideLoginAlert();
 
-  const url = document.getElementById('supaUrlInput').value.trim().replace(/\/+$/, '');
-  const key = document.getElementById('supaKeyInput').value.trim();
+  if (Date.now() < authSecurity.lockUntil) {
+    const rem = Math.ceil((authSecurity.lockUntil - Date.now()) / 1000);
+    showLoginAlert(`Terlalu banyak percobaan gagal. Tunggu ${rem} detik.`);
+    return;
+  }
+
+  // 1. Validasi CAPTCHA terlebih dahulu
+  if (authSecurity.turnstileSiteKey) {
+    if (!authSecurity.turnstileToken) {
+      showLoginAlert('Selesaikan verifikasi Cloudflare Turnstile terlebih dahulu.');
+      return;
+    }
+  } else {
+    const typed = (document.getElementById('captchaInput').value || '').trim().toUpperCase();
+    if (!typed || typed !== authSecurity.captchaCode) {
+      showLoginAlert('Kode CAPTCHA salah. Silakan ketik ulang sesuai gambar baru.');
+      registerLoginFailure();
+      return;
+    }
+  }
+
+  // 2. Ambil koneksi aktif (Otomatis dari config.js atau Manual)
+  const manualDetails = document.getElementById('connDetails');
+  const isManualVisible = manualDetails && !manualDetails.classList.contains('hidden');
+  let url = KookieApp.getSupaUrl();
+  let key = KookieApp.getSupaKey();
+
+  if (isManualVisible) {
+    const mUrl = document.getElementById('supaUrlInput').value.trim().replace(/\/+$/, '');
+    const mKey = document.getElementById('supaKeyInput').value.trim();
+    if (mUrl && mKey) {
+      url = mUrl;
+      key = mKey;
+    }
+  }
+
+  if (!url || !key) {
+    showLoginAlert('Koneksi Supabase belum diisi. Isi config.js di GitHub atau buka Pengaturan Koneksi Manual.');
+    return;
+  }
+
   const email = document.getElementById('emailInput').value.trim();
   const password = document.getElementById('passwordInput').value;
   const btn = document.getElementById('btnLoginSubmit');
 
   btn.disabled = true;
-  btn.innerHTML = '<span>Masuk ke Supabase...</span>';
+  btn.innerHTML = '<span>Memverifikasi...</span>';
 
   try {
     KookieApp.initClient(url, key);
-    const { data, error } = await KookieApp.sb.auth.signInWithPassword({ email, password });
+    const signInPayload = { email, password };
+    if (authSecurity.turnstileSiteKey && authSecurity.turnstileToken) {
+      signInPayload.options = { captchaToken: authSecurity.turnstileToken };
+    }
+
+    const { data, error } = await KookieApp.sb.auth.signInWithPassword(signInPayload);
     if (error) {
       showLoginAlert('Login gagal: ' + error.message);
+      registerLoginFailure();
       return;
     }
 
-    localStorage.setItem(STORAGE_KEYS.SUPA_URL, url);
-    localStorage.setItem(STORAGE_KEYS.SUPA_KEY, key);
+    // Jika user mengubah manual berbeda dari preset, simpan override lokal
+    const activePreset = KookieApp.getActivePreset();
+    if (activePreset && url === activePreset.url && key === activePreset.publishableKey) {
+      localStorage.removeItem('kookie_manual_override');
+    } else {
+      localStorage.setItem(STORAGE_KEYS.SUPA_URL, url);
+      localStorage.setItem(STORAGE_KEYS.SUPA_KEY, key);
+      if (activePreset) localStorage.setItem('kookie_manual_override', '1');
+    }
+
+    authSecurity.failCount = 0;
     document.getElementById('passwordInput').value = '';
+    resetCaptchaState();
 
     await enterApp(data.user.email || email);
     KookieApp.showToast('Login berhasil! Realtime aktif.');
   } catch (err) {
     showLoginAlert('Kesalahan koneksi: ' + err.message);
+    registerLoginFailure();
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = '<span>Masuk ke Dashboard</span><i data-lucide="arrow-right"></i>';
-    if (window.lucide) lucide.createIcons();
+    if (Date.now() >= authSecurity.lockUntil) {
+      btn.disabled = false;
+      btn.innerHTML = '<span>Masuk ke Dashboard</span><i data-lucide="arrow-right"></i>';
+      if (window.lucide) lucide.createIcons();
+    }
   }
 }
 

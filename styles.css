@@ -1014,3 +1014,85 @@ body.privacy-on .sensitive-value:hover {
   .hide-xs { display: none; }
   .form-grid-2, .form-grid-3, .form-grid-4 { grid-template-columns: 1fr; }
 }
+
+/* ==================== v3.1: AUTO-CONNECT BADGE & CAPTCHA ==================== */
+.auto-conn-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--sage-soft);
+  border: 1px solid #C2D4B8;
+  border-radius: var(--radius-sm);
+}
+.auto-conn-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.auto-conn-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #2E4724;
+  line-height: 1.2;
+}
+.auto-conn-sub {
+  font-size: 0.71rem;
+  color: #4D6A40;
+}
+
+.captcha-card {
+  background: var(--bg-cream);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.captcha-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.captcha-head label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--maroon);
+}
+.captcha-canvas-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#captchaCanvas {
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: #FFFDF9;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.captcha-card input {
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 11px;
+  font-size: 0.88rem;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+  text-transform: uppercase;
+  outline: none;
+}
+.captcha-card input:focus {
+  border-color: var(--maroon);
+}
+.captcha-turnstile-wrap {
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
