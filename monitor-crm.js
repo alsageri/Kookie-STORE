@@ -121,6 +121,22 @@
       if (act === 'edit-master') {
         const m = masters.find(x => Number(x.id) === Number(btn.dataset.mid));
         if (m) openMasterNfModal(m);
+      } else if (act === 'renew-master') {
+        const m = masters.find(x => Number(x.id) === Number(btn.dataset.mid));
+        if (m && window.KookieTx) {
+          window.KookieTx.openCreate({
+            kategori_transaksi: 'Stock',
+            nama_pihak: 'Netflix Induk (Perpanjangan Bulanan)',
+            nama_produk: 'NETFLIX',
+            durasi: '1 Bulan',
+            email_akun: m.email_akun,
+            password: '',
+            nominal: Number(m.modal_siklus) || 186000,
+            arus_kas: 'Keluar',
+            metode_bayar: 'Bank Jago',
+            catatan: `Perpanjang siklus bulanan ${m.email_akun}`
+          });
+        }
       } else if (act === 'reg-master') {
         openMasterNfModal({ email_akun: btn.dataset.email, password: btn.dataset.pass || '', status_induk: 'Aktif', modal_siklus: 186000 });
       } else if (act === 'fill-slot') {
@@ -128,10 +144,24 @@
           kategori_transaksi: 'Order',
           nama_produk: 'NETFLIX',
           email_akun: btn.dataset.email,
-          password: btn.dataset.pass,
+          password: 'OTP (Send Code)',
           profile: btn.dataset.profile,
           pin: btn.dataset.pin,
           metode_bayar: 'QRIS Kookies Store (Transit)'
+        });
+      } else if (act === 'refund-cust') {
+        const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
+        if (!tx) return;
+        window.KookieTx && window.KookieTx.openCreate({
+          kategori_transaksi: 'Refund Customer',
+          nama_pihak: tx.nama_pihak,
+          no_wa: tx.no_wa,
+          nama_produk: tx.nama_produk,
+          email_akun: tx.email_akun || '',
+          nominal: Number(tx.nominal) || 0,
+          arus_kas: 'Keluar',
+          metode_bayar: 'Bank Jago',
+          catatan: `Refund dari ${tx.kode}${tx.profile && tx.profile !== '-' ? ' (' + tx.profile + ')' : ''}`
         });
       } else if (act === 'buy-stock') {
         const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
@@ -238,8 +268,15 @@
           if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) {
             omzetSiklus += nom;
           }
+        } else if (k === 'refund customer') {
+          omzetTotal -= nom;
+          if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) {
+            omzetSiklus -= nom;
+          }
         } else if (k === 'stock') {
           modalTotal += nom;
+        } else if (k === 'refund supplier') {
+          modalTotal -= nom;
         }
       });
       const selisihBep = omzetSiklus - modal;
@@ -252,15 +289,16 @@
             <div class="nf-head-flex">
               <div>
                 <strong class="sensitive-value">${esc(m.email_akun)}</strong>
-                <small class="muted sensitive-value" style="margin-left:6px;">Pass: ${esc(m.password || '-')}</small>
+                ${m.password ? `<small class="muted sensitive-value" style="margin-left:6px;">Pass Admin: ${esc(m.password)}</small>` : `<small class="muted" style="margin-left:6px;">Mode OTP</small>`}
                 <span class="badge-pill ${hasPrivate ? 'maroon' : 'sage'}" style="margin-left:6px;">${hasPrivate ? 'Mode Private' : 'Mode Normal'}</span>
                 <span class="badge-pill ${bebanEfektif > maxCap ? 'terracotta' : 'butter'}">${activeForEmail.length} user (Efektif ${bebanEfektif}/${maxCap})</span>
               </div>
               <div class="nf-metrics-inline">
-                <span>Exp Induk: <b>${esc(m.tgl_exp_induk || '-')}</b></span>
+                <span>Siklus: <b>${esc(m.tgl_mulai_siklus || '-')}</b> &rarr; <b>${esc(m.tgl_exp_induk || '-')}</b></span>
                 <span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>
                 <span class="muted">Laba Cash: <b class="sensitive-value">${fmt(labaCash)}</b></span>
-                <button type="button" class="btn-chip" data-ak-act="edit-master" data-mid="${m.id}"><i data-lucide="pencil"></i> Edit Induk</button>
+                <button type="button" class="btn-chip sage" data-ak-act="renew-master" data-mid="${m.id}" title="Catat bayar bulanan & otomatis perbarui siklus"><i data-lucide="calendar-plus"></i> Perpanjang Induk</button>
+                <button type="button" class="btn-chip" data-ak-act="edit-master" data-mid="${m.id}"><i data-lucide="pencil"></i> Edit</button>
               </div>
             </div>
           </td>
@@ -275,15 +313,16 @@
         const usersInProfile = activeForEmail.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
         usersInProfile.forEach(u => matchedIds.add(u.id));
 
+        const profCls = `nf-prof-${i}`;
         if (usersInProfile.length === 0) {
           rowsHtml += `
-            <tr class="slot-empty-row">
-              <td><b>${esc(pName)}</b> <small class="muted">PIN ${esc(pPin)}</small></td>
+            <tr class="${profCls} nf-slot-empty">
+              <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> <small class="muted">PIN ${esc(pPin)}</small></td>
               <td colspan="4"><span class="badge-pill sage">KOSONG — Siap Dijual</span></td>
               <td class="muted">-</td>
               <td class="num">
                 <button type="button" class="btn-chip maroon" data-ak-act="fill-slot"
-                  data-email="${esc(m.email_akun)}" data-pass="${esc(m.password || '')}"
+                  data-email="${esc(m.email_akun)}" data-pass="OTP (Send Code)"
                   data-profile="${esc(pName)}" data-pin="${esc(pPin)}">
                   <i data-lucide="plus"></i> Isi Slot
                 </button>
@@ -291,19 +330,23 @@
             </tr>
           `;
         } else {
-          usersInProfile.forEach(u => {
+          usersInProfile.forEach((u, uIdx) => {
             const stCls = u.status === 'Aktif' ? 'sage' : 'butter';
             const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
             rowsHtml += `
-              <tr>
-                <td><b>${esc(pName)}</b> <small class="muted">PIN ${esc(u.pin || pPin)}</small></td>
-                <td class="font-bold">${esc(u.nama_pihak || '-')}</td>
+              <tr class="${profCls}${uIdx === 0 ? ' nf-prof-start' : ''}">
+                <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> <small class="muted">PIN ${esc(u.pin || pPin)}</small></td>
+                <td class="font-bold">
+                  ${esc(u.nama_pihak || '-')}
+                  ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+                </td>
                 <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
                 <td>${esc(u.tgl_expired || '-')}</td>
                 <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
                 <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
                 <td class="num" style="white-space:nowrap;">
-                  <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti ke akun Netflix lain (Replace)"><i data-lucide="repeat"></i> Ganti Akun</button>
+                  <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti ke akun Netflix lain (Replace)"><i data-lucide="repeat"></i> Ganti</button>
+                  <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}" title="Refund Customer & kosongkan slot"><i data-lucide="undo-2"></i></button>
                   <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
                   ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
                   <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
@@ -319,15 +362,19 @@
       unmatched.forEach(u => {
         const stCls = u.status === 'Aktif' ? 'sage' : 'butter';
         rowsHtml += `
-          <tr>
-            <td><span class="badge-pill butter">${esc(u.profile || 'Tanpa Profil')}</span></td>
-            <td class="font-bold">${esc(u.nama_pihak || '-')}</td>
+          <tr class="nf-prof-other">
+            <td><span class="prof-pill p-other">?</span> <span class="badge-pill butter">${esc(u.profile || 'Tanpa Profil')}</span></td>
+            <td class="font-bold">
+              ${esc(u.nama_pihak || '-')}
+              ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+            </td>
             <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
             <td>${esc(u.tgl_expired || '-')}</td>
             <td><span class="badge-pill ${stCls}">Sisa ${u.sisaHari}h</span></td>
             <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
-            <td class="num">
-              <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti ke akun Netflix lain (Replace)"><i data-lucide="repeat"></i> Ganti Akun</button>
+            <td class="num" style="white-space:nowrap;">
+              <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti ke akun Netflix lain (Replace)"><i data-lucide="repeat"></i> Ganti</button>
+              <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}" title="Refund Customer"><i data-lucide="undo-2"></i></button>
               <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}"><i data-lucide="bell-ring"></i></button>
               <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
             </td>
@@ -476,7 +523,10 @@
                       <small class="muted">${esc(a.durasi || '-')}</small>
                     </td>
                     <td>
-                      <div class="font-bold">${esc(a.nama_pihak || '-')}</div>
+                      <div class="font-bold">
+                        ${esc(a.nama_pihak || '-')}
+                        ${a.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+                      </div>
                       <small class="muted">${esc(a.no_wa || '-')}</small>
                     </td>
                     <td class="sensitive-value">
@@ -496,6 +546,7 @@
                     <td>${modalInfo}</td>
                     <td class="num" style="white-space:nowrap;">
                       ${showBuyStock ? `<button type="button" class="btn-chip ${a.needsReorder ? 'terracotta' : 'butter'}" data-ak-act="buy-stock" data-txid="${a.id}" title="Beli Stok Lanjutan ke Supplier">+ Beli Stok</button>` : ''}
+                      ${a.status !== 'Kedaluwarsa' ? `<button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${a.id}" title="Refund Customer"><i data-lucide="undo-2"></i></button>` : ''}
                       <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${a.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
                       ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
                       <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${a.id}">Renew</button>
@@ -532,8 +583,8 @@
                 <input id="nfEmail" type="email" value="${esc(m.email_akun || '')}" required />
               </div>
               <div class="field-group">
-                <label for="nfPass">Password</label>
-                <input id="nfPass" type="text" value="${esc(m.password || '')}" />
+                <label for="nfPass">Password Admin (Opsional — Tidak dikirim ke Cust)</label>
+                <input id="nfPass" type="text" value="${esc(m.password || '')}" placeholder="Kosongkan jika tidak ingin disimpan" />
               </div>
             </div>
             <div class="form-grid-4" style="margin-bottom:12px;">

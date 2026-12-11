@@ -1096,3 +1096,50 @@ body.privacy-on .sensitive-value:hover {
   align-items: center;
   justify-content: center;
 }
+
+/* ==================== v3.4: WARNA BERBEDA PER PROFIL NETFLIX (1-5) ==================== */
+.clay-table tr.nf-prof-1 td { background: #FDF2F4; }
+.clay-table tr.nf-prof-1:hover td { background: #FAE5E9; }
+.clay-table tr.nf-prof-1 td:first-child { border-left: 4px solid #B55460; }
+
+.clay-table tr.nf-prof-2 td { background: #F1F7EE; }
+.clay-table tr.nf-prof-2:hover td { background: #E4F0DF; }
+.clay-table tr.nf-prof-2 td:first-child { border-left: 4px solid #5E7852; }
+
+.clay-table tr.nf-prof-3 td { background: #FEF8E8; }
+.clay-table tr.nf-prof-3:hover td { background: #FCEFD0; }
+.clay-table tr.nf-prof-3 td:first-child { border-left: 4px solid #D19A21; }
+
+.clay-table tr.nf-prof-4 td { background: #EFF6FC; }
+.clay-table tr.nf-prof-4:hover td { background: #DFEEFA; }
+.clay-table tr.nf-prof-4 td:first-child { border-left: 4px solid #4A7FB5; }
+
+.clay-table tr.nf-prof-5 td { background: #F6F0FC; }
+.clay-table tr.nf-prof-5:hover td { background: #EBE0F8; }
+.clay-table tr.nf-prof-5 td:first-child { border-left: 4px solid #825BB3; }
+
+.clay-table tr.nf-prof-other td { background: #FDF3EE; }
+.clay-table tr.nf-prof-other td:first-child { border-left: 4px solid #C2654A; }
+
+.clay-table tr.nf-prof-start td { border-top: 1.5px solid var(--border-strong); }
+.clay-table tr.nf-slot-empty td { opacity: 0.92; }
+
+.prof-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #FFF;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.prof-pill.p-1 { background: #B55460; }
+.prof-pill.p-2 { background: #5E7852; }
+.prof-pill.p-3 { background: #C48B14; }
+.prof-pill.p-4 { background: #4A7FB5; }
+.prof-pill.p-5 { background: #825BB3; }
+.prof-pill.p-other { background: #C2654A; }

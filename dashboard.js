@@ -46,6 +46,9 @@
     if (d.ringkasanAkun.wajibReorderSupplier > 0) {
       alertParts.push(`<b class="text-terracotta">${d.ringkasanAkun.wajibReorderSupplier} akun Non-Netflix</b> wajib re-order stok ke supplier`);
     }
+    if (d.piutang && d.piutang.jumlahTrx > 0) {
+      alertParts.push(`<b class="text-maroon">${d.piutang.jumlahTrx} transaksi belum dibayar</b> (<span class="sensitive-value">${fmt(d.piutang.totalNominal)}</span>)`);
+    }
 
     const alertHtml = alertParts.length > 0 ? `
       <div class="alert-banner">
@@ -53,6 +56,12 @@
           <strong>Perhatian:</strong> Ada ${alertParts.join(' &bull; ')}.
         </div>
         <div class="controls-row">
+          ${d.piutang && d.piutang.jumlahTrx > 0 ? `
+            <button type="button" class="btn-chip maroon" id="btnJumpPiutang">
+              <i data-lucide="clock"></i>
+              <span>Cek Piutang (${d.piutang.jumlahTrx})</span>
+            </button>
+          ` : ''}
           ${d.ringkasanAkun.wajibReorderSupplier > 0 ? `
             <button type="button" class="btn-chip terracotta" id="btnJumpReorder">
               <i data-lucide="package-plus"></i>
@@ -199,6 +208,13 @@
                   <td colspan="3" class="muted">Gabungan seluruh saldo tercatat di database</td>
                   <td class="num text-maroon sensitive-value">${fmt(totalSemuaKas)}</td>
                 </tr>
+                ${d.piutang && d.piutang.jumlahTrx > 0 ? `
+                  <tr style="background:#FFF6F3;">
+                    <td class="font-bold text-terracotta">Piutang Pelanggan (Belum Bayar &bull; Di Luar Kas)</td>
+                    <td colspan="3" class="muted">${d.piutang.jumlahTrx} transaksi aktif belum dibayar customer — tidak masuk saldo bank</td>
+                    <td class="num font-bold text-terracotta sensitive-value">${fmt(d.piutang.totalNominal)}</td>
+                  </tr>
+                ` : ''}
               </tbody>
             </table>
           </div>
@@ -225,13 +241,13 @@
                 </thead>
                 <tbody>
                   <tr>
-                    <td class="font-bold">Omzet Kookie Store (Order + Renewal)</td>
-                    <td class="num muted">${kpi.jumlahOrder} trx &bull; AOV ${fmt(kpi.aov)}</td>
+                    <td class="font-bold">Omzet Bersih Kookie Store</td>
+                    <td class="num muted">${kpi.jumlahOrder} trx &bull; AOV ${fmt(kpi.aov)}${kpi.refundCustomer > 0 ? ` &bull; Refund -${fmt(kpi.refundCustomer)}` : ''}</td>
                     <td class="num font-bold text-sage sensitive-value">${fmt(kpi.omzetKookie)}</td>
                   </tr>
                   <tr>
-                    <td>Belanja Stok (Modal)</td>
-                    <td class="num muted">Kategori Stock</td>
+                    <td>Belanja Stok Bersih (Modal)</td>
+                    <td class="num muted">Stock${kpi.refundSupplier > 0 ? ` &minus; Refund Supp ${fmt(kpi.refundSupplier)}` : ''}</td>
                     <td class="num text-terracotta sensitive-value">-${fmt(kpi.modalStock)}</td>
                   </tr>
                   <tr>
@@ -528,6 +544,17 @@
 
     const btnSoon = document.getElementById('btnJumpAkunSoon');
     if (btnSoon) btnSoon.addEventListener('click', () => KookieApp.switchTab('akun'));
+
+    const btnPiutang = document.getElementById('btnJumpPiutang');
+    if (btnPiutang) {
+      btnPiutang.addEventListener('click', () => {
+        if (window.KookieTx && typeof window.KookieTx.openPiutangList === 'function') {
+          window.KookieTx.openPiutangList();
+        } else {
+          KookieApp.switchTab('transaksi');
+        }
+      });
+    }
 
     const btnReord = document.getElementById('btnJumpReorder');
     if (btnReord) {
