@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.0 — BUKU TRANSAKSI & FORM INPUT CERDAS
+ * KOOKIE STORE HUB v3.7 — BUKU TRANSAKSI & FORM INPUT CERDAS
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -35,9 +35,10 @@
       if (txState.kategori !== 'ALL' && String(t.kategori_transaksi || '').toLowerCase() !== txState.kategori.toLowerCase()) return false;
       if (txState.produk !== 'ALL' && String(t.nama_produk || '').toLowerCase() !== txState.produk.toLowerCase()) return false;
       if (txState.metode !== 'ALL' && String(t.metode_bayar || '').toLowerCase() !== txState.metode.toLowerCase()) return false;
-      if (txState.search) {
+      const qSearch = String(txState.search || '').trim().toLowerCase();
+      if (qSearch) {
         const hay = `${t.kode} ${t.nama_pihak} ${t.no_wa} ${t.nama_produk} ${t.email_akun} ${t.profile} ${t.metode_bayar} ${t.catatan}`.toLowerCase();
-        if (!hay.includes(txState.search.toLowerCase())) return false;
+        if (!hay.includes(qSearch)) return false;
       }
       return true;
     });
@@ -163,7 +164,7 @@
         </div>
 
         <div class="table-scroll">
-          <table class="clay-table dense">
+          <table class="clay-table dense sticky-actions">
             <thead>
               <tr>
                 <th>Kode &amp; Tgl</th>
@@ -184,7 +185,7 @@
                 const isPiutang = KookieApp.isPiutangMethod(t.metode_bayar);
                 const badgeCls = katLow === 'order' || katLow === 'renewal' || katLow === 'jualan ibu intan' || katLow === 'refund supplier'
                   ? 'sage'
-                  : (katLow === 'settlement qris' || katLow === 'pindah kantong jago' ? 'butter' : (katLow === 'stock' || katLow === 'hutang ibu intan' || katLow === 'refund customer' ? 'terracotta' : ''));
+                  : (katLow === 'settlement qris' || katLow === 'pindah kantong jago' || katLow === 'transfer antar kas' ? 'butter' : (katLow === 'stock' || katLow === 'hutang ibu intan' || katLow === 'refund customer' ? 'terracotta' : ''));
                 const akunDetail = t.email_akun
                   ? `<div class="muted sensitive-value" style="font-size:0.72rem;">${esc(t.email_akun)}${t.profile && t.profile !== '-' ? ' &bull; ' + esc(t.profile) : ''}</div>`
                   : '';
@@ -249,7 +250,16 @@
     let tmr;
     document.getElementById('txSearch').addEventListener('input', (e) => {
       clearTimeout(tmr);
-      tmr = setTimeout(() => { txState.search = e.target.value.trim(); txState.page = 1; renderTransaksi(); }, 220);
+      const val = e.target.value;
+      tmr = setTimeout(() => {
+        txState.search = val;
+        txState.page = 1;
+        if (typeof KookieApp.preserveFocusRender === 'function') {
+          KookieApp.preserveFocusRender('txSearch', renderTransaksi);
+        } else {
+          renderTransaksi();
+        }
+      }, 220);
     });
     document.getElementById('txBulan').addEventListener('change', (e) => { txState.bulan = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); txState.page = 1; renderTransaksi(); });
     document.getElementById('txTahun').addEventListener('change', (e) => { txState.tahun = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); txState.page = 1; renderTransaksi(); });
@@ -313,9 +323,20 @@
   }
 
   function copyFormatWA(tx) {
-    navigator.clipboard.writeText(buildFormatWAText(tx))
-      .then(() => KookieApp.showToast('Format kirim akun WA disalin!'))
-      .catch(() => KookieApp.showToast('Gagal menyalin teks.'));
+    const text = buildFormatWAText(tx);
+    const waClean = KookieApp.cleanPhone(tx.no_wa);
+    const opts = waClean ? {
+      actions: [{
+        label: 'Buka WA Customer',
+        href: `https://wa.me/${waClean}?text=${encodeURIComponent(text)}`,
+        variant: 'sage'
+      }],
+      duration: 7000
+    } : null;
+
+    navigator.clipboard.writeText(text)
+      .then(() => KookieApp.showToast('Format kirim akun WA disalin!', opts))
+      .catch(() => KookieApp.showToast('Gagal menyalin otomatis, gunakan tombol WA.', opts));
   }
 
   // ==================== FORM MODAL INPUT CERDAS ====================
@@ -323,32 +344,67 @@
   function getNetflixSlotSuggestions() {
     const masters = (KookieApp.store.masterNetflix || []).filter(m => m.status_induk !== 'Nonaktif');
     const activeSlots = KookieApp.getLatestAccountSlots().filter(s => s.status !== 'Kedaluwarsa' && String(s.nama_produk || '').toUpperCase() === 'NETFLIX');
-
-    const occupied = {};
-    activeSlots.forEach(s => {
-      const k = `${String(s.email_akun || '').toLowerCase()}|${String(s.profile || '').toLowerCase()}`;
-      occupied[k] = (occupied[k] || 0) + 1;
-    });
+    const allTxs = KookieApp.store.transaksi || [];
 
     const options = [];
     masters.forEach(m => {
+      const ek = String(m.email_akun || '').trim().toLowerCase();
+      const emailUsers = activeSlots.filter(s => String(s.email_akun || '').trim().toLowerCase() === ek);
+      const hasPrivate = emailUsers.some(s => String(s.jenis_akun || '').toLowerCase() === 'private');
+      const soonCount = emailUsers.filter(s => s.status === 'Akan Kedaluwarsa').length;
+      const bebanEfektif = Math.max(0, emailUsers.length - soonCount);
+      const maxCap = hasPrivate ? 6 : 10;
+      const isOverCap = bebanEfektif >= maxCap;
+
+      // Hitung BEP siklus berjalan untuk email induk ini
+      const modal = Number(m.modal_siklus) || 186000;
+      let omzetSiklus = 0;
+      allTxs.forEach(t => {
+        if (String(t.email_akun || '').trim().toLowerCase() !== ek) return;
+        if (m.tgl_mulai_siklus && String(t.tanggal || '') < String(m.tgl_mulai_siklus)) return;
+        const k = String(t.kategori_transaksi || '').toLowerCase();
+        const nom = Number(t.nominal) || 0;
+        if (k === 'order' || k === 'renewal') omzetSiklus += nom;
+        else if (k === 'refund customer') omzetSiklus -= nom;
+      });
+      const isBep = omzetSiklus >= modal;
+      const kurangBep = Math.max(0, modal - omzetSiklus);
+      const modeTag = hasPrivate ? `Private ${bebanEfektif}/${maxCap}` : `Normal ${bebanEfektif}/${maxCap}`;
+      const bepTag = isBep ? 'Sudah BEP' : `Belum BEP (-${Math.round(kurangBep / 1000)}rb)`;
+
       for (let i = 1; i <= 5; i++) {
         const pName = String(m['profil_' + i] || '').trim();
         const pPin = String(m['pin_' + i] || '').trim();
         if (!pName) continue;
-        const cnt = occupied[`${m.email_akun.toLowerCase()}|${pName.toLowerCase()}`] || 0;
+        const profUsers = emailUsers.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
+        const cnt = profUsers.length;
+        const isPrivateLocked = profUsers.some(u => String(u.jenis_akun || '').toLowerCase() === 'private');
+        const slotTag = isPrivateLocked ? '[PRIVATE PENUH]' : (cnt === 0 ? '[KOSONG]' : `[${cnt} user]`);
+        const capWarn = isOverCap ? ' ⚠Penuh' : '';
+
         options.push({
           email: m.email_akun,
           password: m.password || '',
           profile: pName,
           pin: pPin || '-',
           occupiedCount: cnt,
-          label: `${cnt === 0 ? '[KOSONG]' : `[${cnt} user]`} ${m.email_akun} → ${pName} (PIN ${pPin || '-'})`
+          isPrivateLocked,
+          isOverCap,
+          isBep,
+          bebanEfektif,
+          label: `${slotTag} ${m.email_akun} → ${pName} (PIN ${pPin || '-'}) • ${modeTag}${capWarn} • ${bepTag}`
         });
       }
     });
-    // Prioritaskan slot kosong di atas
-    options.sort((a, b) => a.occupiedCount - b.occupiedCount);
+
+    // Urutan cerdas: hindari profil terkunci Private -> hindari akun penuh -> slot kosong -> Belum BEP dulu -> beban paling ringan
+    options.sort((a, b) => {
+      if (a.isPrivateLocked !== b.isPrivateLocked) return a.isPrivateLocked ? 1 : -1;
+      if (a.isOverCap !== b.isOverCap) return a.isOverCap ? 1 : -1;
+      if (a.occupiedCount !== b.occupiedCount) return a.occupiedCount - b.occupiedCount;
+      if (a.isBep !== b.isBep) return a.isBep ? 1 : -1;
+      return a.bebanEfektif - b.bebanEfektif;
+    });
     return options;
   }
 
@@ -524,6 +580,7 @@
               <div class="field-group">
                 <label for="fNom">Nominal (Rp)</label>
                 <input id="fNom" type="number" min="0" step="1" value="${esc(isEdit ? editTx.nominal : (prefill.nominal ?? ''))}" placeholder="0" required />
+                <small id="fNomHint" class="field-hint hidden" style="color:var(--sage);"></small>
               </div>
               <div class="field-group">
                 <label for="fArus">Arus Kas</label>
@@ -614,6 +671,11 @@
         if (isIbu && [...fProd.options].some(o => o.value === 'Naskun')) fProd.value = 'Naskun';
         if (katLow === 'replace') {
           fNom.value = 0;
+          fNom.dataset.userEdited = '1';
+          const nh = document.getElementById('fNomHint');
+          if (nh) nh.classList.add('hidden');
+        } else if (katLow === 'order' || katLow === 'renewal') {
+          delete fNom.dataset.userEdited;
         }
       }
 
@@ -657,7 +719,7 @@
 
         if (isNetflix && nfSuggestions.length > 0) {
           blkSlotPicker.classList.remove('hidden');
-          lblSlotPicker.textContent = 'Isi Cepat dari Slot Master Netflix (Slot Kosong di Atas)';
+          lblSlotPicker.textContent = 'Isi Cepat dari Slot Master Netflix (Prioritas: Kosong • Belum BEP • Aman Private)';
           fSlotPicker.innerHTML = `<option value="">-- Pilih slot dari Master Netflix (opsional) --</option>` +
             nfSuggestions.map((s, idx) => `<option value="nf:${idx}">${esc(s.label)}</option>`).join('');
         } else if (!isNetflix && otherSuggs.length > 0) {
@@ -720,7 +782,10 @@
         banner.innerHTML = `<strong>Mode ${esc(kat)}:</strong> Pencatatan arus kas ringkas.`;
       }
 
-      if (!isEdit) recalculateExpired();
+      if (!isEdit) {
+        recalculateExpired();
+        autoSuggestPrice();
+      }
     };
 
     const blkGraceAnchor = document.getElementById('blkGraceAnchor');
@@ -761,8 +826,8 @@
         blkGraceAnchor.classList.add('hidden');
       }
 
-      // 2. Cek apakah PIN berbeda dari Master Netflix saat Order/Renewal/Replace
-      const isSubNf = (katLow === 'order' || katLow === 'renewal' || katLow === 'replace') && prodUp === 'NETFLIX';
+      // 2. Cek apakah PIN berbeda dari Master Netflix saat Order/Renewal/Replace BARU (aman: tidak timpa PIN saat Edit transaksi lama)
+      const isSubNf = !isEdit && (katLow === 'order' || katLow === 'renewal' || katLow === 'replace') && prodUp === 'NETFLIX';
       if (isSubNf && fEmail.value.trim() && fProfile.value.trim() && fPin.value.trim()) {
         const found = KookieApp.findOwnedMaster('NETFLIX', fEmail.value);
         if (found && found.item) {
@@ -812,6 +877,34 @@
       }
       fExp.value = KookieApp.calcExpiredDate(fTgl.value, fDurasi.value);
     };
+    const fNomHint = document.getElementById('fNomHint');
+    if (isEdit || (prefill.nominal !== undefined && prefill.nominal !== '' && prefill.nominal !== null)) {
+      fNom.dataset.userEdited = '1';
+    }
+    const autoSuggestPrice = () => {
+      if (isEdit || fNom.dataset.userEdited) return;
+      const katLow = fKat.value.toLowerCase();
+      if (katLow !== 'order' && katLow !== 'renewal') {
+        if (fNomHint) fNomHint.classList.add('hidden');
+        return;
+      }
+      if (typeof KookieApp.suggestNominal !== 'function') return;
+      const sug = KookieApp.suggestNominal(fProd.value, fJenis.value, fDurasi.value);
+      if (sug > 0) {
+        fNom.value = sug;
+        if (fNomHint) {
+          fNomHint.textContent = `Saran otomatis: ${KookieApp.formatRupiah(sug)} (bisa diubah)`;
+          fNomHint.classList.remove('hidden');
+        }
+      } else if (fNomHint) {
+        fNomHint.classList.add('hidden');
+      }
+    };
+
+    fNom.addEventListener('input', () => {
+      fNom.dataset.userEdited = '1';
+      if (fNomHint) fNomHint.classList.add('hidden');
+    });
     fExp.addEventListener('input', () => { fExp.dataset.userEdited = '1'; });
     chkUseGraceAnchor.addEventListener('change', () => {
       chkUseGraceAnchor.dataset.userToggled = '1';
@@ -821,8 +914,9 @@
 
     fKat.addEventListener('change', () => applyDynamicMode(true));
     fProd.addEventListener('change', () => applyDynamicMode(false));
+    fJenis.addEventListener('change', autoSuggestPrice);
     fTgl.addEventListener('change', recalculateExpired);
-    fDurasi.addEventListener('change', recalculateExpired);
+    fDurasi.addEventListener('change', () => { recalculateExpired(); autoSuggestPrice(); });
     fEmail.addEventListener('input', () => { refreshGraceAndPinUI(); if (!isEdit && fKat.value.toLowerCase() === 'stock') recalculateExpired(); });
     fProfile.addEventListener('input', refreshGraceAndPinUI);
     fPin.addEventListener('input', refreshGraceAndPinUI);
@@ -951,9 +1045,9 @@
           });
         }
 
-        // Auto-sync siklus Akun Induk (Netflix ATAU Akun Sendiri Vidio/WeTV/Maxstream/Vision+)
+        // Auto-sync siklus Akun Induk HANYA untuk transaksi baru (!isEdit) agar edit transaksi lama tidak menimpa siklus aktif
         // Menghormati Mode Masa Tenggang: tgl_mulai_siklus mengikuti jatuh tempo lama bila dicentang!
-        if (isStock && payload.email_akun) {
+        if (!isEdit && isStock && payload.email_akun) {
           const grace = getGraceAnchorDate();
           const useGraceAnchor = Boolean(!isEdit && grace && !blkGraceAnchor.classList.contains('hidden') && chkUseGraceAnchor.checked);
           const siklusMulai = useGraceAnchor ? grace.oldExp : payload.tanggal;
@@ -999,8 +1093,8 @@
           }
         }
 
-        // Auto-sync PIN baru ke Master Netflix bila user mengubah PIN di form Order/Renewal/Replace
-        if (isSub && isNetflix && payload.email_akun && payload.profile && payload.pin &&
+        // Auto-sync PIN baru ke Master Netflix HANYA untuk transaksi baru (!isEdit)
+        if (!isEdit && isSub && isNetflix && payload.email_akun && payload.profile && payload.pin &&
             !wrapSyncPin.classList.contains('hidden') && chkSyncPinMaster.checked) {
           const found = KookieApp.findOwnedMaster('NETFLIX', payload.email_akun);
           if (found && found.item) {
@@ -1019,9 +1113,38 @@
         await KookieApp.syncAllData(true);
 
         if (isSub && !isEdit) {
-          // Tawarkan salin WA langsung
-          copyFormatWA(payload);
-          KookieApp.showToast(`Transaksi ${payload.kode} tersimpan & Format WA otomatis disalin!`);
+          const waText = buildFormatWAText(payload);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(waText).catch(() => {});
+          }
+          const toastActions = [];
+          if (payload.no_wa) {
+            toastActions.push({
+              label: 'Kirim ke WA',
+              href: `https://wa.me/${payload.no_wa}?text=${encodeURIComponent(waText)}`,
+              variant: 'sage'
+            });
+          }
+          const isSupplierOrder = (katLow === 'order' || katLow === 'renewal') && !isNetflix && !KookieApp.findOwnedMaster(prod, payload.email_akun);
+          if (isSupplierOrder) {
+            toastActions.push({
+              label: '+ Catat Stok Supplier',
+              variant: 'butter',
+              onClick: () => openTxModal(null, {
+                kategori_transaksi: 'Stock',
+                nama_produk: prod,
+                durasi: (payload.durasi && payload.durasi !== '-') ? payload.durasi : '1 Bulan',
+                email_akun: payload.email_akun || '',
+                password: payload.password || '',
+                metode_bayar: 'Jago - Kantong Kookies Store',
+                catatan: `Stok untuk ${payload.nama_pihak || ''} (${payload.kode})`
+              })
+            });
+          }
+          KookieApp.showToast(
+            `Transaksi ${payload.kode} tersimpan & Format WA disalin!`,
+            toastActions.length ? { actions: toastActions, duration: 10000 } : null
+          );
         } else {
           KookieApp.showToast(`Transaksi ${payload.kode} berhasil disimpan!`);
         }
