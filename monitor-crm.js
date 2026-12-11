@@ -1,681 +1,874 @@
 /**
- * KOOKIE STORE HUB - MODUL TAHAP 6: MONITOR AKUN, SLOT PROFIL & CRM PELANGGAN
- * Terhubung ke endpoint getMonitorAkun dan getPelanggan pada Google Apps Script API.
+ * KOOKIE STORE HUB v3.0 — MONITOR AKUN (MODEL TABEL) & DATABASE KONTAK (db_kontak + CRM)
+ * - Sub-tab 1: Tabel Kontrol Slot & Profit Netflix per Email Induk (5 Profil + BEP + +Isi Slot)
+ * - Sub-tab 2: Tabel Akun Non-Netflix (Supplier)
+ * - Menu Kontak: CRUD penuh db_kontak (Customer & Supplier) + statistik CRM + Auto-Sync
  */
 
 (function () {
-  // ==================== STATE MONITOR AKUN ====================
   const akunState = {
-    initialized: false,
-    loading: false,
-    subTab: 'slots', // 'slots' | 'emails'
+    subTab: 'netflix', // 'netflix' | 'non-netflix'
     statusFilter: 'ALL',
-    produkFilter: 'ALL',
-    search: '',
-    searchTimer: null,
-    summary: { aktif: 0, akanKedaluwarsa: 0, kedaluwarsa: 0, total: 0 },
-    emailUsage: [],
-    items: []
+    search: ''
   };
 
-  // ==================== STATE PELANGGAN (CRM) ====================
-  const crmState = {
-    initialized: false,
-    loading: false,
-    search: '',
-    sortBy: 'belanja', // 'belanja' | 'transaksi' | 'terbaru'
-    searchTimer: null,
-    totalPelanggan: 0,
-    items: []
+  const kontakState = {
+    tipe: 'ALL',
+    sortBy: 'nama', // 'nama' | 'belanja' | 'transaksi'
+    search: ''
   };
 
-  // ==================== 1. MODUL MONITOR AKUN & SLOT ====================
-
-  function buildAkunShell() {
-    const container = document.getElementById('view-akun');
-    if (!container || container.dataset.stage === '6') return;
-
-    container.dataset.stage = '6';
-    container.innerHTML = `
-      <div class="tx-header">
-        <div>
-          <div class="dash-greeting">Monitor Akun &amp; Slot Profil</div>
-          <p class="dash-meta" id="akunMetaInfo">Memantau masa aktif akun digital dari riwayat transaksi...</p>
-        </div>
-        <div class="subtab-pills" role="tablist">
-          <button type="button" class="subtab-btn active" data-subtab="slots">
-            <i data-lucide="tv-minimal-play"></i>
-            <span>Slot Pelanggan</span>
-          </button>
-          <button type="button" class="subtab-btn" data-subtab="emails">
-            <i data-lucide="layers"></i>
-            <span>Kapasitas per Email</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- 4 Kartu Filter Status Cepat -->
-      <div class="akun-kpi-grid">
-        <button type="button" class="akun-stat-card active" data-status-card="ALL">
-          <span class="akun-stat-label">Total Termonitor</span>
-          <strong class="akun-stat-num" id="stAkunTotal">0</strong>
-        </button>
-        <button type="button" class="akun-stat-card butter" data-status-card="Akan Kedaluwarsa">
-          <span class="akun-stat-label">Akan Habis (&le; 3 Hari)</span>
-          <strong class="akun-stat-num" id="stAkunSoon">0</strong>
-        </button>
-        <button type="button" class="akun-stat-card sage" data-status-card="Aktif">
-          <span class="akun-stat-label">Status Aktif</span>
-          <strong class="akun-stat-num" id="stAkunAktif">0</strong>
-        </button>
-        <button type="button" class="akun-stat-card terracotta" data-status-card="Kedaluwarsa">
-          <span class="akun-stat-label">Kedaluwarsa</span>
-          <strong class="akun-stat-num" id="stAkunExpired">0</strong>
-        </button>
-      </div>
-
-      <!-- Filter Bar Akun -->
-      <div class="clay-card tx-filter-card" id="akunFilterBar">
-        <div class="akun-filter-row">
-          <div class="tx-search-wrap" style="flex:1;">
-            <i data-lucide="search"></i>
-            <input
-              type="text"
-              id="akunSearch"
-              placeholder="Cari nama customer, email akun, nama profil, atau produk..."
-            />
-          </div>
-          <select id="akunProdukFilter" class="clay-select" aria-label="Filter Produk">
-            <option value="ALL">Semua Produk</option>
-          </select>
-          <select id="akunStatusFilter" class="clay-select" aria-label="Filter Status">
-            <option value="ALL">Semua Status</option>
-            <option value="Akan Kedaluwarsa">Akan Kedaluwarsa</option>
-            <option value="Aktif">Aktif</option>
-            <option value="Kedaluwarsa">Kedaluwarsa</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Loading -->
-      <div id="akunLoading" class="clay-card dash-loading hidden">
-        <div class="spinner"></div>
-        <span>Memindai status akun dan slot profil...</span>
-      </div>
-
-      <!-- Sub-view A: Daftar Kartu Slot Pelanggan -->
-      <div id="akunSlotsWrap" class="akun-cards-grid"></div>
-
-      <!-- Sub-view B: Rekap Kapasitas Slot per Email (Pengganti CHECKK) -->
-      <div id="akunEmailsWrap" class="clay-card tx-table-card hidden">
-        <div class="table-scroll">
-          <table class="clay-table">
-            <thead>
-              <tr>
-                <th>Email Akun</th>
-                <th>Produk</th>
-                <th class="num">User Aktif</th>
-                <th>Profil Terpakai</th>
-                <th class="num">Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="tbodyEmailUsage"></tbody>
-          </table>
-        </div>
-      </div>
-    `;
-
-    bindAkunEvents();
-    lucide.createIcons();
-  }
-
-  function bindAkunEvents() {
-    // Sub-tab switch
-    document.querySelectorAll('.subtab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        akunState.subTab = btn.dataset.subtab;
-        document.querySelectorAll('.subtab-btn').forEach(b =>
-          b.classList.toggle('active', b.dataset.subtab === akunState.subTab)
-        );
-        const isSlots = akunState.subTab === 'slots';
-        document.getElementById('akunSlotsWrap').classList.toggle('hidden', !isSlots);
-        document.getElementById('akunEmailsWrap').classList.toggle('hidden', isSlots);
-        document.getElementById('akunFilterBar').classList.toggle('hidden', !isSlots);
-      });
-    });
-
-    // Klik kartu status
-    document.querySelectorAll('.akun-stat-card').forEach(card => {
-      card.addEventListener('click', () => {
-        akunState.statusFilter = card.dataset.statusCard;
-        document.getElementById('akunStatusFilter').value = akunState.statusFilter;
-        syncStatusCardHighlight();
-        loadMonitorAkun();
-      });
-    });
-
-    // Search input
-    document.getElementById('akunSearch').addEventListener('input', (e) => {
-      clearTimeout(akunState.searchTimer);
-      akunState.searchTimer = setTimeout(() => {
-        akunState.search = e.target.value.trim();
-        loadMonitorAkun();
-      }, 380);
-    });
-
-    // Dropdown filters
-    document.getElementById('akunProdukFilter').addEventListener('change', (e) => {
-      akunState.produkFilter = e.target.value;
-      loadMonitorAkun();
-    });
-
-    document.getElementById('akunStatusFilter').addEventListener('change', (e) => {
-      akunState.statusFilter = e.target.value;
-      syncStatusCardHighlight();
-      loadMonitorAkun();
-    });
-
-    // Delegasi tombol aksi pada kartu akun
-    document.getElementById('akunSlotsWrap').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-act]');
-      if (!btn) return;
-      const item = akunState.items[Number(btn.dataset.idx)];
-      if (!item) return;
-
-      const act = btn.dataset.act;
-      if (act === 'remind') copyReminderWA(item);
-      else if (act === 'detail') copyDetailAkunWA(item);
-      else if (act === 'renew') triggerRenewal(item);
-    });
-
-    // Delegasi klik filter email dari tabel Kapasitas per Email
-    document.getElementById('tbodyEmailUsage').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-email]');
-      if (!btn) return;
-      const email = btn.dataset.email;
-      akunState.subTab = 'slots';
-      akunState.statusFilter = 'ALL';
-      akunState.search = email;
-
-      document.querySelectorAll('.subtab-btn').forEach(b =>
-        b.classList.toggle('active', b.dataset.subtab === 'slots')
-      );
-      document.getElementById('akunSlotsWrap').classList.remove('hidden');
-      document.getElementById('akunEmailsWrap').classList.add('hidden');
-      document.getElementById('akunFilterBar').classList.remove('hidden');
-      document.getElementById('akunSearch').value = email;
-      document.getElementById('akunStatusFilter').value = 'ALL';
-      syncStatusCardHighlight();
-      loadMonitorAkun();
-    });
-  }
-
-  function syncStatusCardHighlight() {
-    document.querySelectorAll('.akun-stat-card').forEach(card => {
-      card.classList.toggle('active', card.dataset.statusCard === akunState.statusFilter);
-    });
-  }
-
-  async function populateAkunProducts() {
-    if (!KookieApp.state.settings) {
-      const res = await KookieApp.apiCall('getSettings');
-      if (res.ok && res.data) KookieApp.state.settings = res.data;
-    }
-    const prods = (KookieApp.state.settings && KookieApp.state.settings.dropdowns.produk) || [];
-    const sel = document.getElementById('akunProdukFilter');
-    if (!sel) return;
-    const prev = sel.value;
-    sel.innerHTML = '<option value="ALL">Semua Produk</option>' +
-      prods.map(p => `<option value="${KookieApp.escapeHtml(p)}">${KookieApp.escapeHtml(p)}</option>`).join('');
-    if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
-  }
-
-  async function loadMonitorAkun() {
-    if (akunState.loading) return;
-    akunState.loading = true;
-
-    const loadEl = document.getElementById('akunLoading');
-    const wrapEl = document.getElementById('akunSlotsWrap');
-    if (loadEl) loadEl.classList.remove('hidden');
-    if (wrapEl) wrapEl.classList.add('opacity-50');
-
-    try {
-      const res = await KookieApp.apiCall('getMonitorAkun', {
-        status: akunState.statusFilter,
-        produk: akunState.produkFilter,
-        search: akunState.search,
-        limit: 400
-      });
-
-      if (!res.ok || !res.data) throw new Error(res.message || 'Gagal memuat monitor akun.');
-
-      akunState.summary = res.data.summary || { aktif: 0, akanKedaluwarsa: 0, kedaluwarsa: 0, total: 0 };
-      akunState.emailUsage = res.data.emailUsage || [];
-      akunState.items = res.data.items || [];
-
-      renderAkunView();
-    } catch (err) {
-      KookieApp.showToast('Monitor Akun error: ' + err.message);
-    } finally {
-      akunState.loading = false;
-      if (loadEl) loadEl.classList.add('hidden');
-      if (wrapEl) wrapEl.classList.remove('opacity-50');
-    }
-  }
-
-  function renderAkunView() {
-    const esc = KookieApp.escapeHtml;
-    const s = akunState.summary;
-
-    document.getElementById('stAkunTotal').textContent = s.total.toLocaleString('id-ID');
-    document.getElementById('stAkunSoon').textContent = s.akanKedaluwarsa.toLocaleString('id-ID');
-    document.getElementById('stAkunAktif').textContent = s.aktif.toLocaleString('id-ID');
-    document.getElementById('stAkunExpired').textContent = s.kedaluwarsa.toLocaleString('id-ID');
-
-    document.getElementById('akunMetaInfo').textContent =
-      `Menampilkan ${akunState.items.length} slot akun • ${akunState.emailUsage.length} email aktif digunakan`;
-
-    // Render kartu slot pelanggan
-    const grid = document.getElementById('akunSlotsWrap');
-    if (!akunState.items.length) {
-      grid.innerHTML = `
-        <div class="clay-card empty-stage" style="grid-column:1/-1;">
-          <h3>Tidak ada akun yang cocok</h3>
-          <p>Ubah filter status/produk atau kata kunci pencarian untuk melihat akun lainnya.</p>
-        </div>
-      `;
-    } else {
-      grid.innerHTML = akunState.items.map((a, idx) => {
-        const stLow = a.status.toLowerCase();
-        let stClass = 'terracotta';
-        let sisaText = a.sisaHari > -900 ? `Lewat ${Math.abs(a.sisaHari)} hari` : 'Tanpa tanggal exp';
-
-        if (stLow === 'aktif') {
-          stClass = 'sage';
-          sisaText = `Sisa ${a.sisaHari} hari`;
-        } else if (stLow.includes('akan')) {
-          stClass = 'butter';
-          sisaText = a.sisaHari === 0 ? 'Berakhir HARI INI' : `Sisa ${a.sisaHari} hari`;
-        }
-
-        const waMsg = encodeURIComponent(buildReminderText(a));
-        const waLink = a.noWa ? `https://wa.me/${esc(a.noWa)}?text=${waMsg}` : '';
-
-        return `
-          <article class="akun-card ${stClass}">
-            <div class="akun-card-top">
-              <div>
-                <div class="akun-cust-name">${esc(a.namaCustomer || 'Tanpa Nama')}</div>
-                <div class="akun-prod-line">
-                  <b>${esc(a.produk || '-')}</b> &bull; ${esc(a.jenisAkun)} &bull; ${esc(a.durasi)}
-                </div>
-              </div>
-              <div class="akun-status-col">
-                <span class="badge-pill ${stClass}">${esc(a.status)}</span>
-                <span class="akun-days">${esc(sisaText)}</span>
-              </div>
-            </div>
-
-            <div class="cred-box sensitive-value">
-              <div class="cred-row">
-                <span>Email</span>
-                <strong>${esc(a.emailAkun || '-')}</strong>
-              </div>
-              <div class="cred-row">
-                <span>Password</span>
-                <strong>${esc(a.password || '-')}</strong>
-              </div>
-              <div class="cred-row">
-                <span>Profil / PIN</span>
-                <strong>${esc(a.profile)} &bull; PIN ${esc(a.pin)}</strong>
-              </div>
-              <div class="cred-row">
-                <span>Masa Aktif</span>
-                <strong>${esc(a.tglOrder || '-')} &rarr; ${esc(a.tglExpired || '-')}</strong>
-              </div>
-            </div>
-
-            <div class="akun-card-actions">
-              <button type="button" class="btn-chip sage" data-act="remind" data-idx="${idx}">
-                <i data-lucide="bell-ring"></i>
-                <span>Salin Pengingat</span>
-              </button>
-              ${waLink ? `
-                <a href="${waLink}" target="_blank" rel="noopener" class="btn-chip outline">
-                  <i data-lucide="message-circle"></i>
-                  <span>Chat WA</span>
-                </a>
-              ` : ''}
-              <button type="button" class="btn-chip outline" data-act="detail" data-idx="${idx}" title="Salin Login Akun">
-                <i data-lucide="copy"></i>
-              </button>
-              <button type="button" class="btn-chip maroon" data-act="renew" data-idx="${idx}">
-                <i data-lucide="rotate-cw"></i>
-                <span>Renewal</span>
-              </button>
-            </div>
-          </article>
-        `;
-      }).join('');
-    }
-
-    // Render tabel kapasitas email
-    const tbodyEmail = document.getElementById('tbodyEmailUsage');
-    tbodyEmail.innerHTML = akunState.emailUsage.map(e => {
-      const isNetflix = String(e.produk || '').toUpperCase() === 'NETFLIX';
-      const isOver = isNetflix && e.userAktif > 5;
-      const profilBadges = (e.profilList || [])
-        .map(p => `<span class="profile-tag">${esc(p)}</span>`)
-        .join(' ') || '<span class="muted-dash">-</span>';
-
-      return `
-        <tr>
-          <td class="font-bold sensitive-value">${esc(e.email)}</td>
-          <td>${esc(e.produk || '-')}</td>
-          <td class="num">
-            <span class="badge-pill ${isOver ? 'terracotta' : 'sage'}">
-              ${e.userAktif} user${isOver ? ' (Penuh!)' : ''}
-            </span>
-          </td>
-          <td class="wrap-cell">${profilBadges}</td>
-          <td class="num">
-            <button type="button" class="btn-pill" data-email="${esc(e.email)}">Lihat Slot</button>
-          </td>
-        </tr>
-      `;
-    }).join('') || '<tr><td colspan="5" class="empty-cell">Belum ada akun aktif terdeteksi.</td></tr>';
-
-    lucide.createIcons();
-  }
+  // ==================== 1. MODUL MONITOR AKUN (TABEL) ====================
 
   function buildReminderText(a) {
-    const nama = a.namaCustomer || 'Kak';
-    const prod = a.produk || 'layanan premium';
-    const exp = a.tglExpired || 'segera';
-    if (a.status.toLowerCase().includes('akan')) {
+    const nama = a.nama_pihak || 'Kak';
+    const prod = a.nama_produk || 'layanan premium';
+    const exp = a.tgl_expired || 'segera';
+    if (a.status === 'Akan Kedaluwarsa') {
       return `Halo kak ${nama}, izin menginformasikan masa aktif langganan *${prod}* kakak akan berakhir pada *${exp}* (${a.sisaHari === 0 ? 'hari ini' : a.sisaHari + ' hari lagi'}). Apakah ingin diperpanjang kak? Terima kasih!`;
     }
     return `Halo kak ${nama}, izin menginformasikan langganan *${prod}* kakak telah berakhir pada *${exp}*. Kabari ya kak jika ingin perpanjang kembali. Terima kasih!`;
   }
 
-  function copyReminderWA(a) {
-    navigator.clipboard.writeText(buildReminderText(a))
-      .then(() => KookieApp.showToast('Pesan pengingat WA disalin!'))
-      .catch(() => KookieApp.showToast('Gagal menyalin pesan.'));
-  }
+  function renderMonitorAkun() {
+    const container = document.getElementById('view-akun');
+    if (!container) return;
 
-  function copyDetailAkunWA(a) {
-    const text = [
-      '*KOOKIE STORE — DETAIL AKUN*',
-      `Customer : ${a.namaCustomer || '-'}`,
-      `Produk   : ${a.produk || '-'} (${a.jenisAkun})`,
-      `Email    : ${a.emailAkun || '-'}`,
-      `Password : ${a.password || '-'}`,
-      `Profil   : ${a.profile} | PIN: ${a.pin}`,
-      `Expired  : ${a.tglExpired || '-'}`
-    ].join('\n');
-    navigator.clipboard.writeText(text)
-      .then(() => KookieApp.showToast('Detail login akun disalin!'));
-  }
+    const esc = KookieApp.escapeHtml;
+    const fmt = KookieApp.formatRupiah;
+    const allSlots = KookieApp.getLatestAccountSlots();
+    const masters = KookieApp.store.masterNetflix || [];
 
-  function triggerRenewal(a) {
-    if (window.KookieTx && typeof window.KookieTx.openPrefilled === 'function') {
-      window.KookieTx.openPrefilled({
-        kategori: 'Renewal',
-        namaPihak: a.namaCustomer,
-        noWa: a.noWa,
-        produk: a.produk,
-        jenisAkun: a.jenisAkun,
-        durasi: a.durasi && a.durasi !== '-' ? a.durasi : '1 Bulan',
-        emailAkun: a.emailAkun,
-        password: a.password,
-        profile: a.profile !== '-' ? a.profile : '',
-        pin: a.pin !== '-' ? a.pin : '',
-        catatan: `Perpanjangan dari ${a.kode || 'akun sebelumnya'}`
-      });
-    } else {
-      KookieApp.showToast('Pastikan file transaksi.js sudah terpasang.');
-    }
-  }
+    const netflixSlots = allSlots.filter(s => String(s.nama_produk || '').toUpperCase() === 'NETFLIX');
+    const nonNetflixSlots = allSlots.filter(s => String(s.nama_produk || '').toUpperCase() !== 'NETFLIX');
 
-  // ==================== 2. MODUL DIREKTORI PELANGGAN (CRM) ====================
+    const countAktif = allSlots.filter(s => s.status === 'Aktif').length;
+    const countSoon = allSlots.filter(s => s.status === 'Akan Kedaluwarsa').length;
+    const countExp = allSlots.filter(s => s.status === 'Kedaluwarsa').length;
 
-  function buildPelangganShell() {
-    const container = document.getElementById('view-pelanggan');
-    if (!container || container.dataset.stage === '6') return;
-
-    container.dataset.stage = '6';
     container.innerHTML = `
-      <div class="tx-header">
+      <div class="section-bar">
         <div>
-          <div class="dash-greeting">Direktori Pelanggan (CRM)</div>
-          <p class="dash-meta" id="crmMetaInfo">Merangkum data pelanggan otomatis dari riwayat transaksi...</p>
+          <div class="dash-greeting">Monitor Akun &amp; Slot (Model Tabel)</div>
+          <p class="dash-meta">Aktif: <b>${countAktif}</b> &bull; Akan Habis (&le;3h): <b class="text-butter">${countSoon}</b> &bull; Kedaluwarsa: <b class="text-terracotta">${countExp}</b></p>
         </div>
-      </div>
-
-      <!-- Ringkasan CRM -->
-      <div class="grid-3" style="margin-bottom:16px;">
-        <div class="clay-card">
-          <div class="card-kicker">Total Pelanggan Unik</div>
-          <div class="card-big-num" id="crmTotalCust">0</div>
-          <p class="card-note">Otomatis dikelompokkan dari tab <code>TRANSAKSI</code></p>
-        </div>
-        <div class="clay-card">
-          <div class="card-kicker">Kontak WhatsApp Aktif</div>
-          <div class="card-big-num" id="crmWithWa">0</div>
-          <p class="card-note">Siap dihubungi langsung 1 klik ke WhatsApp</p>
-        </div>
-        <div class="clay-card">
-          <div class="card-kicker">Pelanggan Repeat Order (&ge; 2x)</div>
-          <div class="card-big-num" id="crmRepeat">0</div>
-          <p class="card-note">Pelanggan loyal yang melakukan transaksi berulang</p>
-        </div>
-      </div>
-
-      <!-- Search & Sort Bar -->
-      <div class="clay-card tx-filter-card">
-        <div class="akun-filter-row">
-          <div class="tx-search-wrap" style="flex:1;">
-            <i data-lucide="search"></i>
-            <input
-              type="text"
-              id="crmSearch"
-              placeholder="Cari nama pelanggan, nomor WhatsApp, atau produk favorit..."
-            />
+        <div class="controls-row">
+          <div class="subtab-pills">
+            <button type="button" class="subtab-btn ${akunState.subTab === 'netflix' ? 'active' : ''}" data-ak-tab="netflix">
+              <i data-lucide="tv-minimal-play"></i><span>Kontrol Netflix (${masters.length} Induk)</span>
+            </button>
+            <button type="button" class="subtab-btn ${akunState.subTab === 'non-netflix' ? 'active' : ''}" data-ak-tab="non-netflix">
+              <i data-lucide="layers"></i><span>Non-Netflix (${nonNetflixSlots.length})</span>
+            </button>
           </div>
-          <select id="crmSort" class="clay-select" aria-label="Urutkan Pelanggan">
-            <option value="belanja">Urutkan: Total Belanja Tertinggi</option>
-            <option value="transaksi">Urutkan: Transaksi Terbanyak</option>
-            <option value="terbaru">Urutkan: Pembelian Terbaru</option>
-          </select>
+          <button type="button" id="btnAddMasterNf" class="btn-primary sm">
+            <i data-lucide="plus"></i><span>Akun Induk Netflix</span>
+          </button>
         </div>
       </div>
 
-      <!-- Loading -->
-      <div id="crmLoading" class="clay-card dash-loading hidden">
-        <div class="spinner"></div>
-        <span>Menyusun direktori pelanggan...</span>
+      <div id="akunSubContent">
+        ${akunState.subTab === 'netflix'
+          ? buildNetflixBoardHtml(masters, netflixSlots, esc, fmt)
+          : buildNonNetflixTableHtml(nonNetflixSlots, esc)}
       </div>
-
-      <!-- Daftar Pelanggan -->
-      <div id="crmGrid" class="crm-grid"></div>
     `;
 
-    document.getElementById('crmSearch').addEventListener('input', (e) => {
-      clearTimeout(crmState.searchTimer);
-      crmState.searchTimer = setTimeout(() => {
-        crmState.search = e.target.value.trim();
-        loadPelanggan();
-      }, 380);
+    // Bind events
+    document.querySelectorAll('[data-ak-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        akunState.subTab = btn.dataset.akTab;
+        renderMonitorAkun();
+      });
     });
 
-    document.getElementById('crmSort').addEventListener('change', (e) => {
-      crmState.sortBy = e.target.value;
-      renderPelanggan();
-    });
+    document.getElementById('btnAddMasterNf').addEventListener('click', () => openMasterNfModal(null));
 
-    document.getElementById('crmGrid').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-crm-act]');
+    const searchInp = document.getElementById('akunSearchInp');
+    if (searchInp) {
+      let tmr;
+      searchInp.addEventListener('input', (e) => {
+        clearTimeout(tmr);
+        tmr = setTimeout(() => { akunState.search = e.target.value.trim(); renderMonitorAkun(); }, 220);
+      });
+    }
+
+    const stSel = document.getElementById('akunStatusSel');
+    if (stSel) {
+      stSel.addEventListener('change', (e) => { akunState.statusFilter = e.target.value; renderMonitorAkun(); });
+    }
+
+    // Delegasi tombol aksi di dalam tabel
+    document.getElementById('akunSubContent').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-ak-act]');
       if (!btn) return;
-      const item = crmState.items[Number(btn.dataset.idx)];
-      if (!item) return;
+      const act = btn.dataset.akAct;
 
-      const act = btn.dataset.crmAct;
-      if (act === 'copywa') {
-        navigator.clipboard.writeText(item.noWa)
-          .then(() => KookieApp.showToast(`Nomor WA ${item.nama} disalin!`));
-      } else if (act === 'reorder') {
-        if (window.KookieTx && typeof window.KookieTx.openPrefilled === 'function') {
-          window.KookieTx.openPrefilled({
-            kategori: 'Order',
-            namaPihak: item.nama,
-            noWa: item.noWa,
-            produk: item.produkFavorit && item.produkFavorit !== '-' ? item.produkFavorit : 'NETFLIX'
+      if (act === 'edit-master') {
+        const m = masters.find(x => Number(x.id) === Number(btn.dataset.mid));
+        if (m) openMasterNfModal(m);
+      } else if (act === 'reg-master') {
+        openMasterNfModal({ email_akun: btn.dataset.email, password: btn.dataset.pass || '', status_induk: 'Aktif', modal_siklus: 186000 });
+      } else if (act === 'fill-slot') {
+        window.KookieTx && window.KookieTx.openCreate({
+          kategori_transaksi: 'Order',
+          nama_produk: 'NETFLIX',
+          email_akun: btn.dataset.email,
+          password: btn.dataset.pass,
+          profile: btn.dataset.profile,
+          pin: btn.dataset.pin,
+          metode_bayar: 'QRIS Kookies Store (Transit)'
+        });
+      } else if (act === 'remind' || act === 'renew') {
+        const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
+        if (!tx) return;
+        if (act === 'remind') {
+          navigator.clipboard.writeText(buildReminderText(tx))
+            .then(() => KookieApp.showToast('Pesan pengingat WA disalin!'));
+        } else if (act === 'renew') {
+          window.KookieTx && window.KookieTx.openCreate({
+            kategori_transaksi: 'Renewal',
+            nama_pihak: tx.nama_pihak,
+            no_wa: tx.no_wa,
+            nama_produk: tx.nama_produk,
+            jenis_akun: tx.jenis_akun,
+            durasi: tx.durasi && tx.durasi !== '-' ? tx.durasi : '1 Bulan',
+            email_akun: tx.email_akun,
+            password: tx.password,
+            profile: tx.profile !== '-' ? tx.profile : '',
+            pin: tx.pin !== '-' ? tx.pin : '',
+            metode_bayar: 'QRIS Kookies Store (Transit)',
+            catatan: `Renewal dari ${tx.kode}`
           });
         }
       }
     });
 
-    lucide.createIcons();
+    if (window.lucide) lucide.createIcons();
   }
 
-  async function loadPelanggan() {
-    if (crmState.loading) return;
-    crmState.loading = true;
+  function buildNetflixBoardHtml(masters, netflixSlots, esc, fmt) {
+    const q = akunState.search.toLowerCase();
+    const allTxs = KookieApp.store.transaksi || [];
+    const activeMasters = masters.filter(m => m.status_induk !== 'Nonaktif');
+    const masterEmailSet = new Set(masters.map(m => m.email_akun.toLowerCase()));
 
-    const loadEl = document.getElementById('crmLoading');
-    const gridEl = document.getElementById('crmGrid');
-    if (loadEl) loadEl.classList.remove('hidden');
-    if (gridEl) gridEl.classList.add('opacity-50');
+    // Filter masters jika ada pencarian
+    const filteredMasters = activeMasters.filter(m => {
+      if (!q) return true;
+      const emailSlots = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === m.email_akun.toLowerCase());
+      const hay = (m.email_akun + ' ' + emailSlots.map(s => s.nama_pihak + ' ' + s.profile).join(' ')).toLowerCase();
+      return hay.includes(q);
+    });
 
-    try {
-      const res = await KookieApp.apiCall('getPelanggan', {
-        search: crmState.search,
-        limit: 400
+    // Email Netflix aktif di TRANSAKSI tapi belum didaftarkan di master_netflix
+    const unregisteredMap = {};
+    netflixSlots.filter(s => s.status !== 'Kedaluwarsa' && s.email_akun).forEach(s => {
+      const ek = s.email_akun.toLowerCase();
+      if (!masterEmailSet.has(ek)) {
+        if (!unregisteredMap[ek]) unregisteredMap[ek] = { email: s.email_akun, password: s.password || '', users: [] };
+        unregisteredMap[ek].users.push(s);
+      }
+    });
+    const unregisteredList = Object.values(unregisteredMap);
+
+    let rowsHtml = '';
+
+    filteredMasters.forEach(m => {
+      const ek = m.email_akun.toLowerCase();
+      const activeForEmail = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === ek && s.status !== 'Kedaluwarsa');
+      const hasPrivate = activeForEmail.some(s => String(s.jenis_akun || '').toLowerCase() === 'private');
+      const soonCount = activeForEmail.filter(s => s.status === 'Akan Kedaluwarsa').length;
+      const bebanEfektif = Math.max(0, activeForEmail.length - soonCount);
+      const maxCap = hasPrivate ? 6 : 10;
+
+      // Hitung omzet siklus ini & laba kumulatif cash
+      const modal = Number(m.modal_siklus) || 186000;
+      let omzetSiklus = 0, omzetTotal = 0, modalTotal = 0;
+      allTxs.forEach(t => {
+        if (String(t.email_akun || '').toLowerCase() !== ek) return;
+        const k = String(t.kategori_transaksi || '').toLowerCase();
+        const nom = Number(t.nominal) || 0;
+        if (k === 'order' || k === 'renewal') {
+          omzetTotal += nom;
+          if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) {
+            omzetSiklus += nom;
+          }
+        } else if (k === 'stock') {
+          modalTotal += nom;
+        }
       });
-      if (!res.ok || !res.data) throw new Error(res.message || 'Gagal memuat pelanggan.');
+      const selisihBep = omzetSiklus - modal;
+      const isBep = selisihBep >= 0;
+      const labaCash = omzetTotal - (modalTotal || modal);
 
-      crmState.totalPelanggan = res.data.totalPelanggan || 0;
-      crmState.items = res.data.items || [];
-      renderPelanggan();
-    } catch (err) {
-      KookieApp.showToast('CRM error: ' + err.message);
-    } finally {
-      crmState.loading = false;
-      if (loadEl) loadEl.classList.add('hidden');
-      if (gridEl) gridEl.classList.remove('opacity-50');
+      rowsHtml += `
+        <tr class="nf-group-row">
+          <td colspan="7">
+            <div class="nf-head-flex">
+              <div>
+                <strong class="sensitive-value">${esc(m.email_akun)}</strong>
+                <small class="muted sensitive-value" style="margin-left:6px;">Pass: ${esc(m.password || '-')}</small>
+                <span class="badge-pill ${hasPrivate ? 'maroon' : 'sage'}" style="margin-left:6px;">${hasPrivate ? 'Mode Private' : 'Mode Normal'}</span>
+                <span class="badge-pill ${bebanEfektif > maxCap ? 'terracotta' : 'butter'}">${activeForEmail.length} user (Efektif ${bebanEfektif}/${maxCap})</span>
+              </div>
+              <div class="nf-metrics-inline">
+                <span>Exp Induk: <b>${esc(m.tgl_exp_induk || '-')}</b></span>
+                <span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>
+                <span class="muted">Laba Cash: <b class="sensitive-value">${fmt(labaCash)}</b></span>
+                <button type="button" class="btn-chip" data-ak-act="edit-master" data-mid="${m.id}"><i data-lucide="pencil"></i> Edit Induk</button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+
+      // 5 baris profil
+      const matchedIds = new Set();
+      for (let i = 1; i <= 5; i++) {
+        const pName = String(m['profil_' + i] || `Profil ${i}`).trim();
+        const pPin = String(m['pin_' + i] || '-').trim();
+        const usersInProfile = activeForEmail.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
+        usersInProfile.forEach(u => matchedIds.add(u.id));
+
+        if (usersInProfile.length === 0) {
+          rowsHtml += `
+            <tr class="slot-empty-row">
+              <td><b>${esc(pName)}</b> <small class="muted">PIN ${esc(pPin)}</small></td>
+              <td colspan="4"><span class="badge-pill sage">KOSONG — Siap Dijual</span></td>
+              <td class="muted">-</td>
+              <td class="num">
+                <button type="button" class="btn-chip maroon" data-ak-act="fill-slot"
+                  data-email="${esc(m.email_akun)}" data-pass="${esc(m.password || '')}"
+                  data-profile="${esc(pName)}" data-pin="${esc(pPin)}">
+                  <i data-lucide="plus"></i> Isi Slot
+                </button>
+              </td>
+            </tr>
+          `;
+        } else {
+          usersInProfile.forEach(u => {
+            const stCls = u.status === 'Aktif' ? 'sage' : 'butter';
+            const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
+            rowsHtml += `
+              <tr>
+                <td><b>${esc(pName)}</b> <small class="muted">PIN ${esc(u.pin || pPin)}</small></td>
+                <td class="font-bold">${esc(u.nama_pihak || '-')}</td>
+                <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
+                <td>${esc(u.tgl_expired || '-')}</td>
+                <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
+                <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
+                <td class="num" style="white-space:nowrap;">
+                  <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
+                  ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
+                  <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+                </td>
+              </tr>
+            `;
+          });
+        }
+      }
+
+      // User aktif di email ini yang nama profilnya tidak cocok 1..5
+      const unmatched = activeForEmail.filter(u => !matchedIds.has(u.id));
+      unmatched.forEach(u => {
+        const stCls = u.status === 'Aktif' ? 'sage' : 'butter';
+        rowsHtml += `
+          <tr>
+            <td><span class="badge-pill butter">${esc(u.profile || 'Tanpa Profil')}</span></td>
+            <td class="font-bold">${esc(u.nama_pihak || '-')}</td>
+            <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
+            <td>${esc(u.tgl_expired || '-')}</td>
+            <td><span class="badge-pill ${stCls}">Sisa ${u.sisaHari}h</span></td>
+            <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
+            <td class="num">
+              <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}"><i data-lucide="bell-ring"></i></button>
+              <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+            </td>
+          </tr>
+        `;
+      });
+    });
+
+    if (!rowsHtml) {
+      rowsHtml = `<tr><td colspan="7" class="empty-cell">Belum ada Email Induk di tabel <code>master_netflix</code>. Klik <b>+ Akun Induk Netflix</b> atau klik "Daftarkan ke Master" pada daftar email terdeteksi di bawah.</td></tr>`;
     }
+
+    const unregHtml = unregisteredList.length ? `
+      <div class="clay-card" style="margin-top:14px;">
+        <div class="section-head">
+          <div>
+            <h3 class="section-title">Email Netflix Aktif Belum Terdaftar di Master (${unregisteredList.length})</h3>
+            <p class="section-sub">Terdeteksi otomatis dari riwayat transaksi — klik Daftarkan untuk mengaktifkan kontrol 5 profil &amp; BEP</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="clay-table dense">
+            <thead><tr><th>Email Akun</th><th>User Aktif</th><th>Profil Terpakai</th><th class="num">Aksi</th></tr></thead>
+            <tbody>
+              ${unregisteredList.map(u => `
+                <tr>
+                  <td class="font-bold sensitive-value">${esc(u.email)}</td>
+                  <td><span class="badge-pill butter">${u.users.length} user</span></td>
+                  <td>${u.users.map(x => `<span class="tag-chip">${esc(x.profile || '-')} (${esc(x.nama_pihak)})</span>`).join(' ')}</td>
+                  <td class="num">
+                    <button type="button" class="btn-chip maroon" data-ak-act="reg-master" data-email="${esc(u.email)}" data-pass="${esc(u.password)}">+ Daftarkan ke Master</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    ` : '';
+
+    return `
+      <div class="clay-card">
+        <div class="filter-bar">
+          <div class="search-wrap">
+            <i data-lucide="search"></i>
+            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari email induk, nama customer, atau nama profil..." />
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="clay-table dense">
+            <thead>
+              <tr>
+                <th>Profil &amp; PIN</th>
+                <th>Customer</th>
+                <th>Paket</th>
+                <th>Tgl Expired</th>
+                <th>Status</th>
+                <th>No WA</th>
+                <th class="num">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+      ${unregHtml}
+    `;
   }
 
-  function renderPelanggan() {
+  function buildNonNetflixTableHtml(list, esc) {
+    const q = akunState.search.toLowerCase();
+    const filtered = list.filter(s => {
+      if (akunState.statusFilter !== 'ALL' && s.status !== akunState.statusFilter) return false;
+      if (q) {
+        const hay = `${s.nama_pihak} ${s.nama_produk} ${s.email_akun} ${s.no_wa}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return `
+      <div class="clay-card">
+        <div class="filter-bar">
+          <div class="search-wrap">
+            <i data-lucide="search"></i>
+            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari produk, customer, email/no HP akun..." />
+          </div>
+          <select id="akunStatusSel" class="clay-select">
+            <option value="ALL" ${akunState.statusFilter === 'ALL' ? 'selected' : ''}>Semua Status</option>
+            <option value="Akan Kedaluwarsa" ${akunState.statusFilter === 'Akan Kedaluwarsa' ? 'selected' : ''}>Akan Habis (&le; 3 Hari)</option>
+            <option value="Aktif" ${akunState.statusFilter === 'Aktif' ? 'selected' : ''}>Aktif</option>
+            <option value="Kedaluwarsa" ${akunState.statusFilter === 'Kedaluwarsa' ? 'selected' : ''}>Kedaluwarsa</option>
+          </select>
+        </div>
+
+        <div class="table-scroll">
+          <table class="clay-table dense">
+            <thead>
+              <tr>
+                <th>Produk</th>
+                <th>Customer</th>
+                <th>Email / ID Akun &amp; Pass</th>
+                <th>Durasi</th>
+                <th>Expired</th>
+                <th>Status</th>
+                <th class="num">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.slice(0, 200).map(a => {
+                const stCls = a.status === 'Aktif' ? 'sage' : (a.status === 'Akan Kedaluwarsa' ? 'butter' : 'terracotta');
+                const sisaTxt = a.sisaHari > -900 ? (a.sisaHari >= 0 ? `Sisa ${a.sisaHari}h` : `Lewat ${Math.abs(a.sisaHari)}h`) : '-';
+                const waLink = a.no_wa ? `https://wa.me/${esc(a.no_wa)}?text=${encodeURIComponent(buildReminderText(a))}` : '';
+                return `
+                  <tr>
+                    <td class="font-bold">${esc(a.nama_produk)}</td>
+                    <td>
+                      <div class="font-bold">${esc(a.nama_pihak || '-')}</div>
+                      <small class="muted">${esc(a.no_wa || '-')}</small>
+                    </td>
+                    <td class="sensitive-value">
+                      <div>${esc(a.email_akun || '-')}</div>
+                      <small class="muted">Pass: ${esc(a.password || '-')}</small>
+                    </td>
+                    <td>${esc(a.durasi || '-')}</td>
+                    <td>${esc(a.tgl_expired || '-')}</td>
+                    <td><span class="badge-pill ${stCls}">${esc(a.status)} (${sisaTxt})</span></td>
+                    <td class="num" style="white-space:nowrap;">
+                      <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${a.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
+                      ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
+                      <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${a.id}">Renew</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('') || '<tr><td colspan="7" class="empty-cell">Tidak ada akun non-Netflix yang cocok.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function openMasterNfModal(editObj) {
+    const isEdit = Boolean(editObj && editObj.id);
+    const m = editObj || {};
+    const esc = KookieApp.escapeHtml;
+    const today = KookieApp.todayISO();
+    const defaultExp = KookieApp.calcExpiredDate(today, '1 Bulan');
+
+    const root = document.getElementById('modalRoot');
+    root.innerHTML = `
+      <div class="modal-backdrop" id="nfBackdrop">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h3>${isEdit ? 'Edit Akun Induk Netflix' : 'Tambah Akun Induk Netflix'}</h3>
+            <button type="button" class="icon-btn" id="btnCloseNf"><i data-lucide="x"></i></button>
+          </div>
+          <form id="formMasterNf">
+            <div class="form-grid-2" style="margin-bottom:10px;">
+              <div class="field-group">
+                <label for="nfEmail">Email Induk Netflix</label>
+                <input id="nfEmail" type="email" value="${esc(m.email_akun || '')}" required />
+              </div>
+              <div class="field-group">
+                <label for="nfPass">Password</label>
+                <input id="nfPass" type="text" value="${esc(m.password || '')}" />
+              </div>
+            </div>
+            <div class="form-grid-4" style="margin-bottom:12px;">
+              <div class="field-group">
+                <label for="nfMulai">Mulai Siklus</label>
+                <input id="nfMulai" type="date" value="${esc(m.tgl_mulai_siklus || today)}" />
+              </div>
+              <div class="field-group">
+                <label for="nfExp">Exp Induk</label>
+                <input id="nfExp" type="date" value="${esc(m.tgl_exp_induk || defaultExp)}" />
+              </div>
+              <div class="field-group">
+                <label for="nfModal">Modal Siklus (Rp)</label>
+                <input id="nfModal" type="number" value="${Number(m.modal_siklus) || 186000}" />
+              </div>
+              <div class="field-group">
+                <label for="nfStatus">Status</label>
+                <select id="nfStatus">
+                  <option value="Aktif" ${m.status_induk !== 'Nonaktif' ? 'selected' : ''}>Aktif</option>
+                  <option value="Nonaktif" ${m.status_induk === 'Nonaktif' ? 'selected' : ''}>Nonaktif</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="font-size:0.78rem;font-weight:700;color:var(--maroon);margin-bottom:6px;">Daftar 5 Slot Profil &amp; PIN</div>
+            ${[1, 2, 3, 4, 5].map(i => `
+              <div class="form-grid-2" style="margin-bottom:7px;">
+                <div class="field-group">
+                  <input id="nfP${i}" type="text" value="${esc(m['profil_' + i] || 'Profil ' + i)}" placeholder="Nama Profil ${i}" />
+                </div>
+                <div class="field-group">
+                  <input id="nfPin${i}" type="text" value="${esc(m['pin_' + i] || '')}" placeholder="PIN Profil ${i} (4 digit)" />
+                </div>
+              </div>
+            `).join('')}
+
+            <div class="field-group" style="margin-top:8px;">
+              <label for="nfCat">Catatan</label>
+              <input id="nfCat" type="text" value="${esc(m.catatan || '')}" placeholder="Mis. Bayar via Bank Jago" />
+            </div>
+
+            <div class="modal-foot">
+              <button type="button" class="btn-pill" id="btnCancelNf">Batal</button>
+              <button type="submit" id="btnSaveNf" class="btn-primary"><i data-lucide="save"></i><span>Simpan Master Netflix</span></button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    const close = () => { root.innerHTML = ''; };
+    document.getElementById('btnCloseNf').addEventListener('click', close);
+    document.getElementById('btnCancelNf').addEventListener('click', close);
+    document.getElementById('nfBackdrop').addEventListener('click', (e) => { if (e.target.id === 'nfBackdrop') close(); });
+
+    document.getElementById('formMasterNf').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnSaveNf');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      const payload = {
+        email_akun: document.getElementById('nfEmail').value.trim(),
+        password: document.getElementById('nfPass').value.trim(),
+        tgl_mulai_siklus: document.getElementById('nfMulai').value || null,
+        tgl_exp_induk: document.getElementById('nfExp').value || null,
+        modal_siklus: Number(document.getElementById('nfModal').value) || 186000,
+        status_induk: document.getElementById('nfStatus').value,
+        profil_1: document.getElementById('nfP1').value.trim(), pin_1: document.getElementById('nfPin1').value.trim(),
+        profil_2: document.getElementById('nfP2').value.trim(), pin_2: document.getElementById('nfPin2').value.trim(),
+        profil_3: document.getElementById('nfP3').value.trim(), pin_3: document.getElementById('nfPin3').value.trim(),
+        profil_4: document.getElementById('nfP4').value.trim(), pin_4: document.getElementById('nfPin4').value.trim(),
+        profil_5: document.getElementById('nfP5').value.trim(), pin_5: document.getElementById('nfPin5').value.trim(),
+        catatan: document.getElementById('nfCat').value.trim()
+      };
+
+      try {
+        KookieApp.state.pauseRealtime = true;
+        if (isEdit) {
+          const { error } = await KookieApp.sb.from('master_netflix').update(payload).eq('id', m.id);
+          if (error) throw error;
+        } else {
+          const { error } = await KookieApp.sb.from('master_netflix').upsert([payload], { onConflict: 'email_akun' });
+          if (error) throw error;
+        }
+        close();
+        KookieApp.showToast('Master Netflix tersimpan!');
+        await KookieApp.syncAllData(true);
+      } catch (err) {
+        KookieApp.showToast('Gagal menyimpan Master Netflix: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = 'Simpan Master Netflix';
+      } finally {
+        KookieApp.state.pauseRealtime = false;
+      }
+    });
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  // ==================== 2. MODUL DATABASE KONTAK (db_kontak + CRM) ====================
+
+  function renderKontak() {
+    const container = document.getElementById('view-pelanggan');
+    if (!container) return;
+
     const esc = KookieApp.escapeHtml;
     const fmt = KookieApp.formatRupiah;
+    const kontakList = KookieApp.store.kontak || [];
+    const txs = KookieApp.store.transaksi || [];
 
-    const sorted = [...crmState.items];
-    if (crmState.sortBy === 'transaksi') {
-      sorted.sort((a, b) => b.totalTransaksi - a.totalTransaksi);
-    } else if (crmState.sortBy === 'terbaru') {
-      sorted.sort((a, b) => (b.terakhirBeli || '').localeCompare(a.terakhirBeli || ''));
-    } else {
-      sorted.sort((a, b) => b.totalBelanja - a.totalBelanja);
-    }
-    crmState.items = sorted;
+    // Hitung statistik CRM per nama/WA dari transaksi
+    const statsByKey = {};
+    txs.forEach(t => {
+      const kName = String(t.nama_pihak || '').trim().toLowerCase();
+      const kWa = KookieApp.cleanPhone(t.no_wa);
+      if (!kName && !kWa) return;
+      const katLow = String(t.kategori_transaksi || '').toLowerCase();
+      const nom = Number(t.nominal) || 0;
 
-    const withWaCount = sorted.filter(c => Boolean(c.noWa)).length;
-    const repeatCount = sorted.filter(c => c.totalTransaksi >= 2).length;
+      const touch = (key) => {
+        if (!key) return;
+        if (!statsByKey[key]) statsByKey[key] = { trx: 0, nominal: 0, lastDate: '', favMap: {} };
+        const st = statsByKey[key];
+        st.trx += 1;
+        if (katLow !== 'replace') st.nominal += nom;
+        if (t.tanggal && t.tanggal > st.lastDate) st.lastDate = t.tanggal;
+        if (t.nama_produk && t.nama_produk !== '-') {
+          st.favMap[t.nama_produk] = (st.favMap[t.nama_produk] || 0) + 1;
+        }
+      };
+      if (kName) touch('n:' + kName);
+      if (kWa) touch('w:' + kWa);
+    });
 
-    document.getElementById('crmTotalCust').textContent = crmState.totalPelanggan.toLocaleString('id-ID');
-    document.getElementById('crmWithWa').textContent = withWaCount.toLocaleString('id-ID');
-    document.getElementById('crmRepeat').textContent = repeatCount.toLocaleString('id-ID');
-    document.getElementById('crmMetaInfo').textContent =
-      `Menampilkan ${sorted.length} dari ${crmState.totalPelanggan.toLocaleString('id-ID')} pelanggan terdaftar`;
+    const enriched = kontakList.map(k => {
+      const wa = KookieApp.cleanPhone(k.no_wa);
+      const st = (wa && statsByKey['w:' + wa]) || statsByKey['n:' + k.nama.trim().toLowerCase()] || { trx: 0, nominal: 0, lastDate: '', favMap: {} };
+      let fav = '-';
+      let maxC = 0;
+      Object.keys(st.favMap).forEach(p => { if (st.favMap[p] > maxC) { maxC = st.favMap[p]; fav = p; } });
+      return { ...k, totalTrx: st.trx, totalNominal: st.nominal, lastDate: st.lastDate, fav };
+    });
 
-    const grid = document.getElementById('crmGrid');
-    if (!sorted.length) {
-      grid.innerHTML = `
-        <div class="clay-card empty-stage" style="grid-column:1/-1;">
-          <h3>Belum ada data pelanggan</h3>
-          <p>Data pelanggan akan otomatis muncul setelah ada transaksi kategori Order atau Renewal.</p>
+    const q = kontakState.search.toLowerCase();
+    let filtered = enriched.filter(k => {
+      if (kontakState.tipe !== 'ALL' && k.tipe !== kontakState.tipe) return false;
+      if (q && !(k.nama + ' ' + k.no_wa + ' ' + k.catatan + ' ' + k.fav).toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (kontakState.sortBy === 'belanja') filtered.sort((a, b) => b.totalNominal - a.totalNominal);
+    else if (kontakState.sortBy === 'transaksi') filtered.sort((a, b) => b.totalTrx - a.totalTrx);
+    else filtered.sort((a, b) => a.nama.localeCompare(b.nama));
+
+    const custCount = kontakList.filter(k => k.tipe === 'Customer').length;
+    const suppCount = kontakList.filter(k => k.tipe === 'Supplier').length;
+
+    container.innerHTML = `
+      <div class="section-bar">
+        <div>
+          <div class="dash-greeting">Database Kontak (Customer &amp; Supplier)</div>
+          <p class="dash-meta">Total <b>${kontakList.length}</b> kontak di <code>db_kontak</code> (${custCount} Customer &bull; ${suppCount} Supplier) — otomatis jadi dropdown &amp; auto-WA di Form Transaksi</p>
         </div>
-      `;
+        <div class="controls-row">
+          <button type="button" id="btnSyncKontakFromTx" class="btn-pill">
+            <i data-lucide="user-check"></i><span>Tarik dari Riwayat Transaksi</span>
+          </button>
+          <button type="button" id="btnAddKontak" class="btn-primary sm">
+            <i data-lucide="user-plus"></i><span>Tambah Kontak</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="clay-card">
+        <div class="filter-bar">
+          <div class="search-wrap">
+            <i data-lucide="search"></i>
+            <input id="knSearch" type="text" value="${esc(kontakState.search)}" placeholder="Cari nama customer/supplier, nomor WA, atau produk..." />
+          </div>
+          <select id="knTipe" class="clay-select">
+            <option value="ALL" ${kontakState.tipe === 'ALL' ? 'selected' : ''}>Semua Tipe</option>
+            <option value="Customer" ${kontakState.tipe === 'Customer' ? 'selected' : ''}>Customer</option>
+            <option value="Supplier" ${kontakState.tipe === 'Supplier' ? 'selected' : ''}>Supplier</option>
+            <option value="Internal" ${kontakState.tipe === 'Internal' ? 'selected' : ''}>Internal</option>
+          </select>
+          <select id="knSort" class="clay-select">
+            <option value="nama" ${kontakState.sortBy === 'nama' ? 'selected' : ''}>Urut: Nama A–Z</option>
+            <option value="belanja" ${kontakState.sortBy === 'belanja' ? 'selected' : ''}>Urut: Total Nominal</option>
+            <option value="transaksi" ${kontakState.sortBy === 'transaksi' ? 'selected' : ''}>Urut: Transaksi Terbanyak</option>
+          </select>
+        </div>
+
+        <div class="table-scroll">
+          <table class="clay-table dense">
+            <thead>
+              <tr>
+                <th>Nama</th>
+                <th>Tipe</th>
+                <th>Nomor WhatsApp</th>
+                <th class="num">Transaksi</th>
+                <th class="num">Total Nominal</th>
+                <th>Favorit / Terakhir</th>
+                <th class="num">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyKontak">
+              ${filtered.slice(0, 300).map(k => {
+                const isVip = k.tipe === 'Customer' && (k.totalTrx >= 3 || k.totalNominal >= 100000);
+                const tipeCls = k.tipe === 'Customer' ? 'sage' : (k.tipe === 'Supplier' ? 'maroon' : 'butter');
+                const waClean = KookieApp.cleanPhone(k.no_wa);
+                return `
+                  <tr>
+                    <td class="font-bold">
+                      ${esc(k.nama)}
+                      ${isVip ? '<span class="badge-pill butter" style="margin-left:4px;">VIP</span>' : ''}
+                      ${k.catatan ? `<div class="muted" style="font-size:0.71rem;">${esc(k.catatan)}</div>` : ''}
+                    </td>
+                    <td><span class="badge-pill ${tipeCls}">${esc(k.tipe)}</span></td>
+                    <td>${waClean ? esc(waClean) : '<span class="muted">-</span>'}</td>
+                    <td class="num">${k.totalTrx}x</td>
+                    <td class="num font-bold sensitive-value">${fmt(k.totalNominal)}</td>
+                    <td><small>${esc(k.fav)} &bull; ${esc(k.lastDate || '-')}</small></td>
+                    <td class="num" style="white-space:nowrap;">
+                      ${waClean ? `<a href="https://wa.me/${esc(waClean)}" target="_blank" rel="noopener" class="btn-chip sage" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
+                      <button type="button" class="btn-chip maroon" data-kn-act="newtx" data-id="${k.id}" title="Buat Transaksi">+</button>
+                      <button type="button" class="btn-chip" data-kn-act="edit" data-id="${k.id}" title="Edit"><i data-lucide="pencil"></i></button>
+                      <button type="button" class="btn-chip terracotta" data-kn-act="del" data-id="${k.id}" title="Hapus"><i data-lucide="trash-2"></i></button>
+                    </td>
+                  </tr>
+                `;
+              }).join('') || '<tr><td colspan="7" class="empty-cell">Belum ada kontak di <code>db_kontak</code>. Klik <b>Tarik dari Riwayat Transaksi</b> atau <b>+ Tambah Kontak</b>.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btnAddKontak').addEventListener('click', () => openKontakModal(null));
+    document.getElementById('btnSyncKontakFromTx').addEventListener('click', syncKontakFromHistory);
+
+    let tmr;
+    document.getElementById('knSearch').addEventListener('input', (e) => {
+      clearTimeout(tmr);
+      tmr = setTimeout(() => { kontakState.search = e.target.value.trim(); renderKontak(); }, 220);
+    });
+    document.getElementById('knTipe').addEventListener('change', (e) => { kontakState.tipe = e.target.value; renderKontak(); });
+    document.getElementById('knSort').addEventListener('change', (e) => { kontakState.sortBy = e.target.value; renderKontak(); });
+
+    document.getElementById('tbodyKontak').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-kn-act]');
+      if (!btn) return;
+      const k = kontakList.find(x => Number(x.id) === Number(btn.dataset.id));
+      if (!k) return;
+
+      const act = btn.dataset.knAct;
+      if (act === 'edit') openKontakModal(k);
+      else if (act === 'del') deleteKontak(k);
+      else if (act === 'newtx') {
+        window.KookieTx && window.KookieTx.openCreate({
+          kategori_transaksi: k.tipe === 'Supplier' ? 'Stock' : 'Order',
+          nama_pihak: k.nama,
+          no_wa: k.no_wa
+        });
+      }
+    });
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function openKontakModal(editK) {
+    const isEdit = Boolean(editK);
+    const k = editK || {};
+    const esc = KookieApp.escapeHtml;
+
+    const root = document.getElementById('modalRoot');
+    root.innerHTML = `
+      <div class="modal-backdrop" id="knBackdrop">
+        <div class="modal-card sm">
+          <div class="modal-head">
+            <h3>${isEdit ? 'Edit Kontak' : 'Tambah Kontak Baru (db_kontak)'}</h3>
+            <button type="button" class="icon-btn" id="btnCloseKn"><i data-lucide="x"></i></button>
+          </div>
+          <form id="formKontak">
+            <div class="field-group" style="margin-bottom:10px;">
+              <label for="kTipe">Tipe Kontak</label>
+              <select id="kTipe">
+                <option value="Customer" ${k.tipe !== 'Supplier' && k.tipe !== 'Internal' ? 'selected' : ''}>Customer</option>
+                <option value="Supplier" ${k.tipe === 'Supplier' ? 'selected' : ''}>Supplier</option>
+                <option value="Internal" ${k.tipe === 'Internal' ? 'selected' : ''}>Internal</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin-bottom:10px;">
+              <label for="kNama">Nama Lengkap / Panggilan</label>
+              <input id="kNama" type="text" value="${esc(k.nama || '')}" required />
+            </div>
+            <div class="field-group" style="margin-bottom:10px;">
+              <label for="kWa">Nomor WhatsApp (Otomatis diformat 628...)</label>
+              <input id="kWa" type="text" value="${esc(k.no_wa || '')}" placeholder="08xxxxxxxxxx / 628xxxxxxxxxx" />
+            </div>
+            <div class="field-group">
+              <label for="kCat">Catatan (Opsional)</label>
+              <input id="kCat" type="text" value="${esc(k.catatan || '')}" placeholder="Mis. Langganan Netflix bulanan / Supplier Vidio" />
+            </div>
+            <div class="modal-foot">
+              <button type="button" class="btn-pill" id="btnCancelKn">Batal</button>
+              <button type="submit" id="btnSaveKn" class="btn-primary"><i data-lucide="save"></i><span>Simpan Kontak</span></button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    const close = () => { root.innerHTML = ''; };
+    document.getElementById('btnCloseKn').addEventListener('click', close);
+    document.getElementById('btnCancelKn').addEventListener('click', close);
+    document.getElementById('knBackdrop').addEventListener('click', (e) => { if (e.target.id === 'knBackdrop') close(); });
+
+    document.getElementById('formKontak').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnSaveKn');
+      btn.disabled = true;
+
+      const payload = {
+        tipe: document.getElementById('kTipe').value,
+        nama: document.getElementById('kNama').value.trim(),
+        no_wa: KookieApp.cleanPhone(document.getElementById('kWa').value),
+        catatan: document.getElementById('kCat').value.trim()
+      };
+
+      try {
+        KookieApp.state.pauseRealtime = true;
+        if (isEdit) {
+          const { error } = await KookieApp.sb.from('db_kontak').update(payload).eq('id', k.id);
+          if (error) throw error;
+        } else {
+          const { error } = await KookieApp.sb.from('db_kontak').insert([payload]);
+          if (error) throw error;
+        }
+        close();
+        KookieApp.showToast('Kontak tersimpan di db_kontak!');
+        await KookieApp.syncAllData(true);
+      } catch (err) {
+        KookieApp.showToast('Gagal menyimpan kontak (cek duplikat No WA): ' + err.message);
+        btn.disabled = false;
+      } finally {
+        KookieApp.state.pauseRealtime = false;
+      }
+    });
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  async function deleteKontak(k) {
+    if (!confirm(`Hapus kontak "${k.nama}" dari db_kontak? (Riwayat transaksi tidak ikut terhapus)`)) return;
+    try {
+      KookieApp.state.pauseRealtime = true;
+      const { error } = await KookieApp.sb.from('db_kontak').delete().eq('id', k.id);
+      if (error) throw error;
+      KookieApp.showToast('Kontak dihapus.');
+      await KookieApp.syncAllData(true);
+    } catch (err) {
+      KookieApp.showToast('Gagal menghapus: ' + err.message);
+    } finally {
+      KookieApp.state.pauseRealtime = false;
+    }
+  }
+
+  async function syncKontakFromHistory() {
+    const txs = KookieApp.store.transaksi || [];
+    const existing = KookieApp.store.kontak || [];
+    const existingWa = new Set(existing.map(k => KookieApp.cleanPhone(k.no_wa)).filter(Boolean));
+    const existingNameTipe = new Set(existing.map(k => `${k.nama.trim().toLowerCase()}|${k.tipe}`));
+
+    const toInsert = [];
+    const seenWa = new Set(existingWa);
+    const seenNT = new Set(existingNameTipe);
+
+    txs.forEach(t => {
+      const katLow = String(t.kategori_transaksi || '').toLowerCase();
+      let tipe = null;
+      if (katLow === 'order' || katLow === 'renewal' || katLow === 'replace') tipe = 'Customer';
+      else if (katLow === 'stock') tipe = 'Supplier';
+      if (!tipe) return;
+
+      const nama = String(t.nama_pihak || '').trim();
+      const wa = KookieApp.cleanPhone(t.no_wa);
+      if (!nama || nama === '-') return;
+
+      if (wa && seenWa.has(wa)) return;
+      const ntKey = `${nama.toLowerCase()}|${tipe}`;
+      if (seenNT.has(ntKey)) return;
+
+      if (wa) seenWa.add(wa);
+      seenNT.add(ntKey);
+      toInsert.push({ tipe, nama, no_wa: wa || '', catatan: 'Auto-impor dari riwayat transaksi' });
+    });
+
+    if (toInsert.length === 0) {
+      KookieApp.showToast('Semua customer & supplier dari transaksi sudah ada di db_kontak.');
       return;
     }
 
-    grid.innerHTML = sorted.map((c, idx) => {
-      const isVip = c.totalTransaksi >= 3 || c.totalBelanja >= 100000;
-      const initial = (c.nama || '?').charAt(0).toUpperCase();
-      const greet = encodeURIComponent(`Halo kak ${c.nama}, terima kasih sudah berlangganan di Kookie Store!`);
+    if (!confirm(`Ditemukan ${toInsert.length} kontak baru (Customer/Supplier) dari riwayat transaksi. Masukkan ke db_kontak?`)) return;
 
-      return `
-        <article class="crm-card">
-          <div class="crm-top">
-            <div class="crm-avatar ${isVip ? 'vip' : ''}">${esc(initial)}</div>
-            <div class="crm-identity">
-              <div class="crm-name-row">
-                <span class="crm-name">${esc(c.nama)}</span>
-                ${isVip ? '<span class="badge-pill butter">VIP</span>' : ''}
-              </div>
-              <div class="crm-phone">${c.noWa ? esc(c.noWa) : 'Nomor WA belum tercatat'}</div>
-            </div>
-          </div>
-
-          <div class="crm-metrics">
-            <div>
-              <span>Total Belanja</span>
-              <strong class="sensitive-value">${fmt(c.totalBelanja)}</strong>
-            </div>
-            <div>
-              <span>Order</span>
-              <strong>${c.totalTransaksi}x</strong>
-            </div>
-            <div>
-              <span>Favorit</span>
-              <strong>${esc(c.produkFavorit || '-')}</strong>
-            </div>
-          </div>
-
-          <div class="crm-last">
-            Terakhir beli: <b>${esc(c.terakhirBeli || '-')}</b> (${esc(c.produkTerakhir || '-')})
-          </div>
-
-          <div class="akun-card-actions">
-            ${c.noWa ? `
-              <a href="https://wa.me/${esc(c.noWa)}?text=${greet}" target="_blank" rel="noopener" class="btn-chip sage">
-                <i data-lucide="message-circle"></i>
-                <span>Chat WA</span>
-              </a>
-              <button type="button" class="btn-chip outline" data-crm-act="copywa" data-idx="${idx}" title="Salin Nomor WA">
-                <i data-lucide="copy"></i>
-              </button>
-            ` : ''}
-            <button type="button" class="btn-chip maroon" data-crm-act="reorder" data-idx="${idx}">
-              <i data-lucide="plus"></i>
-              <span>Order Baru</span>
-            </button>
-          </div>
-        </article>
-      `;
-    }).join('');
-
-    lucide.createIcons();
+    try {
+      KookieApp.state.pauseRealtime = true;
+      for (let i = 0; i < toInsert.length; i += 200) {
+        const chunk = toInsert.slice(i, i + 200);
+        const { error } = await KookieApp.sb.from('db_kontak').insert(chunk);
+        if (error) throw error;
+      }
+      KookieApp.showToast(`${toInsert.length} kontak baru berhasil ditambahkan ke db_kontak!`);
+      await KookieApp.syncAllData(true);
+    } catch (err) {
+      KookieApp.showToast('Sebagian/gagal sinkron kontak: ' + err.message);
+    } finally {
+      KookieApp.state.pauseRealtime = false;
+    }
   }
 
-  // ==================== REGISTRASI MODUL ====================
-
-  KookieApp.registerModule('akun', async (force) => {
-    buildAkunShell();
-    await populateAkunProducts();
-    if (!akunState.initialized || force) {
-      akunState.initialized = true;
-      await loadMonitorAkun();
-    }
-  });
-
-  KookieApp.registerModule('pelanggan', async (force) => {
-    buildPelangganShell();
-    if (!crmState.initialized || force) {
-      crmState.initialized = true;
-      await loadPelanggan();
-    }
-  });
+  KookieApp.registerModule('akun', renderMonitorAkun);
+  KookieApp.registerModule('pelanggan', renderKontak);
 })();

@@ -1,307 +1,435 @@
 /**
- * KOOKIE STORE HUB - MODUL TAHAP 5: BUKU TRANSAKSI & FORM INPUT CERDAS
- * Terhubung ke endpoint getTransactions, addTransaction, updateTransaction, deleteTransaction.
+ * KOOKIE STORE HUB v3.0 — BUKU TRANSAKSI & FORM INPUT CERDAS
+ * - Kode Transaksi otomatis per kategori
+ * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
+ * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
+ * - Form dinamis 5 mode (Netflix + Pemilih Slot Master, Non-Netflix, Stock, Kuliner Ibu, Operasional/BCA)
  */
 
 (function () {
   const NAMA_BULAN = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
   ];
 
   const txState = {
-    initialized: false,
-    loading: false,
+    tahun: 'ALL',
+    bulan: 'ALL',
+    kategori: 'ALL',
+    produk: 'ALL',
+    metode: 'ALL',
+    search: '',
     page: 1,
-    pageSize: 30,
-    totalPages: 1,
-    total: 0,
-    items: [],
-    editingRow: null,
-    lastSavedTx: null,
-    searchTimer: null,
-    filters: {
-      search: '',
-      bulan: 'ALL',
-      tahun: 'ALL',
-      kategori: 'ALL',
-      produk: 'ALL',
-      metode: 'ALL'
-    }
+    pageSize: 50
   };
 
-  function getTodayISO() {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+  function getFilteredTransactions() {
+    return (KookieApp.store.transaksi || []).filter(t => {
+      const tgl = String(t.tanggal || '');
+      const y = tgl.length >= 4 ? Number(tgl.slice(0, 4)) : 0;
+      const m = tgl.length >= 7 ? Number(tgl.slice(5, 7)) : 0;
+
+      if (txState.tahun !== 'ALL' && y !== Number(txState.tahun)) return false;
+      if (txState.bulan !== 'ALL' && m !== Number(txState.bulan)) return false;
+      if (txState.kategori !== 'ALL' && String(t.kategori_transaksi || '').toLowerCase() !== txState.kategori.toLowerCase()) return false;
+      if (txState.produk !== 'ALL' && String(t.nama_produk || '').toLowerCase() !== txState.produk.toLowerCase()) return false;
+      if (txState.metode !== 'ALL' && String(t.metode_bayar || '').toLowerCase() !== txState.metode.toLowerCase()) return false;
+      if (txState.search) {
+        const hay = `${t.kode} ${t.nama_pihak} ${t.no_wa} ${t.nama_produk} ${t.email_akun} ${t.profile} ${t.metode_bayar} ${t.catatan}`.toLowerCase();
+        if (!hay.includes(txState.search.toLowerCase())) return false;
+      }
+      return true;
+    });
   }
 
-  function calcExpiredDate(startISO, durasi) {
-    if (!startISO || !durasi || durasi === '-') return '';
-    const parts = startISO.split('-').map(Number);
-    if (parts.length !== 3) return '';
-    const dt = new Date(parts[0], parts[1] - 1, parts[2]);
-    if (isNaN(dt.getTime())) return '';
-
-    const match = String(durasi).trim().match(/^(\d+)\s*(hari|bulan|tahun)/i);
-    if (!match) return '';
-
-    const amount = parseInt(match[1], 10);
-    const unit = match[2].toLowerCase();
-
-    if (unit === 'hari') dt.setDate(dt.getDate() + amount);
-    else if (unit === 'bulan') dt.setMonth(dt.getMonth() + amount);
-    else if (unit === 'tahun') dt.setFullYear(dt.getFullYear() + amount);
-
-    const y = dt.getFullYear();
-    const m = String(dt.getMonth() + 1).padStart(2, '0');
-    const day = String(dt.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  }
-
-  function getDefaultArusKas(kategori) {
-    const k = String(kategori || '').toLowerCase();
-    if (k === 'order' || k === 'renewal' || k === 'jualan ibu intan') return 'Masuk';
-    return 'Keluar';
-  }
-
-  function buildTransaksiShell() {
+  function renderTransaksi() {
     const container = document.getElementById('view-transaksi');
-    if (!container || container.dataset.stage === '5') return;
+    if (!container) return;
 
-    container.dataset.stage = '5';
-    const currentYear = new Date().getFullYear();
-    const years = [currentYear + 1, currentYear, currentYear - 1, currentYear - 2];
+    const esc = KookieApp.escapeHtml;
+    const fmt = KookieApp.formatRupiah;
+    const dd = KookieApp.store.pengaturan.dropdowns || {};
+    const filtered = getFilteredTransactions();
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / txState.pageSize));
+    if (txState.page > totalPages) txState.page = totalPages;
+    const start = (txState.page - 1) * txState.pageSize;
+    const pageItems = filtered.slice(start, start + txState.pageSize);
+
+    // Kumpulkan tahun unik
+    const tahunSet = new Set([new Date().getFullYear()]);
+    (KookieApp.store.transaksi || []).forEach(t => {
+      if (t.tanggal && t.tanggal.length >= 4) tahunSet.add(Number(t.tanggal.slice(0, 4)));
+    });
+    const tahunList = Array.from(tahunSet).sort((a, b) => b - a);
+
+    const optBuilder = (arr, selected, labelAll) =>
+      `<option value="ALL">${labelAll}</option>` +
+      arr.map(v => `<option value="${esc(v)}" ${String(selected) === String(v) ? 'selected' : ''}>${esc(v)}</option>`).join('');
+
+    const bulanOpts = `<option value="ALL" ${txState.bulan === 'ALL' ? 'selected' : ''}>Semua Bulan</option>` +
+      NAMA_BULAN.slice(1).map((n, i) => `<option value="${i + 1}" ${Number(txState.bulan) === i + 1 ? 'selected' : ''}>${n}</option>`).join('');
 
     container.innerHTML = `
-      <!-- Header Aksi Transaksi -->
-      <div class="tx-header">
+      <div class="section-bar">
         <div>
-          <div class="dash-greeting">Buku Transaksi Utama</div>
-          <p class="dash-meta" id="txMetaInfo">Memuat daftar transaksi dari database...</p>
+          <div class="dash-greeting">Buku Transaksi</div>
+          <p class="dash-meta">Menampilkan ${filtered.length.toLocaleString('id-ID')} dari ${(KookieApp.store.transaksi || []).length.toLocaleString('id-ID')} transaksi (0ms filter instan)</p>
         </div>
-        <div class="tx-header-actions">
-          <button type="button" id="btnExportCsv" class="btn-pill">
-            <i data-lucide="download"></i>
-            <span>Ekspor CSV</span>
+        <div class="controls-row">
+          <button type="button" id="btnTxExport" class="btn-pill">
+            <i data-lucide="download"></i><span>Ekspor CSV</span>
           </button>
-          <button type="button" id="btnAddTx" class="btn-primary">
-            <i data-lucide="plus"></i>
-            <span>Tambah Transaksi</span>
+          <button type="button" id="btnTxAdd" class="btn-primary sm">
+            <i data-lucide="plus"></i><span>Tambah Transaksi</span>
           </button>
         </div>
       </div>
 
-      <!-- Banner Salin Cepat Setelah Order Baru -->
-      <div id="txQuickCopyBanner" class="tx-quick-banner hidden">
-        <div class="tx-quick-text">
-          <i data-lucide="check-circle-2"></i>
-          <span id="txQuickMsg">Transaksi berhasil disimpan.</span>
-        </div>
-        <div class="tx-quick-btns">
-          <button type="button" id="btnQuickCopyWA" class="btn-alert-action">Salin Format Kirim WA</button>
-          <button type="button" id="btnCloseQuickBanner" class="btn-icon-ghost" aria-label="Tutup">
-            <i data-lucide="x"></i>
-          </button>
-        </div>
-      </div>
-
-      <!-- Filter Bar -->
-      <div class="clay-card tx-filter-card">
-        <div class="tx-search-wrap">
-          <i data-lucide="search"></i>
-          <input
-            type="text"
-            id="txSearch"
-            placeholder="Cari kode, nama customer/supplier, no WA, email akun, profil, atau catatan..."
-          />
+      <div class="clay-card">
+        <div class="filter-bar">
+          <div class="search-wrap">
+            <i data-lucide="search"></i>
+            <input id="txSearch" type="text" value="${esc(txState.search)}" placeholder="Cari kode, customer, supplier, WA, email akun, profil, catatan..." />
+          </div>
+          <select id="txBulan" class="clay-select">${bulanOpts}</select>
+          <select id="txTahun" class="clay-select">${optBuilder(tahunList, txState.tahun, 'Semua Tahun')}</select>
+          <select id="txKat" class="clay-select">${optBuilder(dd.kategori || [], txState.kategori, 'Semua Kategori')}</select>
+          <select id="txProd" class="clay-select">${optBuilder(dd.produk || [], txState.produk, 'Semua Produk')}</select>
+          <select id="txMetode" class="clay-select">${optBuilder(dd.metode_bayar || [], txState.metode, 'Semua Metode')}</select>
         </div>
 
-        <div class="tx-filter-grid">
-          <select id="txFilterBulan" class="clay-select" aria-label="Filter Bulan">
-            <option value="ALL">Semua Bulan</option>
-            ${NAMA_BULAN.map((b, i) => `<option value="${i + 1}">${b}</option>`).join('')}
-          </select>
-
-          <select id="txFilterTahun" class="clay-select" aria-label="Filter Tahun">
-            <option value="ALL">Semua Tahun</option>
-            ${years.map(y => `<option value="${y}">${y}</option>`).join('')}
-          </select>
-
-          <select id="txFilterKategori" class="clay-select" aria-label="Filter Kategori">
-            <option value="ALL">Semua Kategori</option>
-          </select>
-
-          <select id="txFilterProduk" class="clay-select" aria-label="Filter Produk">
-            <option value="ALL">Semua Produk</option>
-          </select>
-
-          <select id="txFilterMetode" class="clay-select" aria-label="Filter Metode">
-            <option value="ALL">Semua Metode</option>
-          </select>
-
-          <button type="button" id="btnResetTxFilter" class="btn-pill">
-            <i data-lucide="rotate-ccw"></i>
-            <span>Reset</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Tabel Transaksi -->
-      <div class="clay-card tx-table-card">
-        <div id="txLoading" class="dash-loading hidden">
-          <div class="spinner"></div>
-          <span>Mengambil data transaksi...</span>
-        </div>
-
-        <div class="table-scroll" id="txTableWrap">
-          <table class="clay-table tx-table">
+        <div class="table-scroll">
+          <table class="clay-table dense">
             <thead>
               <tr>
-                <th>Kode &amp; Tanggal</th>
+                <th>Kode &amp; Tgl</th>
                 <th>Kategori</th>
-                <th>Pihak / Customer</th>
+                <th>Pihak &amp; WA</th>
                 <th>Produk &amp; Akun</th>
-                <th>Detail Login</th>
-                <th class="num">Nominal</th>
-                <th>Metode</th>
                 <th>Expired</th>
+                <th>Metode</th>
+                <th class="num">Nominal</th>
                 <th class="num">Aksi</th>
               </tr>
             </thead>
-            <tbody id="tbodyTransaksi"></tbody>
+            <tbody id="txTableBody">
+              ${pageItems.map(t => {
+                const isIn = t.arus_kas === 'Masuk';
+                const katLow = String(t.kategori_transaksi || '').toLowerCase();
+                const isSub = katLow === 'order' || katLow === 'renewal' || katLow === 'replace';
+                const badgeCls = katLow === 'order' || katLow === 'renewal' || katLow === 'jualan ibu intan'
+                  ? 'sage'
+                  : (katLow === 'settlement qris' ? 'butter' : (katLow === 'stock' || katLow === 'hutang ibu intan' ? 'terracotta' : ''));
+                const akunDetail = t.email_akun
+                  ? `<div class="muted sensitive-value" style="font-size:0.72rem;">${esc(t.email_akun)}${t.profile && t.profile !== '-' ? ' &bull; ' + esc(t.profile) : ''}</div>`
+                  : '';
+
+                return `
+                  <tr>
+                    <td>
+                      <div class="font-bold">${esc(t.kode)}</div>
+                      <div class="muted" style="font-size:0.72rem;">${esc(t.tanggal)}</div>
+                    </td>
+                    <td><span class="badge-pill ${badgeCls}">${esc(t.kategori_transaksi)}</span></td>
+                    <td>
+                      <div class="font-bold">${esc(t.nama_pihak || '-')}</div>
+                      ${t.no_wa ? `<div class="muted" style="font-size:0.72rem;">${esc(t.no_wa)}</div>` : ''}
+                    </td>
+                    <td>
+                      <div><b>${esc(t.nama_produk || '-')}</b> ${t.durasi && t.durasi !== '-' ? `<small class="muted">(${esc(t.durasi)})</small>` : ''}</div>
+                      ${akunDetail}
+                    </td>
+                    <td>${t.tgl_expired ? esc(t.tgl_expired) : '<span class="muted">-</span>'}</td>
+                    <td><small>${esc(t.metode_bayar || '-')}</small></td>
+                    <td class="num font-bold ${isIn ? 'text-sage' : 'text-terracotta'} sensitive-value">
+                      ${isIn ? '+' : '-'}${fmt(t.nominal)}
+                    </td>
+                    <td class="num" style="white-space:nowrap;">
+                      ${isSub ? `<button type="button" class="btn-chip sage" data-tx-act="wa" data-id="${t.id}" title="Salin Format WA"><i data-lucide="copy"></i></button>` : ''}
+                      <button type="button" class="btn-chip" data-tx-act="edit" data-id="${t.id}" title="Edit"><i data-lucide="pencil"></i></button>
+                      <button type="button" class="btn-chip terracotta" data-tx-act="del" data-id="${t.id}" title="Hapus"><i data-lucide="trash-2"></i></button>
+                    </td>
+                  </tr>
+                `;
+              }).join('') || '<tr><td colspan="8" class="empty-cell">Belum ada transaksi yang sesuai filter.</td></tr>'}
+            </tbody>
           </table>
         </div>
 
-        <!-- Pagination -->
-        <div class="tx-pagination">
-          <div class="tx-page-info" id="txPageInfo">Menampilkan 0 data</div>
-          <div class="tx-page-controls">
-            <button type="button" id="btnPrevPage" class="btn-pill" disabled>
-              <i data-lucide="chevron-left"></i>
-              <span>Sebelumnya</span>
-            </button>
-            <span class="tx-page-num" id="txPageNum">1 / 1</span>
-            <button type="button" id="btnNextPage" class="btn-pill" disabled>
-              <span>Berikutnya</span>
-              <i data-lucide="chevron-right"></i>
-            </button>
+        <div class="pagination-bar">
+          <span class="muted">Halaman <b>${txState.page}</b> dari <b>${totalPages}</b> (Menampilkan ${pageItems.length} baris)</span>
+          <div class="controls-row">
+            <button type="button" class="btn-pill" id="txPrev" ${txState.page <= 1 ? 'disabled' : ''}>&larr; Sebelumnya</button>
+            <button type="button" class="btn-pill" id="txNext" ${txState.page >= totalPages ? 'disabled' : ''}>Berikutnya &rarr;</button>
           </div>
         </div>
       </div>
+    `;
 
-      <!-- Modal Tambah / Edit Transaksi -->
-      <div id="txModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="txModalTitle">
+    // Bind events
+    document.getElementById('btnTxAdd').addEventListener('click', () => openTxModal(null, {}));
+    document.getElementById('btnTxExport').addEventListener('click', () => {
+      KookieApp.downloadCsv(
+        `Transaksi_KookieStore_${KookieApp.todayISO()}.csv`,
+        ['Kode', 'Tanggal', 'Kategori_Transaksi', 'Nama_Pihak', 'No_WA', 'Nama_Produk', 'Jenis_Akun', 'Durasi', 'Email_Akun', 'Password', 'Profile', 'PIN', 'Nominal', 'Arus_Kas', 'Metode_Bayar', 'Tgl_Expired', 'Catatan'],
+        filtered.map(t => [
+          t.kode, t.tanggal, t.kategori_transaksi, t.nama_pihak, t.no_wa,
+          t.nama_produk, t.jenis_akun, t.durasi, t.email_akun, t.password,
+          t.profile, t.pin, t.nominal, t.arus_kas, t.metode_bayar, t.tgl_expired || '', t.catatan
+        ])
+      );
+    });
+
+    let tmr;
+    document.getElementById('txSearch').addEventListener('input', (e) => {
+      clearTimeout(tmr);
+      tmr = setTimeout(() => { txState.search = e.target.value.trim(); txState.page = 1; renderTransaksi(); }, 220);
+    });
+    document.getElementById('txBulan').addEventListener('change', (e) => { txState.bulan = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); txState.page = 1; renderTransaksi(); });
+    document.getElementById('txTahun').addEventListener('change', (e) => { txState.tahun = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); txState.page = 1; renderTransaksi(); });
+    document.getElementById('txKat').addEventListener('change', (e) => { txState.kategori = e.target.value; txState.page = 1; renderTransaksi(); });
+    document.getElementById('txProd').addEventListener('change', (e) => { txState.produk = e.target.value; txState.page = 1; renderTransaksi(); });
+    document.getElementById('txMetode').addEventListener('change', (e) => { txState.metode = e.target.value; txState.page = 1; renderTransaksi(); });
+
+    document.getElementById('txPrev').addEventListener('click', () => { if (txState.page > 1) { txState.page--; renderTransaksi(); } });
+    document.getElementById('txNext').addEventListener('click', () => { if (txState.page < totalPages) { txState.page++; renderTransaksi(); } });
+
+    document.getElementById('txTableBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-tx-act]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === id);
+      if (!tx) return;
+
+      const act = btn.dataset.txAct;
+      if (act === 'wa') copyFormatWA(tx);
+      else if (act === 'edit') openTxModal(tx, {});
+      else if (act === 'del') deleteTx(tx);
+    });
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  // ==================== FORMAT SALIN WA 1-KLIK ====================
+
+  function buildFormatWAText(tx) {
+    const isNetflix = String(tx.nama_produk || '').toUpperCase() === 'NETFLIX';
+    const lines = [
+      '*KOOKIE STORE — DETAIL AKUN*',
+      `Kode     : ${tx.kode || '-'}`,
+      `Customer : ${tx.nama_pihak || '-'}`,
+      `Produk   : ${tx.nama_produk || '-'}${tx.jenis_akun && tx.jenis_akun !== '-' ? ' (' + tx.jenis_akun + ')' : ''}`,
+      `Durasi   : ${tx.durasi || '-'}`,
+      `Email/ID : ${tx.email_akun || '-'}`,
+      `Password : ${tx.password || '-'}`
+    ];
+    if (isNetflix) {
+      lines.push(`Profil   : ${tx.profile || '-'} | PIN: ${tx.pin || '-'}`);
+    }
+    lines.push(`Expired  : ${tx.tgl_expired || '-'}`);
+    lines.push('Terima kasih sudah order di Kookie Store!');
+    return lines.join('\n');
+  }
+
+  function copyFormatWA(tx) {
+    navigator.clipboard.writeText(buildFormatWAText(tx))
+      .then(() => KookieApp.showToast('Format kirim akun WA disalin!'))
+      .catch(() => KookieApp.showToast('Gagal menyalin teks.'));
+  }
+
+  // ==================== FORM MODAL INPUT CERDAS ====================
+
+  function getNetflixSlotSuggestions() {
+    const masters = (KookieApp.store.masterNetflix || []).filter(m => m.status_induk !== 'Nonaktif');
+    const activeSlots = KookieApp.getLatestAccountSlots().filter(s => s.status !== 'Kedaluwarsa' && String(s.nama_produk || '').toUpperCase() === 'NETFLIX');
+
+    const occupied = {};
+    activeSlots.forEach(s => {
+      const k = `${String(s.email_akun || '').toLowerCase()}|${String(s.profile || '').toLowerCase()}`;
+      occupied[k] = (occupied[k] || 0) + 1;
+    });
+
+    const options = [];
+    masters.forEach(m => {
+      for (let i = 1; i <= 5; i++) {
+        const pName = String(m['profil_' + i] || '').trim();
+        const pPin = String(m['pin_' + i] || '').trim();
+        if (!pName) continue;
+        const cnt = occupied[`${m.email_akun.toLowerCase()}|${pName.toLowerCase()}`] || 0;
+        options.push({
+          email: m.email_akun,
+          password: m.password || '',
+          profile: pName,
+          pin: pPin || '-',
+          occupiedCount: cnt,
+          label: `${cnt === 0 ? '[KOSONG]' : `[${cnt} user]`} ${m.email_akun} → ${pName} (PIN ${pPin || '-'})`
+        });
+      }
+    });
+    // Prioritaskan slot kosong di atas
+    options.sort((a, b) => a.occupiedCount - b.occupiedCount);
+    return options;
+  }
+
+  function openTxModal(editTx, prefill = {}) {
+    const isEdit = Boolean(editTx);
+    const dd = KookieApp.store.pengaturan.dropdowns || {};
+    const esc = KookieApp.escapeHtml;
+
+    const initKat = isEdit ? editTx.kategori_transaksi : (prefill.kategori_transaksi || 'Order');
+    const initTgl = isEdit ? editTx.tanggal : (prefill.tanggal || KookieApp.todayISO());
+    const initDur = isEdit ? (editTx.durasi || '1 Bulan') : (prefill.durasi || '1 Bulan');
+    const initProd = isEdit ? (editTx.nama_produk || 'NETFLIX') : (prefill.nama_produk || (initKat.toLowerCase().includes('ibu') ? 'Naskun' : 'NETFLIX'));
+    const initKode = isEdit ? editTx.kode : KookieApp.generateNextKode(initKat);
+    const initExp = isEdit ? (editTx.tgl_expired || '') : (prefill.tgl_expired || KookieApp.calcExpiredDate(initTgl, initDur));
+
+    const defaultMetaForKat = (kat) => {
+      const low = String(kat || '').toLowerCase();
+      if (low === 'order' || low === 'renewal') return { arus: 'Masuk', metode: 'QRIS Kookies Store (Transit)', tipeKontak: 'Customer' };
+      if (low === 'replace') return { arus: 'Keluar', metode: 'Bank Jago', tipeKontak: 'Customer' };
+      if (low === 'stock') return { arus: 'Keluar', metode: 'Bank Jago', tipeKontak: 'Supplier' };
+      if (low === 'jualan ibu intan') return { arus: 'Masuk', metode: 'QRIS Nasi Kuning (Transit)', tipeKontak: 'Internal' };
+      if (low === 'hutang ibu intan') return { arus: 'Keluar', metode: 'BSI Intan', tipeKontak: 'Internal' };
+      if (low === 'titipan bca') return { arus: 'Masuk', metode: 'BCA', tipeKontak: 'Internal' };
+      return { arus: 'Keluar', metode: 'Bank Jago', tipeKontak: 'Internal' };
+    };
+
+    const defM = defaultMetaForKat(initKat);
+    const initArus = isEdit ? editTx.arus_kas : (prefill.arus_kas || defM.arus);
+    const initMetode = isEdit ? editTx.metode_bayar : (prefill.metode_bayar || defM.metode);
+
+    const optList = (arr, cur) => {
+      const list = [...(arr || [])];
+      if (cur && !list.includes(cur)) list.unshift(cur);
+      return list.map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+    };
+
+    const nfSuggestions = getNetflixSlotSuggestions();
+
+    const root = document.getElementById('modalRoot');
+    root.innerHTML = `
+      <div class="modal-backdrop" id="txBackdrop">
         <div class="modal-card">
           <div class="modal-head">
-            <div>
-              <h3 id="txModalTitle" class="modal-title">Tambah Transaksi Baru</h3>
-              <p class="modal-sub">Data tersimpan langsung ke tab <code>TRANSAKSI</code> di Google Sheets</p>
-            </div>
-            <button type="button" id="btnCloseModal" class="btn-icon-ghost" aria-label="Tutup modal">
-              <i data-lucide="x"></i>
-            </button>
+            <h3>${isEdit ? 'Edit Transaksi (' + esc(editTx.kode) + ')' : 'Input Transaksi Cerdas'}</h3>
+            <button type="button" class="icon-btn" id="btnCloseTx"><i data-lucide="x"></i></button>
           </div>
 
-          <form id="txForm" class="modal-body">
-            <div class="form-grid-3">
+          <div id="txModeBanner" class="mode-banner">Mode Input Aktif</div>
+
+          <form id="formTx">
+            <!-- Baris 1: Kategori, Kode Otomatis, Tanggal -->
+            <div class="form-grid-3" style="margin-bottom:10px;">
               <div class="field-group">
-                <label for="fKode">Kode Transaksi</label>
-                <input id="fKode" type="text" placeholder="Otomatis (ORD/STK/...)" />
+                <label for="fKat">Kategori Transaksi</label>
+                <select id="fKat" required>${optList(dd.kategori, initKat)}</select>
               </div>
               <div class="field-group">
-                <label for="fTanggal">Tanggal *</label>
-                <input id="fTanggal" type="date" required />
+                <label for="fKode">Kode Otomatis ${!isEdit ? '<a href="#" id="lnkUnlockKode" style="color:var(--maroon);font-weight:700;">(Ubah)</a>' : ''}</label>
+                <input id="fKode" type="text" value="${esc(initKode)}" ${isEdit ? '' : 'readonly'} required />
               </div>
               <div class="field-group">
-                <label for="fKategori">Kategori Transaksi *</label>
-                <select id="fKategori" required></select>
+                <label for="fTgl">Tanggal Transaksi</label>
+                <input id="fTgl" type="date" value="${esc(initTgl)}" required />
               </div>
             </div>
 
-            <div class="form-grid-2">
-              <div class="field-group">
-                <label for="fNamaPihak">Nama Customer / Supplier / Pihak *</label>
-                <input id="fNamaPihak" type="text" required placeholder="Contoh: Rina Cust / Mei Sup / Ibu Intan" />
+            <!-- Baris 2: Kontak Combobox (db_kontak) + Auto-WA -->
+            <div class="form-grid-2" style="margin-bottom:10px;">
+              <div class="field-group combo-wrap">
+                <label for="fNama" id="lblNamaPihak">Nama Customer (db_kontak)</label>
+                <input id="fNama" type="text" autocomplete="off" value="${esc(isEdit ? editTx.nama_pihak : (prefill.nama_pihak || ''))}" placeholder="Ketik untuk cari atau tambah baru..." required />
+                <div id="fKontakList" class="combo-list hidden"></div>
               </div>
-              <div class="field-group">
-                <label for="fNoWa">Nomor WhatsApp</label>
-                <input id="fNoWa" type="text" inputmode="tel" placeholder="Contoh: 081234567890 atau 628..." />
-              </div>
-            </div>
-
-            <div class="form-divider">Detail Produk &amp; Akun Digital (Opsional untuk Operasional/Kas)</div>
-
-            <div class="form-grid-3">
-              <div class="field-group">
-                <label for="fProduk">Nama Produk</label>
-                <select id="fProduk"></select>
-              </div>
-              <div class="field-group">
-                <label for="fJenisAkun">Jenis Akun</label>
-                <select id="fJenisAkun"></select>
-              </div>
-              <div class="field-group">
-                <label for="fDurasi">Durasi (Auto-Hitung Exp)</label>
-                <select id="fDurasi"></select>
+              <div class="field-group" id="wrapWa">
+                <label for="fWa">Nomor WhatsApp (Otomatis dari Kontak)</label>
+                <input id="fWa" type="text" value="${esc(isEdit ? editTx.no_wa : (prefill.no_wa || ''))}" placeholder="628xxxxxxxxxx" />
               </div>
             </div>
 
-            <div class="form-grid-2">
+            <!-- Blok Produk & Durasi (disembunyikan untuk non-produk tertentu) -->
+            <div id="blkProduk" class="form-grid-3" style="margin-bottom:10px;">
               <div class="field-group">
-                <label for="fEmailAkun">Email / ID Akun</label>
-                <input id="fEmailAkun" type="text" placeholder="email@gmail.com atau nomor akun" />
+                <label for="fProd">Nama Produk</label>
+                <select id="fProd">${optList(dd.produk, initProd)}</select>
               </div>
-              <div class="field-group">
-                <label for="fPassword">Password Akun</label>
-                <input id="fPassword" type="text" placeholder="Password login" />
+              <div class="field-group" id="wrapJenis">
+                <label for="fJenis">Jenis Akun</label>
+                <select id="fJenis">${optList(dd.jenis_akun, isEdit ? editTx.jenis_akun : (prefill.jenis_akun || 'Sharing'))}</select>
               </div>
-            </div>
-
-            <div class="form-grid-3">
-              <div class="field-group">
-                <label for="fProfile">Nama Profil</label>
-                <input id="fProfile" type="text" placeholder="Contoh: CORALINE / Paus" />
-              </div>
-              <div class="field-group">
-                <label for="fPin">PIN Profil</label>
-                <input id="fPin" type="text" inputmode="numeric" placeholder="4 digit PIN" />
-              </div>
-              <div class="field-group">
-                <label for="fTglExpired">Tanggal Expired</label>
-                <input id="fTglExpired" type="date" />
+              <div class="field-group" id="wrapDurasi">
+                <label for="fDurasi">Durasi (Auto Expired)</label>
+                <select id="fDurasi">${optList(dd.durasi, initDur)}</select>
               </div>
             </div>
 
-            <div class="form-divider">Pembayaran &amp; Arus Kas</div>
+            <!-- Pemilih Slot Master Netflix (khusus Order/Renewal/Replace Netflix) -->
+            <div id="blkSlotPicker" class="field-group hidden" style="margin-bottom:10px;">
+              <label for="fSlotPicker">Isi Cepat dari Slot Master Netflix (Slot Kosong di Atas)</label>
+              <select id="fSlotPicker">
+                <option value="">-- Pilih slot dari Master Netflix (opsional) --</option>
+                ${nfSuggestions.map((s, idx) => `<option value="${idx}">${esc(s.label)}</option>`).join('')}
+              </select>
+            </div>
 
-            <div class="form-grid-3">
+            <!-- Blok Kredensial Akun Digital -->
+            <div id="blkAkun" style="margin-bottom:10px;">
+              <div class="form-grid-2" style="margin-bottom:8px;">
+                <div class="field-group">
+                  <label for="fEmail" id="lblEmail">Email Akun</label>
+                  <input id="fEmail" type="text" value="${esc(isEdit ? editTx.email_akun : (prefill.email_akun || ''))}" placeholder="email@domain.com" />
+                </div>
+                <div class="field-group">
+                  <label for="fPass">Password Akun</label>
+                  <input id="fPass" type="text" value="${esc(isEdit ? editTx.password : (prefill.password || ''))}" placeholder="Password login" />
+                </div>
+              </div>
+              <div id="blkProfilPin" class="form-grid-2">
+                <div class="field-group">
+                  <label for="fProfile">Profil</label>
+                  <input id="fProfile" type="text" value="${esc(isEdit ? editTx.profile : (prefill.profile || ''))}" placeholder="Mis. Profil 1 / Nama Profil" />
+                </div>
+                <div class="field-group">
+                  <label for="fPin">PIN Profil</label>
+                  <input id="fPin" type="text" value="${esc(isEdit ? editTx.pin : (prefill.pin || ''))}" placeholder="4 digit PIN" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Baris Keuangan: Nominal, Arus Kas, Metode Bayar, Tgl Expired Otomatis -->
+            <div class="form-grid-4" style="margin-bottom:10px;">
               <div class="field-group">
-                <label for="fNominal">Nominal (Rp) *</label>
-                <input id="fNominal" type="number" min="0" step="1" required placeholder="0" />
+                <label for="fNom">Nominal (Rp)</label>
+                <input id="fNom" type="number" min="0" step="1" value="${esc(isEdit ? editTx.nominal : (prefill.nominal ?? ''))}" placeholder="0" required />
               </div>
               <div class="field-group">
-                <label for="fArusKas">Arus Kas *</label>
-                <select id="fArusKas" required></select>
+                <label for="fArus">Arus Kas</label>
+                <select id="fArus">
+                  <option value="Masuk" ${initArus === 'Masuk' ? 'selected' : ''}>Masuk</option>
+                  <option value="Keluar" ${initArus === 'Keluar' ? 'selected' : ''}>Keluar</option>
+                </select>
               </div>
               <div class="field-group">
-                <label for="fMetode">Metode Pembayaran *</label>
-                <select id="fMetode" required></select>
+                <label for="fMetode">Metode Bayar</label>
+                <select id="fMetode">${optList(dd.metode_bayar, initMetode)}</select>
+              </div>
+              <div class="field-group" id="wrapExpired">
+                <label for="fExp">Tgl Expired (Otomatis)</label>
+                <input id="fExp" type="date" value="${esc(initExp)}" />
               </div>
             </div>
 
             <div class="field-group">
-              <label for="fCatatan">Catatan Tambahan</label>
-              <input id="fCatatan" type="text" placeholder="Contoh: Perpanjang 1 bulan / Belanja listrik / Alasan replace..." />
+              <label for="fCatatan">Catatan</label>
+              <input id="fCatatan" type="text" value="${esc(isEdit ? editTx.catatan : (prefill.catatan || ''))}" placeholder="Keterangan tambahan (opsional)" />
             </div>
 
             <div class="modal-foot">
-              <button type="button" id="btnCancelModal" class="btn-pill">Batal</button>
+              <button type="button" class="btn-pill" id="btnCancelTx">Batal</button>
               <button type="submit" id="btnSaveTx" class="btn-primary">
                 <i data-lucide="save"></i>
-                <span>Simpan Transaksi</span>
+                <span>${isEdit ? 'Simpan Perubahan' : 'Simpan Transaksi'}</span>
               </button>
             </div>
           </form>
@@ -309,490 +437,321 @@
       </div>
     `;
 
-    bindTransaksiEvents();
-    lucide.createIcons();
-  }
+    const close = () => { root.innerHTML = ''; };
+    document.getElementById('btnCloseTx').addEventListener('click', close);
+    document.getElementById('btnCancelTx').addEventListener('click', close);
+    document.getElementById('txBackdrop').addEventListener('click', (e) => { if (e.target.id === 'txBackdrop') close(); });
 
-  function bindTransaksiEvents() {
-    document.getElementById('btnAddTx').addEventListener('click', () => openTxModal(null));
-    document.getElementById('btnCloseModal').addEventListener('click', closeTxModal);
-    document.getElementById('btnCancelModal').addEventListener('click', closeTxModal);
-    document.getElementById('txModalBackdrop').addEventListener('click', (e) => {
-      if (e.target.id === 'txModalBackdrop') closeTxModal();
-    });
+    const fKat = document.getElementById('fKat');
+    const fKode = document.getElementById('fKode');
+    const fTgl = document.getElementById('fTgl');
+    const fNama = document.getElementById('fNama');
+    const fWa = document.getElementById('fWa');
+    const fKontakList = document.getElementById('fKontakList');
+    const fProd = document.getElementById('fProd');
+    const fJenis = document.getElementById('fJenis');
+    const fDurasi = document.getElementById('fDurasi');
+    const fSlotPicker = document.getElementById('fSlotPicker');
+    const fEmail = document.getElementById('fEmail');
+    const fPass = document.getElementById('fPass');
+    const fProfile = document.getElementById('fProfile');
+    const fPin = document.getElementById('fPin');
+    const fNom = document.getElementById('fNom');
+    const fArus = document.getElementById('fArus');
+    const fMetode = document.getElementById('fMetode');
+    const fExp = document.getElementById('fExp');
+    const fCatatan = document.getElementById('fCatatan');
 
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeTxModal();
-    });
-
-    document.getElementById('txForm').addEventListener('submit', handleTxSubmit);
-
-    // Auto Arus Kas saat Kategori diubah (khusus mode Tambah Baru)
-    document.getElementById('fKategori').addEventListener('change', (e) => {
-      if (!txState.editingRow) {
-        document.getElementById('fArusKas').value = getDefaultArusKas(e.target.value);
-      }
-    });
-
-    // Auto-Hitung Tanggal Expired saat Tanggal atau Durasi diubah
-    const recalcExp = () => {
-      const start = document.getElementById('fTanggal').value;
-      const durasi = document.getElementById('fDurasi').value;
-      const exp = calcExpiredDate(start, durasi);
-      if (exp) document.getElementById('fTglExpired').value = exp;
-    };
-    document.getElementById('fTanggal').addEventListener('change', recalcExp);
-    document.getElementById('fDurasi').addEventListener('change', recalcExp);
-
-    // Pencarian (debounce 400ms agar tidak spam API)
-    document.getElementById('txSearch').addEventListener('input', (e) => {
-      clearTimeout(txState.searchTimer);
-      txState.searchTimer = setTimeout(() => {
-        txState.filters.search = e.target.value.trim();
-        txState.page = 1;
-        loadTransactions();
-      }, 400);
-    });
-
-    // Filter dropdowns
-    const bindFilter = (elId, key) => {
-      document.getElementById(elId).addEventListener('change', (e) => {
-        txState.filters[key] = e.target.value;
-        txState.page = 1;
-        loadTransactions();
+    const unlockLink = document.getElementById('lnkUnlockKode');
+    if (unlockLink) {
+      unlockLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        fKode.removeAttribute('readonly');
+        fKode.focus();
       });
+    }
+
+    // ---- Helper: Dinamika Form Berdasarkan Kategori & Produk ----
+    const applyDynamicMode = (userChangedKat = false) => {
+      const kat = fKat.value;
+      const katLow = kat.toLowerCase();
+      const prodUpper = String(fProd.value || '').toUpperCase();
+      const isSub = katLow === 'order' || katLow === 'renewal' || katLow === 'replace';
+      const isStock = katLow === 'stock';
+      const isIbu = katLow.includes('ibu');
+      const isNetflix = prodUpper === 'NETFLIX';
+
+      if (userChangedKat && !isEdit) {
+        fKode.value = KookieApp.generateNextKode(kat);
+        const dm = defaultMetaForKat(kat);
+        fArus.value = dm.arus;
+        if ([...fMetode.options].some(o => o.value === dm.metode)) fMetode.value = dm.metode;
+        if (isIbu && [...fProd.options].some(o => o.value === 'Naskun')) fProd.value = 'Naskun';
+        if (katLow === 'replace' && !fNom.value) fNom.value = 0;
+      }
+
+      // Label pihak & tampil/sembunyi WA
+      const lblNama = document.getElementById('lblNamaPihak');
+      const wrapWa = document.getElementById('wrapWa');
+      if (isSub) {
+        lblNama.textContent = 'Nama Customer (db_kontak)';
+        wrapWa.classList.remove('hidden');
+      } else if (isStock) {
+        lblNama.textContent = isNetflix ? 'Sumber / Supplier Induk Netflix' : 'Nama Supplier (db_kontak)';
+        wrapWa.classList.remove('hidden');
+      } else if (isIbu) {
+        lblNama.textContent = 'Uraian / Pihak (Kuliner Ibu Intan)';
+        wrapWa.classList.add('hidden');
+      } else {
+        lblNama.textContent = 'Pihak / Uraian Transaksi';
+        wrapWa.classList.add('hidden');
+      }
+
+      // Blok produk, jenis, durasi, akun, expired
+      const blkProduk = document.getElementById('blkProduk');
+      const wrapJenis = document.getElementById('wrapJenis');
+      const wrapDurasi = document.getElementById('wrapDurasi');
+      const blkSlotPicker = document.getElementById('blkSlotPicker');
+      const blkAkun = document.getElementById('blkAkun');
+      const blkProfilPin = document.getElementById('blkProfilPin');
+      const wrapExpired = document.getElementById('wrapExpired');
+      const lblEmail = document.getElementById('lblEmail');
+      const banner = document.getElementById('txModeBanner');
+
+      if (isSub) {
+        blkProduk.classList.remove('hidden');
+        wrapJenis.classList.remove('hidden');
+        wrapDurasi.classList.remove('hidden');
+        blkAkun.classList.remove('hidden');
+        wrapExpired.classList.remove('hidden');
+        blkSlotPicker.classList.toggle('hidden', !isNetflix || nfSuggestions.length === 0);
+        blkProfilPin.classList.toggle('hidden', !isNetflix);
+        lblEmail.textContent = isNetflix ? 'Email Akun Induk Netflix' : 'Email / No. HP Akun';
+        banner.innerHTML = isNetflix
+          ? `<strong>Mode ${esc(kat)} Netflix:</strong> Kode, Expired &amp; No WA otomatis. Pilih slot kosong dari Master Netflix agar lebih cepat.`
+          : `<strong>Mode ${esc(kat)} Non-Netflix:</strong> Kolom Profil &amp; PIN disembunyikan otomatis.`;
+      } else if (isStock) {
+        blkProduk.classList.remove('hidden');
+        wrapJenis.classList.add('hidden');
+        wrapDurasi.classList.toggle('hidden', !isNetflix);
+        blkSlotPicker.classList.add('hidden');
+        blkAkun.classList.toggle('hidden', !isNetflix);
+        blkProfilPin.classList.add('hidden');
+        wrapExpired.classList.toggle('hidden', !isNetflix);
+        lblEmail.textContent = 'Email Induk Netflix (Auto-update Master)';
+        banner.innerHTML = isNetflix
+          ? `<strong>Mode Stok Induk Netflix:</strong> Menyimpan transaksi ini otomatis memperbarui siklus &amp; modal di <code>master_netflix</code>.`
+          : `<strong>Mode Belanja Stok Supplier:</strong> Arus kas Keluar otomatis, dropdown menampilkan daftar Supplier.`;
+      } else if (isIbu) {
+        blkProduk.classList.add('hidden');
+        blkSlotPicker.classList.add('hidden');
+        blkAkun.classList.add('hidden');
+        wrapExpired.classList.add('hidden');
+        banner.innerHTML = `<strong>Mode Kuliner Ibu Intan (Nasi Kuning):</strong> Kolom akun digital disembunyikan. Masuk default ke <b>QRIS Nasi Kuning (Transit)</b>, keluar ke <b>BSI Intan</b>.`;
+      } else {
+        blkProduk.classList.add('hidden');
+        blkSlotPicker.classList.add('hidden');
+        blkAkun.classList.add('hidden');
+        wrapExpired.classList.add('hidden');
+        banner.innerHTML = `<strong>Mode ${esc(kat)}:</strong> Pencatatan arus kas ringkas.`;
+      }
+
+      if (!isEdit) recalculateExpired();
     };
-    bindFilter('txFilterBulan', 'bulan');
-    bindFilter('txFilterTahun', 'tahun');
-    bindFilter('txFilterKategori', 'kategori');
-    bindFilter('txFilterProduk', 'produk');
-    bindFilter('txFilterMetode', 'metode');
 
-    document.getElementById('btnResetTxFilter').addEventListener('click', () => {
-      txState.filters = { search: '', bulan: 'ALL', tahun: 'ALL', kategori: 'ALL', produk: 'ALL', metode: 'ALL' };
-      document.getElementById('txSearch').value = '';
-      document.getElementById('txFilterBulan').value = 'ALL';
-      document.getElementById('txFilterTahun').value = 'ALL';
-      document.getElementById('txFilterKategori').value = 'ALL';
-      document.getElementById('txFilterProduk').value = 'ALL';
-      document.getElementById('txFilterMetode').value = 'ALL';
-      txState.page = 1;
-      loadTransactions();
-    });
-
-    // Pagination
-    document.getElementById('btnPrevPage').addEventListener('click', () => {
-      if (txState.page > 1) {
-        txState.page--;
-        loadTransactions();
+    const recalculateExpired = () => {
+      const katLow = fKat.value.toLowerCase();
+      const prodUpper = String(fProd.value || '').toUpperCase();
+      const needExp = (katLow === 'order' || katLow === 'renewal' || katLow === 'replace') || (katLow === 'stock' && prodUpper === 'NETFLIX');
+      if (!needExp) {
+        fExp.value = '';
+        return;
       }
+      fExp.value = KookieApp.calcExpiredDate(fTgl.value, fDurasi.value);
+    };
+
+    fKat.addEventListener('change', () => applyDynamicMode(true));
+    fProd.addEventListener('change', () => applyDynamicMode(false));
+    fTgl.addEventListener('change', recalculateExpired);
+    fDurasi.addEventListener('change', recalculateExpired);
+
+    // Pemilih Slot Master Netflix
+    fSlotPicker.addEventListener('change', () => {
+      const idx = fSlotPicker.value;
+      if (idx === '') return;
+      const slot = nfSuggestions[Number(idx)];
+      if (!slot) return;
+      fEmail.value = slot.email;
+      fPass.value = slot.password;
+      fProfile.value = slot.profile;
+      fPin.value = slot.pin;
     });
-    document.getElementById('btnNextPage').addEventListener('click', () => {
-      if (txState.page < txState.totalPages) {
-        txState.page++;
-        loadTransactions();
+
+    // ---- Searchable Combobox db_kontak + Auto-fill WA ----
+    const renderKontakDropdown = () => {
+      const q = fNama.value.trim().toLowerCase();
+      const katLow = fKat.value.toLowerCase();
+      const targetTipe = katLow === 'stock' ? 'Supplier' : ((katLow === 'order' || katLow === 'renewal' || katLow === 'replace') ? 'Customer' : 'ALL');
+
+      let list = (KookieApp.store.kontak || []).filter(k => {
+        if (targetTipe !== 'ALL' && k.tipe !== targetTipe) return false;
+        if (!q) return true;
+        return (k.nama + ' ' + (k.no_wa || '')).toLowerCase().includes(q);
+      }).slice(0, 25);
+
+      if (list.length === 0) {
+        fKontakList.innerHTML = q
+          ? `<div class="combo-empty">+ "${esc(fNama.value.trim())}" akan otomatis disimpan ke database <b>db_kontak</b></div>`
+          : `<div class="combo-empty">Belum ada kontak tersimpan. Ketik nama baru untuk auto-simpan.</div>`;
+      } else {
+        fKontakList.innerHTML = list.map(k => `
+          <div class="combo-item" data-k-nama="${esc(k.nama)}" data-k-wa="${esc(k.no_wa || '')}">
+            <div>
+              <b>${esc(k.nama)}</b>
+              <span class="badge-pill" style="margin-left:4px;">${esc(k.tipe)}</span>
+            </div>
+            <small>${esc(k.no_wa || 'Tanpa WA')}</small>
+          </div>
+        `).join('');
       }
-    });
+      fKontakList.classList.remove('hidden');
+    };
 
-    // Banner Quick Copy & Export CSV
-    document.getElementById('btnQuickCopyWA').addEventListener('click', () => {
-      if (txState.lastSavedTx) copyAccountWA(txState.lastSavedTx);
-    });
-    document.getElementById('btnCloseQuickBanner').addEventListener('click', () => {
-      document.getElementById('txQuickCopyBanner').classList.add('hidden');
-    });
-    document.getElementById('btnExportCsv').addEventListener('click', exportCurrentCsv);
-
-    // Delegasi tombol aksi di dalam tabel
-    document.getElementById('tbodyTransaksi').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-action]');
-      if (!btn) return;
-      const idx = Number(btn.dataset.idx);
-      const item = txState.items[idx];
+    fNama.addEventListener('focus', renderKontakDropdown);
+    fNama.addEventListener('input', renderKontakDropdown);
+    fKontakList.addEventListener('mousedown', (e) => {
+      const item = e.target.closest('.combo-item');
       if (!item) return;
-
-      const act = btn.dataset.action;
-      if (act === 'copy') copyAccountWA(item);
-      else if (act === 'edit') openTxModal(item);
-      else if (act === 'delete') handleDeleteTx(item);
+      fNama.value = item.dataset.kNama;
+      if (item.dataset.kWa) fWa.value = item.dataset.kWa;
+      fKontakList.classList.add('hidden');
     });
-  }
+    fNama.addEventListener('blur', () => {
+      setTimeout(() => fKontakList.classList.add('hidden'), 180);
+    });
 
-  async function ensureDropdownsPopulated() {
-    if (!KookieApp.state.settings) {
-      const res = await KookieApp.apiCall('getSettings');
-      if (res.ok && res.data) KookieApp.state.settings = res.data;
-    }
-    const dd = (KookieApp.state.settings && KookieApp.state.settings.dropdowns) || {
-      kategori: ['Order', 'Stock', 'Replace', 'Renewal', 'Jualan Ibu Intan', 'Hutang Ibu Intan', 'Operasional', 'Titipan BCA'],
-      produk: ['NETFLIX', 'VIDIO', 'CAPCUT', 'CANVA PRO', 'YOUTUBE', 'Lainnya'],
-      jenisAkun: ['Private', 'Semi Private', 'Sharing Silver', 'Sharing Copper', 'Sharing', '-'],
-      durasi: ['1 Hari', '3 Hari', '7 Hari', '14 Hari', '1 Bulan', '2 Bulan', '3 Bulan', '6 Bulan', '1 Tahun', '-'],
-      arusKas: ['Masuk', 'Keluar'],
-      metodeBayar: ['Gopay Merchant', 'BCA', 'BSI Geri', 'BSI Intan', 'Seabank', 'Tunai']
-    };
+    applyDynamicMode(false);
 
-    const fillSelect = (id, list, includeAllLabel) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const prev = el.value;
-      const opts = [];
-      if (includeAllLabel) opts.push(`<option value="ALL">${includeAllLabel}</option>`);
-      list.forEach(item => {
-        const safe = KookieApp.escapeHtml(item);
-        opts.push(`<option value="${safe}">${safe}</option>`);
-      });
-      el.innerHTML = opts.join('');
-      if (prev && [...el.options].some(o => o.value === prev)) el.value = prev;
-    };
+    // ---- SUBMIT SIMPAN KE SUPABASE ----
+    document.getElementById('formTx').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnSaveTx');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
 
-    fillSelect('txFilterKategori', dd.kategori, 'Semua Kategori');
-    fillSelect('txFilterProduk', dd.produk, 'Semua Produk');
-    fillSelect('txFilterMetode', dd.metodeBayar, 'Semua Metode');
+      try {
+        const kat = fKat.value;
+        const katLow = kat.toLowerCase();
+        const isSub = katLow === 'order' || katLow === 'renewal' || katLow === 'replace';
+        const isStock = katLow === 'stock';
+        const isIbu = katLow.includes('ibu');
+        const prod = (isSub || isStock) ? fProd.value : (isIbu ? 'Naskun' : '-');
+        const isNetflix = String(prod).toUpperCase() === 'NETFLIX';
 
-    fillSelect('fKategori', dd.kategori);
-    fillSelect('fProduk', ['-', ...dd.produk]);
-    fillSelect('fJenisAkun', dd.jenisAkun);
-    fillSelect('fDurasi', dd.durasi);
-    fillSelect('fArusKas', dd.arusKas);
-    fillSelect('fMetode', dd.metodeBayar);
-  }
+        const payload = {
+          kode: fKode.value.trim() || KookieApp.generateNextKode(kat),
+          tanggal: fTgl.value,
+          kategori_transaksi: kat,
+          nama_pihak: fNama.value.trim(),
+          no_wa: KookieApp.cleanPhone(fWa.value),
+          nama_produk: prod,
+          jenis_akun: isSub ? (fJenis.value || '-') : '-',
+          durasi: (isSub || (isStock && isNetflix)) ? (fDurasi.value || '-') : '-',
+          email_akun: (isSub || (isStock && isNetflix)) ? fEmail.value.trim() : '',
+          password: (isSub || (isStock && isNetflix)) ? fPass.value.trim() : '',
+          profile: (isSub && isNetflix) ? (fProfile.value.trim() || '-') : '-',
+          pin: (isSub && isNetflix) ? (fPin.value.trim() || '-') : '-',
+          nominal: Math.round(Number(fNom.value) || 0),
+          arus_kas: fArus.value,
+          metode_bayar: fMetode.value,
+          tgl_expired: ((isSub || (isStock && isNetflix)) && fExp.value) ? fExp.value : null,
+          catatan: fCatatan.value.trim()
+        };
 
-  async function loadTransactions() {
-    if (txState.loading) return;
-    txState.loading = true;
+        KookieApp.state.pauseRealtime = true;
 
-    const loadEl = document.getElementById('txLoading');
-    const wrapEl = document.getElementById('txTableWrap');
-    if (loadEl) loadEl.classList.remove('hidden');
-    if (wrapEl) wrapEl.classList.add('opacity-50');
+        if (isEdit) {
+          const { error } = await KookieApp.sb.from('transaksi').update(payload).eq('id', editTx.id);
+          if (error) throw error;
+        } else {
+          const { error } = await KookieApp.sb.from('transaksi').insert([payload]);
+          if (error) throw error;
+        }
 
-    try {
-      const res = await KookieApp.apiCall('getTransactions', {
-        ...txState.filters,
-        page: txState.page,
-        pageSize: txState.pageSize
-      });
+        // Auto-simpan kontak baru ke db_kontak jika Customer atau Supplier
+        if ((isSub || isStock) && payload.nama_pihak) {
+          await KookieApp.upsertContactIfNew({
+            nama: payload.nama_pihak,
+            no_wa: payload.no_wa,
+            tipe: isStock ? 'Supplier' : 'Customer'
+          });
+        }
 
-      if (!res.ok || !res.data) throw new Error(res.message || 'Gagal mengambil transaksi.');
+        // Auto-sync siklus master_netflix jika input Stock NETFLIX dengan email
+        if (isStock && isNetflix && payload.email_akun) {
+          await KookieApp.sb.from('master_netflix').upsert([{
+            email_akun: payload.email_akun,
+            password: payload.password,
+            tgl_mulai_siklus: payload.tanggal,
+            tgl_exp_induk: payload.tgl_expired,
+            modal_siklus: payload.nominal || 186000,
+            status_induk: 'Aktif'
+          }], { onConflict: 'email_akun' });
+        }
 
-      txState.items = res.data.items || [];
-      txState.total = res.data.total || 0;
-      txState.page = res.data.page || 1;
-      txState.totalPages = res.data.totalPages || 1;
+        close();
+        await KookieApp.syncAllData(true);
 
-      renderTable();
-    } catch (err) {
-      KookieApp.showToast('Gagal memuat transaksi: ' + err.message);
-    } finally {
-      txState.loading = false;
-      if (loadEl) loadEl.classList.add('hidden');
-      if (wrapEl) wrapEl.classList.remove('opacity-50');
-    }
-  }
-
-  function badgeClass(kat) {
-    const k = String(kat || '').toLowerCase();
-    if (k === 'order' || k === 'renewal') return 'badge-pill sage';
-    if (k === 'stock' || k === 'operasional') return 'badge-pill terracotta';
-    if (k === 'replace') return 'badge-pill butter';
-    if (k.includes('ibu')) return 'badge-pill blush';
-    return 'badge-pill maroon';
-  }
-
-  function renderTable() {
-    const esc = KookieApp.escapeHtml;
-    const fmt = KookieApp.formatRupiah;
-    const tbody = document.getElementById('tbodyTransaksi');
-
-    document.getElementById('txMetaInfo').textContent =
-      `Total ${txState.total.toLocaleString('id-ID')} transaksi cocok dengan filter aktif`;
-
-    if (!txState.items.length) {
-      tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">Tidak ada transaksi yang sesuai filter.</td></tr>';
-    } else {
-      tbody.innerHTML = txState.items.map((t, idx) => {
-        const isMasuk = String(t.arusKas || '').toLowerCase() === 'masuk';
-        const hasAccount = Boolean(t.emailAkun || t.profile || t.pin);
-        const loginLine = [
-          t.emailAkun ? esc(t.emailAkun) : '',
-          t.profile ? `Profil: <b>${esc(t.profile)}</b>` : '',
-          t.pin ? `PIN: <b>${esc(t.pin)}</b>` : ''
-        ].filter(Boolean).join('<br/>') || '<span class="muted-dash">-</span>';
-
-        return `
-          <tr>
-            <td>
-              <div class="cell-main">${esc(t.kode || '-')}</div>
-              <div class="cell-sub">${esc(t.tanggal || '-')}</div>
-            </td>
-            <td><span class="${badgeClass(t.kategori)}">${esc(t.kategori || '-')}</span></td>
-            <td>
-              <div class="cell-main">${esc(t.namaPihak || '-')}</div>
-              <div class="cell-sub">${t.noWa ? esc(t.noWa) : (t.catatan ? esc(t.catatan).slice(0, 28) : '-')}</div>
-            </td>
-            <td>
-              <div class="cell-main">${esc(t.produk || '-')}</div>
-              <div class="cell-sub">${esc(t.jenisAkun || '-')} &bull; ${esc(t.durasi || '-')}</div>
-            </td>
-            <td class="cell-login">${loginLine}</td>
-            <td class="num">
-              <div class="font-bold sensitive-value ${isMasuk ? 'text-sage' : 'text-terracotta'}">
-                ${isMasuk ? '+' : '-'}${fmt(t.nominal)}
-              </div>
-              <div class="cell-sub">${esc(t.arusKas || '-')}</div>
-            </td>
-            <td><span class="method-chip">${esc(t.metodeBayar || '-')}</span></td>
-            <td>${esc(t.tglExpired || '-')}</td>
-            <td class="num">
-              <div class="row-actions">
-                ${hasAccount ? `<button type="button" class="act-btn sage" data-action="copy" data-idx="${idx}" title="Salin Format WA"><i data-lucide="copy"></i></button>` : ''}
-                <button type="button" class="act-btn" data-action="edit" data-idx="${idx}" title="Edit"><i data-lucide="pencil"></i></button>
-                <button type="button" class="act-btn danger" data-action="delete" data-idx="${idx}" title="Hapus"><i data-lucide="trash-2"></i></button>
-              </div>
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    const startIdx = txState.total === 0 ? 0 : ((txState.page - 1) * txState.pageSize) + 1;
-    const endIdx = Math.min(txState.page * txState.pageSize, txState.total);
-    document.getElementById('txPageInfo').textContent =
-      `Menampilkan ${startIdx}–${endIdx} dari ${txState.total.toLocaleString('id-ID')} transaksi`;
-    document.getElementById('txPageNum').textContent = `${txState.page} / ${txState.totalPages}`;
-    document.getElementById('btnPrevPage').disabled = txState.page <= 1;
-    document.getElementById('btnNextPage').disabled = txState.page >= txState.totalPages;
-
-    lucide.createIcons();
-  }
-
-  function openTxModal(item) {
-    txState.editingRow = item;
-    const modal = document.getElementById('txModalBackdrop');
-    const title = document.getElementById('txModalTitle');
-    const kodeInp = document.getElementById('fKode');
-
-    if (item) {
-      title.textContent = `Edit Transaksi (${item.kode})`;
-      kodeInp.value = item.kode || '';
-      kodeInp.readOnly = true;
-      document.getElementById('fTanggal').value = item.tanggal || getTodayISO();
-      setSelectSafe('fKategori', item.kategori);
-      document.getElementById('fNamaPihak').value = item.namaPihak || '';
-      document.getElementById('fNoWa').value = item.noWa || '';
-      setSelectSafe('fProduk', item.produk || '-');
-      setSelectSafe('fJenisAkun', item.jenisAkun || '-');
-      setSelectSafe('fDurasi', item.durasi || '-');
-      document.getElementById('fEmailAkun').value = item.emailAkun || '';
-      document.getElementById('fPassword').value = item.password || '';
-      document.getElementById('fProfile').value = item.profile || '';
-      document.getElementById('fPin').value = item.pin || '';
-      document.getElementById('fNominal').value = item.nominal || 0;
-      setSelectSafe('fArusKas', item.arusKas || 'Masuk');
-      setSelectSafe('fMetode', item.metodeBayar || 'Gopay Merchant');
-      document.getElementById('fTglExpired').value = item.tglExpired || '';
-      document.getElementById('fCatatan').value = item.catatan || '';
-    } else {
-      title.textContent = 'Tambah Transaksi Baru';
-      document.getElementById('txForm').reset();
-      kodeInp.value = '';
-      kodeInp.readOnly = false;
-      const today = getTodayISO();
-      document.getElementById('fTanggal').value = today;
-      setSelectSafe('fKategori', 'Order');
-      setSelectSafe('fProduk', 'NETFLIX');
-      setSelectSafe('fJenisAkun', 'Sharing Silver');
-      setSelectSafe('fDurasi', '1 Bulan');
-      setSelectSafe('fArusKas', 'Masuk');
-      setSelectSafe('fMetode', 'Gopay Merchant');
-      document.getElementById('fTglExpired').value = calcExpiredDate(today, '1 Bulan');
-    }
-
-    modal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-    lucide.createIcons();
-  }
-
-  function setSelectSafe(id, value) {
-    const el = document.getElementById(id);
-    if (!el || value === undefined || value === null) return;
-    const exists = [...el.options].some(o => o.value === value);
-    if (!exists && value) {
-      const opt = document.createElement('option');
-      opt.value = value;
-      opt.textContent = value;
-      el.appendChild(opt);
-    }
-    el.value = value;
-  }
-
-  function closeTxModal() {
-    const modal = document.getElementById('txModalBackdrop');
-    if (modal) modal.classList.add('hidden');
-    document.body.style.overflow = '';
-  }
-
-  async function handleTxSubmit(e) {
-    e.preventDefault();
-    const btn = document.getElementById('btnSaveTx');
-    btn.disabled = true;
-    btn.innerHTML = '<span>Menyimpan...</span>';
-
-    const payload = {
-      kode: document.getElementById('fKode').value.trim(),
-      tanggal: document.getElementById('fTanggal').value,
-      kategori: document.getElementById('fKategori').value,
-      namaPihak: document.getElementById('fNamaPihak').value.trim(),
-      noWa: document.getElementById('fNoWa').value.trim(),
-      produk: document.getElementById('fProduk').value === '-' ? '' : document.getElementById('fProduk').value,
-      jenisAkun: document.getElementById('fJenisAkun').value,
-      durasi: document.getElementById('fDurasi').value,
-      emailAkun: document.getElementById('fEmailAkun').value.trim(),
-      password: document.getElementById('fPassword').value.trim(),
-      profile: document.getElementById('fProfile').value.trim(),
-      pin: document.getElementById('fPin').value.trim(),
-      nominal: Number(document.getElementById('fNominal').value) || 0,
-      arusKas: document.getElementById('fArusKas').value,
-      metodeBayar: document.getElementById('fMetode').value,
-      tglExpired: document.getElementById('fTglExpired').value,
-      catatan: document.getElementById('fCatatan').value.trim()
-    };
-
-    try {
-      const isEdit = Boolean(txState.editingRow);
-      if (isEdit) payload.rowNumber = txState.editingRow.rowNumber;
-
-      const action = isEdit ? 'updateTransaction' : 'addTransaction';
-      const res = await KookieApp.apiCall(action, payload);
-      if (!res.ok) throw new Error(res.message || 'Gagal menyimpan transaksi.');
-
-      closeTxModal();
-      KookieApp.showToast(isEdit ? 'Transaksi berhasil diperbarui!' : `Transaksi ${res.kode} tersimpan!`);
-
-      // Tampilkan banner salin format WA jika transaksi punya detail akun
-      if (!isEdit && (payload.emailAkun || payload.profile)) {
-        txState.lastSavedTx = { ...payload, kode: res.kode };
-        document.getElementById('txQuickMsg').textContent =
-          `Order ${res.kode} (${payload.namaPihak}) berhasil disimpan!`;
-        document.getElementById('txQuickCopyBanner').classList.remove('hidden');
+        if (isSub && !isEdit) {
+          // Tawarkan salin WA langsung
+          copyFormatWA(payload);
+          KookieApp.showToast(`Transaksi ${payload.kode} tersimpan & Format WA otomatis disalin!`);
+        } else {
+          KookieApp.showToast(`Transaksi ${payload.kode} berhasil disimpan!`);
+        }
+      } catch (err) {
+        KookieApp.showToast('Gagal menyimpan transaksi: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Transaksi';
+      } finally {
+        KookieApp.state.pauseRealtime = false;
       }
+    });
 
-      await loadTransactions();
-
-      // Segarkan dashboard di latar belakang agar KPI selalu mutakhir
-      if (typeof KookieApp.modules.dashboard === 'function') {
-        KookieApp.modules.dashboard(true);
-      }
-    } catch (err) {
-      KookieApp.showToast('Error: ' + err.message);
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = '<i data-lucide="save"></i><span>Simpan Transaksi</span>';
-      lucide.createIcons();
-    }
+    if (window.lucide) lucide.createIcons();
   }
 
-  async function handleDeleteTx(item) {
-    const ok = confirm(`Hapus transaksi ${item.kode} (${item.namaPihak} - ${KookieApp.formatRupiah(item.nominal)})?\n\nData akan dihapus permanen dari Google Sheets.`);
-    if (!ok) return;
-
+  async function deleteTx(tx) {
+    if (!confirm(`Hapus transaksi ${tx.kode} (${tx.nama_pihak} — ${KookieApp.formatRupiah(tx.nominal)})?`)) return;
     try {
-      KookieApp.showToast('Menghapus transaksi...');
-      const res = await KookieApp.apiCall('deleteTransaction', {
-        kode: item.kode,
-        rowNumber: item.rowNumber
-      });
-      if (!res.ok) throw new Error(res.message || 'Gagal menghapus transaksi.');
-
-      KookieApp.showToast(`Transaksi ${item.kode} dihapus.`);
-      await loadTransactions();
-      if (typeof KookieApp.modules.dashboard === 'function') {
-        KookieApp.modules.dashboard(true);
-      }
+      KookieApp.state.pauseRealtime = true;
+      const { error } = await KookieApp.sb.from('transaksi').delete().eq('id', tx.id);
+      if (error) throw error;
+      KookieApp.showToast(`Transaksi ${tx.kode} dihapus.`);
+      await KookieApp.syncAllData(true);
     } catch (err) {
       KookieApp.showToast('Gagal menghapus: ' + err.message);
+    } finally {
+      KookieApp.state.pauseRealtime = false;
     }
   }
 
-  function copyAccountWA(t) {
-    const lines = [
-      '*KOOKIE STORE — DETAIL AKUN*',
-      '────────────────────',
-      `Customer : ${t.namaPihak || '-'}`,
-      `Produk   : ${t.produk || '-'}${t.jenisAkun && t.jenisAkun !== '-' ? ' (' + t.jenisAkun + ')' : ''}`,
-      `Durasi   : ${t.durasi || '-'}`,
-      t.emailAkun ? `Email    : ${t.emailAkun}` : '',
-      t.password ? `Password : ${t.password}` : '',
-      t.profile ? `Profil   : ${t.profile}` : '',
-      t.pin ? `PIN      : ${t.pin}` : '',
-      t.tglExpired ? `Expired  : ${t.tglExpired}` : '',
-      '────────────────────',
-      'Mohon gunakan sesuai aturan & tidak mengubah password/PIN ya kak. Terima kasih sudah order di Kookie Store!'
-    ].filter(Boolean);
-
-    navigator.clipboard.writeText(lines.join('\n'))
-      .then(() => KookieApp.showToast('Format kirim akun WA disalin!'))
-      .catch(() => KookieApp.showToast('Gagal menyalin ke clipboard.'));
-  }
-
-  function exportCurrentCsv() {
-    if (!txState.items.length) {
-      KookieApp.showToast('Tidak ada data untuk diekspor.');
-      return;
-    }
-    const headers = [
-      'Kode', 'Tanggal', 'Kategori', 'Nama_Pihak', 'No_WA', 'Produk', 'Jenis_Akun',
-      'Durasi', 'Email_Akun', 'Password', 'Profile', 'PIN', 'Nominal', 'Arus_Kas',
-      'Metode_Bayar', 'Tgl_Expired', 'Catatan'
-    ];
-    const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const rows = txState.items.map(t => [
-      t.kode, t.tanggal, t.kategori, t.namaPihak, t.noWa, t.produk, t.jenisAkun,
-      t.durasi, t.emailAkun, t.password, t.profile, t.pin, t.nominal, t.arusKas,
-      t.metodeBayar, t.tglExpired, t.catatan
-    ].map(csvEscape).join(','));
-
-    const csv = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `KookieStore_Transaksi_Hal${txState.page}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    KookieApp.showToast('File CSV halaman aktif berhasil diunduh.');
-  }
-
-  // Ekspos fungsi buka modal transaksi agar bisa dipanggil tombol "Renewal Cepat" di Tahap 6
   window.KookieTx = {
-    openPrefilled(prefill) {
-      KookieApp.switchTab('transaksi');
-      setTimeout(() => {
-        openTxModal(null);
-        if (prefill.kategori) setSelectSafe('fKategori', prefill.kategori);
-        if (prefill.namaPihak) document.getElementById('fNamaPihak').value = prefill.namaPihak;
-        if (prefill.noWa) document.getElementById('fNoWa').value = prefill.noWa;
-        if (prefill.produk) setSelectSafe('fProduk', prefill.produk);
-        if (prefill.jenisAkun) setSelectSafe('fJenisAkun', prefill.jenisAkun);
-        if (prefill.durasi) setSelectSafe('fDurasi', prefill.durasi);
-        if (prefill.emailAkun) document.getElementById('fEmailAkun').value = prefill.emailAkun;
-        if (prefill.password) document.getElementById('fPassword').value = prefill.password;
-        if (prefill.profile) document.getElementById('fProfile').value = prefill.profile;
-        if (prefill.pin) document.getElementById('fPin').value = prefill.pin;
-        if (prefill.catatan) document.getElementById('fCatatan').value = prefill.catatan;
-        const exp = calcExpiredDate(document.getElementById('fTanggal').value, document.getElementById('fDurasi').value);
-        if (exp) document.getElementById('fTglExpired').value = exp;
-      }, 250);
-    }
+    openCreate: (prefill = {}) => openTxModal(null, prefill),
+    openPrefilled: (prefill = {}) => openTxModal(null, {
+      kategori_transaksi: prefill.kategori || prefill.kategori_transaksi || 'Order',
+      nama_pihak: prefill.namaPihak || prefill.nama_pihak || '',
+      no_wa: prefill.noWa || prefill.no_wa || '',
+      nama_produk: prefill.produk || prefill.nama_produk || 'NETFLIX',
+      jenis_akun: prefill.jenisAkun || prefill.jenis_akun || 'Sharing',
+      durasi: prefill.durasi || '1 Bulan',
+      email_akun: prefill.emailAkun || prefill.email_akun || '',
+      password: prefill.password || '',
+      profile: prefill.profile || '',
+      pin: prefill.pin || '',
+      catatan: prefill.catatan || ''
+    })
   };
 
-  KookieApp.registerModule('transaksi', async (force) => {
-    buildTransaksiShell();
-    await ensureDropdownsPopulated();
-    if (!txState.initialized || force) {
-      txState.initialized = true;
-      await loadTransactions();
-    }
-  });
+  KookieApp.registerModule('transaksi', renderTransaksi);
 })();

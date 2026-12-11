@@ -1,76 +1,686 @@
 /**
- * KOOKIE STORE HUB - CORE ENGINE (Tahap 3)
- * Mengelola Autentikasi Token, Koneksi API Google Apps Script, Mode Privasi, dan Navigasi.
+ * KOOKIE STORE HUB v3.0 — CORE ENGINE (SUPABASE REALTIME + IN-MEMORY STORE)
+ * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
 const STORAGE_KEYS = {
-  API_URL: 'kookie_api_url',
-  TOKEN: 'kookie_auth_token',
-  USER: 'kookie_auth_user',
-  PRIVACY: 'kookie_privacy_mode'
+  SUPA_URL: 'kookie_supa_url',
+  SUPA_KEY: 'kookie_supa_key',
+  PRIVACY: 'kookie_privacy_mode',
+  DASH_VIEW: 'kookie_dash_view'
 };
 
 const TAB_TITLES = {
-  dashboard: 'Dashboard & Kas',
+  dashboard: 'Dashboard Global',
   transaksi: 'Buku Transaksi',
+  'kas-kookie': 'Kas Kookie Store',
+  'kas-ibu': 'Kas Ibu (Nasi Kuning)',
   akun: 'Monitor Akun & Slot',
-  pelanggan: 'Direktori Pelanggan',
-  pengaturan: 'Pengaturan Sistem'
+  pelanggan: 'Kontak (Cust & Supp)',
+  pengaturan: 'Pengaturan & Migrasi'
 };
 
-// Objek global yang nanti dipakai modul Tahap 4–7
-window.KookieApp = {
-  state: {
-    activeTab: 'dashboard',
-    user: '',
-    settings: null
+const DEFAULT_SETTINGS = {
+  saldo_awal: {
+    'Bank Jago': 0,
+    'QRIS Kookies Store (Transit)': 0,
+    'BSI Intan': 0,
+    'QRIS Nasi Kuning (Transit)': 0,
+    'Tunai Ibu': 0,
+    'BCA': 0,
+    'BSI Geri': 0,
+    'Seabank': 0,
+    'Tunai': 0
   },
+  parameter: {
+    titipan_bca_kakung: 0,
+    titipan_bca_ibu: 0,
+    modal_putar: 0,
+    alokasi_charity: 10,
+    alokasi_owner: 30,
+    alokasi_saving: 60,
+    saldo_awal_ibu: 0
+  },
+  dropdowns: {
+    kategori: [
+      'Order', 'Stock', 'Replace', 'Renewal',
+      'Jualan Ibu Intan', 'Hutang Ibu Intan',
+      'Settlement QRIS', 'Operasional', 'Titipan BCA'
+    ],
+    produk: [
+      'NETFLIX', 'VIDIO', 'CAPCUT', 'CANVA PRO', 'YOUTUBE',
+      'WE TV', 'VIU', 'SPOTIFY', 'CHAT GPT PRO', 'TURNITIN', 'NOKOS', 'Naskun'
+    ],
+    jenis_akun: ['Private', 'Semi Private', 'Sharing Silver', 'Sharing Copper', 'Sharing', '-'],
+    durasi: ['1 Hari', '3 Hari', '4 Hari', '7 Hari', '14 Hari', '1 Bulan', '2 Bulan', '3 Bulan', '6 Bulan', '1 Tahun'],
+    metode_bayar: [
+      'QRIS Kookies Store (Transit)',
+      'Bank Jago',
+      'QRIS Nasi Kuning (Transit)',
+      'BSI Intan',
+      'Tunai Ibu',
+      'BCA',
+      'BSI Geri',
+      'Seabank',
+      'Tunai'
+    ]
+  }
+};
+
+window.KookieApp = {
+  sb: null,
+  realtimeChannel: null,
+  _realtimeTimer: null,
   modules: {},
 
-  registerModule(tabName, handlerFn) {
-    this.modules[tabName] = handlerFn;
+  state: {
+    activeTab: 'dashboard',
+    userEmail: '',
+    isLoaded: false,
+    pauseRealtime: false,
+    lastSyncAt: null
   },
 
-  getApiUrl() {
-    return (localStorage.getItem(STORAGE_KEYS.API_URL) || '').trim();
+  store: {
+    transaksi: [],
+    kontak: [],
+    masterNetflix: [],
+    pengaturan: JSON.parse(JSON.stringify(DEFAULT_SETTINGS))
   },
 
-  getToken() {
-    return localStorage.getItem(STORAGE_KEYS.TOKEN) || '';
+  registerModule(tabName, renderFn) {
+    this.modules[tabName] = renderFn;
   },
 
-  /**
-   * Pemanggil API utama ke Google Apps Script (text/plain agar bebas blokir CORS)
-   */
-  async apiCall(action, data = {}, options = {}) {
-    const apiUrl = options.overrideUrl || this.getApiUrl();
-    if (!apiUrl) throw new Error('URL API belum diatur.');
+  getSupaUrl() {
+    return (localStorage.getItem(STORAGE_KEYS.SUPA_URL) || '').trim().replace(/\/+$/, '');
+  },
 
-    const payload = {
-      action,
-      token: options.skipAuth ? '' : this.getToken(),
-      data
+  getSupaKey() {
+    return (localStorage.getItem(STORAGE_KEYS.SUPA_KEY) || '').trim();
+  },
+
+  initClient(url, key) {
+    if (!window.supabase || !window.supabase.createClient) {
+      throw new Error('Library Supabase JS belum dimuat. Periksa koneksi internet.');
+    }
+    this.sb = window.supabase.createClient(url, key, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true
+      }
+    });
+    return this.sb;
+  },
+
+  // ==================== DATA LOADER (AUTO PAGINATION > 1000 BARIS) ====================
+
+  async fetchAllRows(table, orderCol = 'id', ascending = false) {
+    const batchSize = 1000;
+    let all = [];
+    let from = 0;
+
+    while (true) {
+      let query = this.sb.from(table).select('*').range(from, from + batchSize - 1);
+      if (orderCol) query = query.order(orderCol, { ascending });
+      const { data, error } = await query;
+      if (error) throw error;
+      if (!data || data.length === 0) break;
+      all = all.concat(data);
+      if (data.length < batchSize) break;
+      from += batchSize;
+    }
+    return all;
+  },
+
+  async syncAllData(silent = false) {
+    if (!this.sb) return;
+    this.setSyncBadge('syncing', 'Menyinkronkan...');
+    const loader = document.getElementById('globalLoadingBar');
+    if (!silent && loader) loader.classList.remove('hidden');
+
+    try {
+      const [txRows, kontakRows, nfRows, setRows] = await Promise.all([
+        this.fetchAllRows('transaksi', 'tanggal', false),
+        this.fetchAllRows('db_kontak', 'nama', true),
+        this.fetchAllRows('master_netflix', 'email_akun', true),
+        this.fetchAllRows('pengaturan', 'kunci', true)
+      ]);
+
+      // Urutkan transaksi: tanggal terbaru, lalu id terbesar
+      txRows.sort((a, b) => {
+        const cmp = String(b.tanggal || '').localeCompare(String(a.tanggal || ''));
+        return cmp !== 0 ? cmp : (Number(b.id) - Number(a.id));
+      });
+
+      this.store.transaksi = txRows;
+      this.store.kontak = kontakRows;
+      this.store.masterNetflix = nfRows;
+
+      // Gabungkan pengaturan dari DB dengan default agar aman
+      const merged = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+      setRows.forEach(row => {
+        if (row.kunci && row.nilai && typeof row.nilai === 'object') {
+          if (row.kunci === 'saldo_awal') {
+            merged.saldo_awal = Object.assign({}, merged.saldo_awal, row.nilai);
+          } else if (row.kunci === 'parameter') {
+            merged.parameter = Object.assign({}, merged.parameter, row.nilai);
+          } else if (row.kunci === 'dropdowns') {
+            merged.dropdowns = Object.assign({}, merged.dropdowns, row.nilai);
+          }
+        }
+      });
+      this.store.pengaturan = merged;
+      this.state.isLoaded = true;
+      this.state.lastSyncAt = new Date();
+
+      this.setSyncBadge('live', 'Live Sync');
+      this.renderActiveTab();
+    } catch (err) {
+      console.error('Sync error:', err);
+      this.setSyncBadge('offline', 'Gagal Sync');
+      this.showToast('Gagal memuat data Supabase: ' + (err.message || err));
+    } finally {
+      if (loader) loader.classList.add('hidden');
+    }
+  },
+
+  setupRealtime() {
+    if (!this.sb) return;
+    if (this.realtimeChannel) {
+      this.sb.removeChannel(this.realtimeChannel);
+      this.realtimeChannel = null;
+    }
+
+    const triggerDebouncedRefresh = () => {
+      if (this.state.pauseRealtime) return;
+      clearTimeout(this._realtimeTimer);
+      this._realtimeTimer = setTimeout(() => {
+        this.syncAllData(true);
+      }, 350);
     };
 
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload),
-      redirect: 'follow'
+    this.realtimeChannel = this.sb
+      .channel('kookie-realtime-all')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transaksi' }, triggerDebouncedRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'db_kontak' }, triggerDebouncedRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'master_netflix' }, triggerDebouncedRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pengaturan' }, triggerDebouncedRefresh)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          this.setSyncBadge('live', 'Live Sync');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          this.setSyncBadge('offline', 'Reconnect...');
+        }
+      });
+  },
+
+  setSyncBadge(mode, text) {
+    const badge = document.getElementById('syncStatusBadge');
+    const txt = document.getElementById('syncStatusText');
+    if (!badge || !txt) return;
+    badge.className = 'sync-badge' + (mode === 'syncing' ? ' syncing' : mode === 'offline' ? ' offline' : '');
+    txt.textContent = text;
+  },
+
+  // ==================== AUTO-SIMPAN KONTAK BARU (ANTI-DUPLIKAT) ====================
+
+  async upsertContactIfNew({ nama, no_wa, tipe = 'Customer', catatan = '' }) {
+    const cleanName = String(nama || '').trim();
+    const cleanWa = this.cleanPhone(no_wa);
+    if (!cleanName) return null;
+
+    // Cek di memori dulu (prioritas No WA jika ada, lalu Nama + Tipe)
+    const exists = this.store.kontak.find(k => {
+      if (cleanWa && k.no_wa && this.cleanPhone(k.no_wa) === cleanWa) return true;
+      return k.nama.trim().toLowerCase() === cleanName.toLowerCase() && k.tipe === tipe;
     });
 
-    if (!response.ok) {
-      throw new Error('Server mengembalikan status HTTP ' + response.status);
+    if (exists) {
+      // Jika kontak sudah ada tapi nomor WA sebelumnya kosong dan sekarang ada, lengkapi otomatis
+      if (cleanWa && !exists.no_wa) {
+        const { error } = await this.sb
+          .from('db_kontak')
+          .update({ no_wa: cleanWa })
+          .eq('id', exists.id);
+        if (!error) exists.no_wa = cleanWa;
+      }
+      return exists;
     }
 
-    const result = await response.json();
+    const payload = {
+      tipe: ['Customer', 'Supplier', 'Internal'].includes(tipe) ? tipe : 'Customer',
+      nama: cleanName,
+      no_wa: cleanWa || '',
+      catatan: catatan || ''
+    };
 
-    if (!result.ok && result.code === 'UNAUTHORIZED' && !options.skipAuth) {
-      this.logout('Sesi login telah habis. Silakan masuk kembali.');
-      throw new Error(result.message || 'Sesi berakhir');
+    const { data, error } = await this.sb.from('db_kontak').insert([payload]).select().single();
+    if (!error && data) {
+      this.store.kontak.push(data);
+      this.store.kontak.sort((a, b) => a.nama.localeCompare(b.nama));
+      return data;
+    }
+    return null;
+  },
+
+  // ==================== SHARED ANALYTICS ENGINE ====================
+
+  isIbuAccount(rekening) {
+    const low = String(rekening || '').toLowerCase();
+    return low.includes('bsi intan') || low.includes('bsi i') || low.includes('nasi kuning') || low.includes('tunai ibu');
+  },
+
+  isTransitAccount(rekening) {
+    return String(rekening || '').toLowerCase().includes('transit');
+  },
+
+  computeAnalytics({ tahun, bulan } = {}) {
+    const now = new Date();
+    const filterTahun = tahun === 'ALL' ? 'ALL' : (tahun ? Number(tahun) : now.getFullYear());
+    const filterBulan = bulan === 'ALL' ? 'ALL' : (bulan ? Number(bulan) : (now.getMonth() + 1));
+
+    const txs = this.store.transaksi || [];
+    const set = this.store.pengaturan || DEFAULT_SETTINGS;
+    const saldoAwalObj = set.saldo_awal || {};
+    const param = set.parameter || {};
+
+    // Daftar tahun tersedia
+    const tahunSet = new Set([now.getFullYear()]);
+    txs.forEach(t => {
+      if (t.tanggal && t.tanggal.length >= 4) {
+        const y = Number(t.tanggal.slice(0, 4));
+        if (y > 2000) tahunSet.add(y);
+      }
+    });
+    const daftarTahun = Array.from(tahunSet).sort((a, b) => b - a);
+
+    // Map posisi kas semua rekening
+    const kasMap = {};
+    const ensureRek = (name) => {
+      const clean = String(name || '').trim();
+      if (!clean) return null;
+      const key = clean.toLowerCase();
+      if (!kasMap[key]) {
+        kasMap[key] = {
+          rekening: clean,
+          unit: this.isIbuAccount(clean) ? 'Ibu' : 'Kookie',
+          isTransit: this.isTransitAccount(clean),
+          saldoAwal: 0,
+          masukPeriode: 0,
+          keluarPeriode: 0,
+          masukTotal: 0,
+          keluarTotal: 0,
+          saldoAkhir: 0
+        };
+      }
+      return kasMap[key];
+    };
+
+    Object.keys(saldoAwalObj).forEach(rek => {
+      const item = ensureRek(rek);
+      const val = Number(saldoAwalObj[rek]) || 0;
+      item.saldoAwal = val;
+      item.saldoAkhir = val;
+    });
+
+    let omzetKookie = 0;
+    let modalStock = 0;
+    let operasional = 0;
+    let jumlahOrder = 0;
+
+    let ibuMasukPeriode = 0;
+    let ibuKeluarPeriode = 0;
+    let ibuMasukTotal = 0;
+    let ibuKeluarTotal = 0;
+
+    let titipanBcaMutasi = 0;
+
+    const produkMap = {};
+    const harianMap = {};
+
+    txs.forEach(t => {
+      const tgl = String(t.tanggal || '');
+      const y = tgl.length >= 4 ? Number(tgl.slice(0, 4)) : 0;
+      const m = tgl.length >= 7 ? Number(tgl.slice(5, 7)) : 0;
+      const inPeriod = (filterTahun === 'ALL' || y === filterTahun) && (filterBulan === 'ALL' || m === filterBulan);
+
+      const katLow = String(t.kategori_transaksi || '').toLowerCase();
+      const arusLow = String(t.arus_kas || '').toLowerCase();
+      const nom = Number(t.nominal) || 0;
+
+      // 1. Mutasi kas rekening
+      if (t.metode_bayar) {
+        const rekObj = ensureRek(t.metode_bayar);
+        if (rekObj) {
+          if (arusLow === 'masuk') {
+            rekObj.masukTotal += nom;
+            rekObj.saldoAkhir += nom;
+            if (inPeriod) rekObj.masukPeriode += nom;
+          } else if (arusLow === 'keluar') {
+            rekObj.keluarTotal += nom;
+            rekObj.saldoAkhir -= nom;
+            if (inPeriod) rekObj.keluarPeriode += nom;
+          }
+        }
+      }
+
+      // 2. Arus kas kuliner Ibu Intan (terpisah dari P&L Kookie)
+      if (katLow === 'jualan ibu intan') {
+        ibuMasukTotal += nom;
+        if (inPeriod) ibuMasukPeriode += nom;
+      } else if (katLow === 'hutang ibu intan') {
+        ibuKeluarTotal += nom;
+        if (inPeriod) ibuKeluarPeriode += nom;
+      }
+
+      // 3. Mutasi Titipan BCA
+      if (katLow === 'titipan bca') {
+        titipanBcaMutasi += (arusLow === 'keluar' ? -nom : nom);
+      }
+
+      // 4. Metrik Kookie Store (Settlement QRIS & Ibu Intan tidak dihitung sebagai omzet/biaya Kookie)
+      if (inPeriod) {
+        const dayKey = tgl || 'Tanpa Tanggal';
+        if (!harianMap[dayKey]) harianMap[dayKey] = { tanggal: dayKey, order: 0, stock: 0 };
+
+        if (katLow === 'order' || katLow === 'renewal') {
+          omzetKookie += nom;
+          jumlahOrder += 1;
+          harianMap[dayKey].order += nom;
+
+          const pName = t.nama_produk || 'Lainnya';
+          if (!produkMap[pName]) produkMap[pName] = { produk: pName, qty: 0, omzet: 0, modal: 0 };
+          produkMap[pName].qty += 1;
+          produkMap[pName].omzet += nom;
+        } else if (katLow === 'stock') {
+          modalStock += nom;
+          harianMap[dayKey].stock += nom;
+
+          const pName = t.nama_produk || 'Lainnya';
+          if (!produkMap[pName]) produkMap[pName] = { produk: pName, qty: 0, omzet: 0, modal: 0 };
+          produkMap[pName].modal += nom;
+        } else if (katLow === 'operasional') {
+          operasional += nom;
+        }
+      }
+    });
+
+    const labaBersih = omzetKookie - modalStock - operasional;
+    const marginPct = omzetKookie > 0 ? Math.round((labaBersih / omzetKookie) * 1000) / 10 : 0;
+    const aov = jumlahOrder > 0 ? Math.round(omzetKookie / jumlahOrder) : 0;
+
+    const modalPutar = Number(param.modal_putar) || 0;
+    const cPct = Number(param.alokasi_charity ?? 10);
+    const oPct = Number(param.alokasi_owner ?? 30);
+    const sPct = Number(param.alokasi_saving ?? 60);
+    const saldoKeuntunganAkhir = labaBersih - modalPutar;
+
+    const saldoAwalIbu = Number(param.saldo_awal_ibu) || 0;
+    const hakBersihIbu = saldoAwalIbu + ibuMasukTotal - ibuKeluarTotal;
+
+    const kakung = Number(param.titipan_bca_kakung) || 0;
+    const ibuDariKakung = Number(param.titipan_bca_ibu) || 0;
+    const wajibMengendapBca = kakung + ibuDariKakung + titipanBcaMutasi;
+
+    const posisiKas = Object.values(kasMap);
+    const findSaldo = (name) => {
+      const f = kasMap[name.toLowerCase()];
+      return f ? f.saldoAkhir : 0;
+    };
+
+    const saldoBcaTotal = findSaldo('BCA');
+    const saldoBsiIntan = findSaldo('BSI Intan');
+    const saldoTransitIbu = findSaldo('QRIS Nasi Kuning (Transit)');
+    const saldoTunaiIbu = findSaldo('Tunai Ibu');
+    const saldoBankJago = findSaldo('Bank Jago');
+    const saldoTransitKookie = findSaldo('QRIS Kookies Store (Transit)');
+
+    // Monitor akun ringkas
+    const akunSummary = this.computeAkunSummary();
+
+    return {
+      periode: { tahun: filterTahun, bulan: filterBulan, daftarTahun },
+      totalTransaksi: txs.length,
+      kpi: { omzetKookie, modalStock, operasional, labaBersih, marginPct, jumlahOrder, aov },
+      alokasi: {
+        modalPutar,
+        saldoKeuntunganAkhir,
+        charityPct: cPct,
+        ownerPct: oPct,
+        savingPct: sPct,
+        charityNominal: Math.round(saldoKeuntunganAkhir * (cPct / 100)),
+        ownerNominal: Math.round(saldoKeuntunganAkhir * (oPct / 100)),
+        savingNominal: Math.round(saldoKeuntunganAkhir * (sPct / 100))
+      },
+      posisiKas,
+      kasKookie: posisiKas.filter(k => k.unit === 'Kookie'),
+      kasIbu: posisiKas.filter(k => k.unit === 'Ibu'),
+      highlights: {
+        saldoBankJago,
+        saldoTransitKookie,
+        saldoBsiIntan,
+        saldoTransitIbu,
+        saldoTunaiIbu
+      },
+      ibuIntan: {
+        saldoAwal: saldoAwalIbu,
+        masukPeriode: ibuMasukPeriode,
+        keluarPeriode: ibuKeluarPeriode,
+        masukTotal: ibuMasukTotal,
+        keluarTotal: ibuKeluarTotal,
+        hakBersihIbu,
+        totalKasKantongIbu: saldoBsiIntan + saldoTransitIbu + saldoTunaiIbu,
+        selisihUangKookieDiBsi: (saldoBsiIntan + saldoTransitIbu + saldoTunaiIbu) - hakBersihIbu
+      },
+      titipanBca: {
+        kakung,
+        ibuDariKakung,
+        mutasiTransaksi: titipanBcaMutasi,
+        wajibMengendap: wajibMengendapBca,
+        saldoBcaTotal,
+        danaBebasBca: saldoBcaTotal - wajibMengendapBca
+      },
+      topProduk: Object.values(produkMap)
+        .map(p => ({ ...p, laba: p.omzet - p.modal, margin: p.omzet > 0 ? Math.round(((p.omzet - p.modal) / p.omzet) * 1000) / 10 : 0 }))
+        .sort((a, b) => b.omzet - a.omzet),
+      trenHarian: Object.values(harianMap).sort((a, b) => a.tanggal.localeCompare(b.tanggal)),
+      ringkasanAkun: akunSummary
+    };
+  },
+
+  computeAkunSummary() {
+    const slots = this.getLatestAccountSlots();
+    let aktif = 0, akanKedaluwarsa = 0, kedaluwarsa = 0;
+    slots.forEach(s => {
+      if (s.status === 'Aktif') aktif++;
+      else if (s.status === 'Akan Kedaluwarsa') akanKedaluwarsa++;
+      else kedaluwarsa++;
+    });
+    return { aktif, akanKedaluwarsa, kedaluwarsa, total: slots.length, items: slots };
+  },
+
+  getLatestAccountSlots() {
+    const txs = this.store.transaksi || [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    // Transaksi sudah urut terbaru di atas, jadi yang pertama ditemui per kunci unik adalah transaksi paling baru
+    const latestMap = {};
+    txs.forEach(t => {
+      const katLow = String(t.kategori_transaksi || '').toLowerCase();
+      if (katLow !== 'order' && katLow !== 'renewal' && katLow !== 'replace') return;
+      if (!t.email_akun && !t.tgl_expired) return;
+
+      const key = [
+        String(t.email_akun || '').toLowerCase(),
+        String(t.profile || '-').toLowerCase(),
+        String(t.nama_pihak || '').toLowerCase(),
+        String(t.nama_produk || '').toLowerCase()
+      ].join('|');
+
+      if (!latestMap[key]) {
+        let sisaHari = -999;
+        let status = 'Kedaluwarsa';
+        if (t.tgl_expired) {
+          const exp = new Date(t.tgl_expired + 'T00:00:00');
+          if (!isNaN(exp.getTime())) {
+            sisaHari = Math.round((exp.getTime() - today.getTime()) / 86400000);
+            if (sisaHari > 3) status = 'Aktif';
+            else if (sisaHari >= 0) status = 'Akan Kedaluwarsa';
+            else status = 'Kedaluwarsa';
+          }
+        }
+        latestMap[key] = { ...t, sisaHari, status };
+      }
+    });
+
+    const rank = { 'Akan Kedaluwarsa': 1, 'Aktif': 2, 'Kedaluwarsa': 3 };
+    return Object.values(latestMap).sort((a, b) => {
+      if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
+      return a.status === 'Kedaluwarsa' ? (b.sisaHari - a.sisaHari) : (a.sisaHari - b.sisaHari);
+    });
+  },
+
+  // ==================== HELPER UTILITIES ====================
+
+  generateNextKode(kategori) {
+    const prefixMap = {
+      'order': 'ORD',
+      'stock': 'STK',
+      'replace': 'REP',
+      'renewal': 'RNW',
+      'jualan ibu intan': 'IBU',
+      'hutang ibu intan': 'HIB',
+      'settlement qris': 'STL',
+      'operasional': 'OPS',
+      'titipan bca': 'BCA'
+    };
+    const prefix = prefixMap[String(kategori || '').toLowerCase()] || 'TRX';
+    const re = new RegExp('^' + prefix + '-(\\d+)$', 'i');
+    let maxNum = 0;
+
+    (this.store.transaksi || []).forEach(t => {
+      const m = String(t.kode || '').trim().match(re);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxNum) maxNum = n;
+      }
+    });
+    return prefix + '-' + String(maxNum + 1).padStart(4, '0');
+  },
+
+  calcExpiredDate(tanggalISO, durasiStr) {
+    if (!tanggalISO || !durasiStr || durasiStr === '-') return '';
+    const d = new Date(tanggalISO + 'T00:00:00');
+    if (isNaN(d.getTime())) return '';
+
+    const low = String(durasiStr).toLowerCase().trim();
+    const numMatch = low.match(/(\d+)/);
+    const amount = numMatch ? parseInt(numMatch[1], 10) : 0;
+    if (!amount) return '';
+
+    if (low.includes('hari')) {
+      d.setDate(d.getDate() + amount);
+    } else if (low.includes('minggu')) {
+      d.setDate(d.getDate() + amount * 7);
+    } else if (low.includes('bulan')) {
+      d.setMonth(d.getMonth() + amount);
+    } else if (low.includes('tahun')) {
+      d.setFullYear(d.getFullYear() + amount);
+    } else {
+      return '';
+    }
+    return this.toISODate(d);
+  },
+
+  toISODate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  },
+
+  todayISO() {
+    return this.toISODate(new Date());
+  },
+
+  cleanPhone(val) {
+    let s = String(val || '').replace(/[^\d]/g, '');
+    if (!s) return '';
+    if (s.startsWith('0')) s = '62' + s.slice(1);
+    return s;
+  },
+
+  parseNum(val) {
+    if (typeof val === 'number') return isNaN(val) ? 0 : val;
+    if (!val) return 0;
+    let s = String(val).trim();
+    if (!s || s === '-' || s.startsWith('#')) return 0;
+    const neg = s.startsWith('-') || (s.startsWith('(') && s.endsWith(')'));
+    s = s.replace(/[Rp\s()\-]/gi, '');
+    if (s.includes(',') && s.includes('.')) {
+      // Deteksi format Indonesia 1.500.000,00 vs US 1,500,000.00
+      if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+        s = s.replace(/\./g, '').replace(',', '.');
+      } else {
+        s = s.replace(/,/g, '');
+      }
+    } else if (s.includes(',')) {
+      const parts = s.split(',');
+      s = parts[parts.length - 1].length === 3 ? s.replace(/,/g, '') : s.replace(',', '.');
+    } else if (s.includes('.')) {
+      const parts = s.split('.');
+      if (parts.length > 2 || parts[parts.length - 1].length === 3) {
+        s = s.replace(/\./g, '');
+      }
+    }
+    const n = parseFloat(s);
+    if (isNaN(n)) return 0;
+    return neg ? -Math.abs(n) : n;
+  },
+
+  parseDateSafe(val) {
+    if (!val) return null;
+    const s = String(val).trim();
+    if (!s || s === '-') return null;
+
+    // YYYY-MM-DD
+    let m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
+    if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+
+    // DD-MM-YYYY atau DD/MM/YY
+    m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})$/);
+    if (m) {
+      let yr = Number(m[3]);
+      if (yr < 100) yr += 2000;
+      const a = Number(m[1]), b = Number(m[2]);
+      // Asumsi default Indonesia DD-MM-YYYY (jika b > 12 berarti MM-DD)
+      const day = b > 12 ? b : a;
+      const mon = b > 12 ? a : b;
+      if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+        return `${yr}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
     }
 
-    return result;
+    // 1-Nov-25 / 20 Jan 2026 / 5 Agu 2025
+    const monMap = {
+      jan: 1, feb: 2, mar: 3, apr: 4, may: 5, mei: 5, jun: 6,
+      jul: 7, aug: 8, agu: 8, ags: 8, sep: 9, oct: 10, okt: 10, nov: 11, dec: 12, des: 12
+    };
+    m = s.match(/^(\d{1,2})[-\s\/]+([a-zA-Z]+)[-\s\/]+(\d{2,4})$/);
+    if (m) {
+      const mon = monMap[m[2].slice(0, 3).toLowerCase()];
+      if (mon) {
+        let yr = Number(m[3]);
+        if (yr < 100) yr += 2000;
+        return `${yr}-${String(mon).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+      }
+    }
+
+    const parsed = new Date(s);
+    if (!isNaN(parsed.getTime())) return this.toISODate(parsed);
+    return null;
   },
 
   formatRupiah(num) {
@@ -80,7 +690,7 @@ window.KookieApp = {
   },
 
   escapeHtml(str) {
-    return String(str || '').replace(/[&<>"']/g, m => ({
+    return String(str ?? '').replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
   },
@@ -91,250 +701,267 @@ window.KookieApp = {
     el.textContent = message;
     el.classList.remove('hidden');
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+    this._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
   },
+
+  downloadCsv(filename, headers, rows) {
+    const esc = (v) => {
+      const s = String(v ?? '');
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const csv = [headers.map(esc).join(',')]
+      .concat(rows.map(r => r.map(esc).join(',')))
+      .join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  downloadJson(filename, obj) {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  // ==================== NAVIGASI INSTAN (0ms) ====================
 
   switchTab(tabName) {
     this.state.activeTab = tabName;
-
     document.querySelectorAll('.view-section').forEach(sec => {
       sec.classList.toggle('active', sec.id === 'view-' + tabName);
     });
-    document.querySelectorAll('.nav-item, .bnav-item').forEach(btn => {
+    document.querySelectorAll('.nav-item, .bnav-item[data-tab]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === tabName);
     });
-
     const titleEl = document.getElementById('pageTitle');
     if (titleEl) titleEl.textContent = TAB_TITLES[tabName] || 'Kookie Store';
 
-    // Jalankan modul jika sudah terdaftar pada Tahap 4–7
-    if (typeof this.modules[tabName] === 'function') {
-      this.modules[tabName]();
-    }
+    this.renderActiveTab();
   },
 
-  logout(reason) {
-    localStorage.removeItem(STORAGE_KEYS.TOKEN);
-    localStorage.removeItem(STORAGE_KEYS.USER);
-    this.state.user = '';
+  renderActiveTab() {
+    const fn = this.modules[this.state.activeTab];
+    if (typeof fn === 'function') fn();
+    if (window.lucide) lucide.createIcons();
+  },
+
+  async logout(reason) {
+    if (this.realtimeChannel && this.sb) {
+      this.sb.removeChannel(this.realtimeChannel);
+      this.realtimeChannel = null;
+    }
+    if (this.sb) {
+      try { await this.sb.auth.signOut(); } catch (_) {}
+    }
+    this.state.isLoaded = false;
+    this.state.userEmail = '';
     document.getElementById('appView').classList.add('hidden');
     document.getElementById('loginView').classList.remove('hidden');
     if (reason) showLoginAlert(reason);
   }
 };
 
-// ==================== INISIALISASI HALAMAN ====================
+// ==================== BOOTSTRAP & EVENT BINDINGS ====================
 
 document.addEventListener('DOMContentLoaded', () => {
-  lucide.createIcons();
+  if (window.lucide) lucide.createIcons();
   initPrivacyMode();
-  bindEvents();
-  bootstrapSession();
+  bindCoreEvents();
+  bootstrapSupabaseSession();
 });
 
-function bindEvents() {
-  // Isi ulang URL API jika pernah tersimpan di browser ini
-  const savedUrl = KookieApp.getApiUrl();
-  if (savedUrl) {
-    document.getElementById('apiUrlInput').value = savedUrl;
+function bindCoreEvents() {
+  const savedUrl = KookieApp.getSupaUrl();
+  const savedKey = KookieApp.getSupaKey();
+  if (savedUrl) document.getElementById('supaUrlInput').value = savedUrl;
+  if (savedKey) document.getElementById('supaKeyInput').value = savedKey;
+  if (savedUrl && savedKey) {
+    document.getElementById('connDetails').removeAttribute('open');
   }
 
-  // Toggle tampilkan/sembunyikan password
   document.getElementById('btnTogglePass').addEventListener('click', () => {
     const inp = document.getElementById('passwordInput');
-    const isPass = inp.type === 'password';
-    inp.type = isPass ? 'text' : 'password';
+    inp.type = inp.type === 'password' ? 'text' : 'password';
   });
 
-  // Tombol Tes Koneksi API
-  document.getElementById('btnTestPing').addEventListener('click', handleTestPing);
+  document.getElementById('btnTestSupa').addEventListener('click', handleTestSupabase);
+  document.getElementById('loginForm').addEventListener('submit', handleSupabaseLogin);
 
-  // Submit Form Login
-  document.getElementById('loginForm').addEventListener('submit', handleLoginSubmit);
-
-  // Navigasi Sidebar & Bottom Nav
-  document.querySelectorAll('.nav-item, .bnav-item').forEach(btn => {
+  document.querySelectorAll('.nav-item, .bnav-item[data-tab]').forEach(btn => {
     btn.addEventListener('click', () => KookieApp.switchTab(btn.dataset.tab));
   });
 
-  // Tombol Sensor Saldo (Mode Privasi)
-  document.getElementById('btnPrivacy').addEventListener('click', togglePrivacyMode);
-
-  // Tombol Sinkron/Refresh
-  document.getElementById('btnRefresh').addEventListener('click', async () => {
-    KookieApp.showToast('Menyinkronkan data...');
-    await loadStage3Diagnostic();
-    if (typeof KookieApp.modules[KookieApp.state.activeTab] === 'function') {
-      KookieApp.modules[KookieApp.state.activeTab](true);
-    }
-    KookieApp.showToast('Data berhasil diperbarui.');
+  // Mobile "Lainnya" drawer
+  const moreSheet = document.getElementById('mobileMoreSheet');
+  document.getElementById('btnMobileMore').addEventListener('click', () => moreSheet.classList.remove('hidden'));
+  document.getElementById('btnCloseMobileMore').addEventListener('click', () => moreSheet.classList.add('hidden'));
+  moreSheet.addEventListener('click', (e) => { if (e.target === moreSheet) moreSheet.classList.add('hidden'); });
+  document.querySelectorAll('[data-tab-jump]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      moreSheet.classList.add('hidden');
+      KookieApp.switchTab(btn.dataset.tabJump);
+    });
   });
 
-  // Tombol Logout
+  // Tombol Quick +Transaksi di Topbar
+  document.getElementById('btnQuickAdd').addEventListener('click', () => {
+    if (window.KookieTx && typeof window.KookieTx.openCreate === 'function') {
+      window.KookieTx.openCreate({});
+    } else {
+      KookieApp.switchTab('transaksi');
+    }
+  });
+
+  document.getElementById('btnPrivacy').addEventListener('click', togglePrivacyMode);
+
+  document.getElementById('btnRefresh').addEventListener('click', async () => {
+    KookieApp.showToast('Menyinkronkan dari Supabase...');
+    await KookieApp.syncAllData(false);
+    KookieApp.showToast('Semua data sudah terbaru!');
+  });
+
   document.getElementById('btnLogoutDesktop').addEventListener('click', () => KookieApp.logout());
   document.getElementById('btnLogoutMobile').addEventListener('click', () => KookieApp.logout());
 }
 
-// ==================== ALUR LOGIN & SESI ====================
-
-async function bootstrapSession() {
-  const token = KookieApp.getToken();
-  const apiUrl = KookieApp.getApiUrl();
-
-  if (!token || !apiUrl) {
+async function bootstrapSupabaseSession() {
+  const url = KookieApp.getSupaUrl();
+  const key = KookieApp.getSupaKey();
+  if (!url || !key) {
     document.getElementById('loginView').classList.remove('hidden');
     document.getElementById('appView').classList.add('hidden');
     return;
   }
 
   try {
-    const res = await KookieApp.apiCall('verifySession');
-    if (res.ok) {
-      enterApp(res.user || localStorage.getItem(STORAGE_KEYS.USER) || 'Admin');
-    } else {
-      KookieApp.logout();
+    KookieApp.initClient(url, key);
+    const { data, error } = await KookieApp.sb.auth.getSession();
+    if (error || !data || !data.session) {
+      document.getElementById('loginView').classList.remove('hidden');
+      document.getElementById('appView').classList.add('hidden');
+      return;
     }
+    await enterApp(data.session.user.email || 'Admin');
   } catch (err) {
-    KookieApp.logout('Tidak dapat memverifikasi sesi. Periksa koneksi internet Anda.');
+    document.getElementById('loginView').classList.remove('hidden');
+    document.getElementById('appView').classList.add('hidden');
   }
 }
 
-async function handleTestPing() {
-  const url = document.getElementById('apiUrlInput').value.trim();
+async function handleTestSupabase() {
+  const url = document.getElementById('supaUrlInput').value.trim().replace(/\/+$/, '');
+  const key = document.getElementById('supaKeyInput').value.trim();
   const hint = document.getElementById('pingStatus');
-  if (!url) {
-    hint.textContent = 'Tempel URL Web App (/exec) terlebih dahulu.';
+
+  if (!url || !key) {
+    hint.textContent = 'Isi Project URL dan Publishable Key terlebih dahulu.';
     hint.className = 'field-hint err';
     return;
   }
-
-  hint.textContent = 'Menghubungi server Google Apps Script...';
+  hint.textContent = 'Menguji koneksi ke server Supabase...';
   hint.className = 'field-hint';
 
   try {
-    const res = await KookieApp.apiCall('ping', {}, { overrideUrl: url, skipAuth: true });
-    if (res.ok) {
-      localStorage.setItem(STORAGE_KEYS.API_URL, url);
-      hint.textContent = 'Berhasil! Kookie Store API berstatus ONLINE.';
+    const res = await fetch(url + '/rest/v1/', {
+      headers: { apikey: key, Authorization: 'Bearer ' + key }
+    });
+    if (res.ok || res.status === 200 || res.status === 401) {
+      localStorage.setItem(STORAGE_KEYS.SUPA_URL, url);
+      localStorage.setItem(STORAGE_KEYS.SUPA_KEY, key);
+      hint.textContent = 'Berhasil terhubung ke Supabase! Silakan login dengan Email & Password.';
       hint.className = 'field-hint ok';
     } else {
-      hint.textContent = 'Respon tidak valid dari API.';
+      hint.textContent = 'Server merespons status ' + res.status + '. Cek kembali URL & Key.';
       hint.className = 'field-hint err';
     }
   } catch (err) {
-    hint.textContent = 'Gagal terhubung. Pastikan URL berakhiran /exec dan akses di-set "Siapa saja".';
+    hint.textContent = 'Gagal terhubung: ' + err.message;
     hint.className = 'field-hint err';
   }
 }
 
-async function handleLoginSubmit(e) {
+async function handleSupabaseLogin(e) {
   e.preventDefault();
   hideLoginAlert();
 
-  const apiUrl = document.getElementById('apiUrlInput').value.trim();
-  const username = document.getElementById('usernameInput').value.trim();
-  const password = document.getElementById('passwordInput').value.trim();
+  const url = document.getElementById('supaUrlInput').value.trim().replace(/\/+$/, '');
+  const key = document.getElementById('supaKeyInput').value.trim();
+  const email = document.getElementById('emailInput').value.trim();
+  const password = document.getElementById('passwordInput').value;
   const btn = document.getElementById('btnLoginSubmit');
 
   btn.disabled = true;
-  btn.innerHTML = '<span>Memverifikasi...</span>';
+  btn.innerHTML = '<span>Masuk ke Supabase...</span>';
 
   try {
-    const res = await KookieApp.apiCall('login', { username, password }, { overrideUrl: apiUrl, skipAuth: true });
-    if (!res.ok) {
-      showLoginAlert(res.message || 'Login gagal. Periksa kembali username dan password.');
+    KookieApp.initClient(url, key);
+    const { data, error } = await KookieApp.sb.auth.signInWithPassword({ email, password });
+    if (error) {
+      showLoginAlert('Login gagal: ' + error.message);
       return;
     }
 
-    localStorage.setItem(STORAGE_KEYS.API_URL, apiUrl);
-    localStorage.setItem(STORAGE_KEYS.TOKEN, res.token);
-    localStorage.setItem(STORAGE_KEYS.USER, res.user);
+    localStorage.setItem(STORAGE_KEYS.SUPA_URL, url);
+    localStorage.setItem(STORAGE_KEYS.SUPA_KEY, key);
     document.getElementById('passwordInput').value = '';
 
-    enterApp(res.user);
-    KookieApp.showToast('Login berhasil! Selamat datang, ' + res.user);
+    await enterApp(data.user.email || email);
+    KookieApp.showToast('Login berhasil! Realtime aktif.');
   } catch (err) {
-    showLoginAlert('Gagal terhubung ke API: ' + err.message);
+    showLoginAlert('Kesalahan koneksi: ' + err.message);
   } finally {
     btn.disabled = false;
     btn.innerHTML = '<span>Masuk ke Dashboard</span><i data-lucide="arrow-right"></i>';
-    lucide.createIcons();
+    if (window.lucide) lucide.createIcons();
   }
 }
 
-async function enterApp(username) {
-  KookieApp.state.user = username;
+async function enterApp(email) {
+  KookieApp.state.userEmail = email;
   document.getElementById('loginView').classList.add('hidden');
   document.getElementById('appView').classList.remove('hidden');
 
-  document.getElementById('sidebarUsername').textContent = username;
-  document.getElementById('welcomeUser').textContent = username;
-  document.getElementById('userAvatar').textContent = username.charAt(0).toUpperCase();
+  const shortName = email.split('@')[0] || 'Admin';
+  document.getElementById('sidebarUsername').textContent = shortName;
+  document.getElementById('userAvatar').textContent = shortName.charAt(0).toUpperCase();
 
-  lucide.createIcons();
-  await loadStage3Diagnostic();
+  if (window.lucide) lucide.createIcons();
+  await KookieApp.syncAllData(false);
+  KookieApp.setupRealtime();
 }
 
-/**
- * Uji baca data nyata dari tab PENGATURAN untuk memastikan koneksi penuh aktif
- */
-async function loadStage3Diagnostic() {
-  try {
-    const res = await KookieApp.apiCall('getSettings');
-    if (!res.ok || !res.data) return;
-
-    const s = res.data;
-    KookieApp.state.settings = s;
-
-    const bcaTotal = s.parameter.Total_Wajib_Mengendap_BCA
-      ? s.parameter.Total_Wajib_Mengendap_BCA.nilai
-      : 0;
-    const saldoIbu = s.parameter.Saldo_Awal_Ibu_Intan
-      ? s.parameter.Saldo_Awal_Ibu_Intan.nilai
-      : 0;
-
-    const elBca = document.getElementById('diagTitipanBca');
-    const elProd = document.getElementById('diagProdukCount');
-    const elRek = document.getElementById('diagRekeningCount');
-    const elRekList = document.getElementById('diagRekeningList');
-    const elIbu = document.getElementById('diagSaldoIbu');
-
-    if (elBca) elBca.textContent = KookieApp.formatRupiah(bcaTotal);
-    if (elProd) elProd.textContent = (s.dropdowns.produk || []).length + ' Produk';
-    if (elRek) elRek.textContent = (s.saldoAwal || []).length + ' Rekening';
-    if (elRekList) elRekList.textContent = (s.saldoAwal || []).map(r => r.rekening).join(', ');
-    if (elIbu) elIbu.textContent = KookieApp.formatRupiah(saldoIbu);
-  } catch (err) {
-    KookieApp.showToast('Gagal mengambil pengaturan: ' + err.message);
-  }
-}
-
-// ==================== MODE PRIVASI (SENSOR SALDO) ====================
+// ==================== PRIVACY MODE ====================
 
 function initPrivacyMode() {
-  const isOn = localStorage.getItem(STORAGE_KEYS.PRIVACY) === '1';
-  applyPrivacyUI(isOn);
+  applyPrivacyUI(localStorage.getItem(STORAGE_KEYS.PRIVACY) === '1');
 }
 
 function togglePrivacyMode() {
-  const nextState = !document.body.classList.contains('privacy-on');
-  localStorage.setItem(STORAGE_KEYS.PRIVACY, nextState ? '1' : '0');
-  applyPrivacyUI(nextState);
-  KookieApp.showToast(nextState ? 'Mode Privasi aktif (angka disensor)' : 'Mode Privasi dimatikan');
+  const next = !document.body.classList.contains('privacy-on');
+  localStorage.setItem(STORAGE_KEYS.PRIVACY, next ? '1' : '0');
+  applyPrivacyUI(next);
+  KookieApp.showToast(next ? 'Mode Privasi aktif (angka disensor)' : 'Mode Privasi dimatikan');
 }
 
 function applyPrivacyUI(isOn) {
   document.body.classList.toggle('privacy-on', isOn);
   const btn = document.getElementById('btnPrivacy');
   const label = document.getElementById('privacyLabel');
+  const icon = document.getElementById('privacyIcon');
   if (!btn || !label) return;
-
   btn.classList.toggle('privacy-active', isOn);
   label.textContent = isOn ? 'Privasi: On' : 'Privasi: Off';
-  const icon = document.getElementById('privacyIcon');
   if (icon) {
     icon.setAttribute('data-lucide', isOn ? 'eye-off' : 'eye');
-    lucide.createIcons();
+    if (window.lucide) lucide.createIcons();
   }
 }
 

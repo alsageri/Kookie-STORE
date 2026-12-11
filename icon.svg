@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#6E353B" />
-  <circle cx="385" cy="128" r="54" fill="#7D9471" opacity="0.85" />
-  <circle cx="128" cy="392" r="46" fill="#CE7A60" opacity="0.85" />
+  <rect width="512" height="512" rx="112" fill="#6E353B"/>
+  <circle cx="385" cy="128" r="54" fill="#7D9471" opacity="0.88"/>
+  <circle cx="128" cy="392" r="46" fill="#CE7A60" opacity="0.88"/>
   <text x="256" y="316" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="250" fill="#FBF7F0">K</text>
-  <circle cx="358" cy="342" r="24" fill="#E8C164" />
+  <circle cx="358" cy="342" r="24" fill="#E8C164"/>
 </svg>

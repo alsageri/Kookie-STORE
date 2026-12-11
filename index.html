@@ -2,7 +2,8 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kookie Store Hub — v3.0</title>
   <meta name="theme-color" content="#6E353B" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -10,281 +11,246 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="icon.svg" />
-  <title>Kookie Store Hub</title>
 
-  <!-- Tipografi Warm Clay Editorial + Angka Tabular -->
+  <!-- Fonts: Fraunces (Editorial Serif) + Plus Jakarta Sans (Clean Tabular UI) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <!-- Ikon Modern -->
-  <script src="https://unpkg.com/lucide@latest"></script>
-
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-
-  <!-- ==================== LAYAR LOGIN AMAN ==================== -->
-  <section id="loginView" class="login-shell">
-    <div class="login-decor decor-1" aria-hidden="true"></div>
-    <div class="login-decor decor-2" aria-hidden="true"></div>
-
-    <div class="login-card">
+  <!-- ==================== LAYAR LOGIN SUPABASE ==================== -->
+  <div id="loginView" class="login-screen">
+    <div class="login-card clay-card">
       <div class="login-brand">
-        <div class="brand-badge">
-          <i data-lucide="sparkles"></i>
-        </div>
+        <div class="brand-logo">K</div>
         <div>
-          <h1 class="brand-title">Kookie Store</h1>
-          <p class="brand-subtitle">Manajemen Bisnis &amp; Akun Digital</p>
+          <h1 class="brand-title">Kookie Store Hub</h1>
+          <p class="brand-sub">v3.0 Realtime Edition &bull; Supabase Cloud</p>
         </div>
       </div>
 
       <div id="loginAlert" class="alert-box hidden"></div>
 
-      <form id="loginForm" class="form-stack" autocomplete="on">
-        <!-- URL API tersimpan lokal di perangkat, tidak ditulis di GitHub -->
-        <div class="field-group">
-          <div class="field-label-row">
-            <label for="apiUrlInput">URL API Google Apps Script</label>
-            <button type="button" id="btnTestPing" class="btn-inline-link">Tes Koneksi</button>
+      <form id="loginForm" class="login-form">
+        <details id="connDetails" class="conn-details" open>
+          <summary>Koneksi Database Supabase (Disimpan di Browser Ini)</summary>
+          <div class="conn-inner">
+            <div class="field-group">
+              <label for="supaUrlInput">Project URL</label>
+              <input id="supaUrlInput" type="url" placeholder="https://xxxxxxxx.supabase.co" required />
+            </div>
+            <div class="field-group">
+              <label for="supaKeyInput">Publishable Key (atau Anon Public Key)</label>
+              <input id="supaKeyInput" type="text" placeholder="sb_publishable_..." required />
+            </div>
+            <div class="conn-actions">
+              <button type="button" id="btnTestSupa" class="btn-pill">
+                <i data-lucide="wifi"></i>
+                <span>Tes Koneksi</span>
+              </button>
+              <span id="pingStatus" class="field-hint">Tempel Project URL &amp; Publishable Key dari Supabase.</span>
+            </div>
           </div>
-          <input
-            id="apiUrlInput"
-            type="url"
-            required
-            placeholder="https://script.google.com/macros/s/.../exec"
-          />
-          <p id="pingStatus" class="field-hint">Tersimpan otomatis di browser perangkat ini saja.</p>
-        </div>
+        </details>
 
         <div class="field-group">
-          <label for="usernameInput">Username</label>
-          <input
-            id="usernameInput"
-            type="text"
-            required
-            autocomplete="username"
-            placeholder="Masukkan username admin"
-          />
+          <label for="emailInput">Email Admin</label>
+          <input id="emailInput" type="email" autocomplete="username" placeholder="email@contoh.com" required />
         </div>
 
         <div class="field-group">
           <label for="passwordInput">Password</label>
-          <div class="password-wrap">
-            <input
-              id="passwordInput"
-              type="password"
-              required
-              autocomplete="current-password"
-              placeholder="Masukkan password rahasia"
-            />
-            <button type="button" id="btnTogglePass" class="icon-btn-inside" aria-label="Tampilkan password">
+          <div class="pass-wrap">
+            <input id="passwordInput" type="password" autocomplete="current-password" placeholder="Masukkan password" required />
+            <button type="button" id="btnTogglePass" class="icon-btn" title="Tampilkan Password">
               <i data-lucide="eye"></i>
             </button>
           </div>
         </div>
 
-        <button type="submit" id="btnLoginSubmit" class="btn-primary btn-full">
+        <button type="submit" id="btnLoginSubmit" class="btn-primary full-width">
           <span>Masuk ke Dashboard</span>
           <i data-lucide="arrow-right"></i>
         </button>
       </form>
-
-      <div class="login-footer">
-        <i data-lucide="shield-check"></i>
-        <span>Terproteksi Token HMAC &bull; Database 100% di Google Sheets</span>
-      </div>
     </div>
-  </section>
+  </div>
 
-  <!-- ==================== KERANGKA APLIKASI UTAMA ==================== -->
+  <!-- ==================== APLIKASI UTAMA ==================== -->
   <div id="appView" class="app-shell hidden">
-
     <!-- Sidebar Desktop -->
     <aside class="sidebar">
-      <div class="sidebar-top">
-        <div class="sidebar-brand">
-          <div class="brand-badge light">
-            <i data-lucide="sparkles"></i>
-          </div>
-          <div>
-            <div class="sidebar-title">Kookie Store</div>
-            <div class="sidebar-sub">Workspace Hub</div>
-          </div>
+      <div class="sidebar-brand">
+        <div class="brand-logo sm">K</div>
+        <div>
+          <div class="sidebar-title">Kookie Store</div>
+          <div class="sidebar-ver">Hub v3.0 Realtime</div>
         </div>
-
-        <nav class="sidebar-nav" aria-label="Navigasi Utama">
-          <button class="nav-item active" data-tab="dashboard">
-            <i data-lucide="layout-dashboard"></i>
-            <span>Dashboard &amp; Kas</span>
-          </button>
-          <button class="nav-item" data-tab="transaksi">
-            <i data-lucide="receipt-text"></i>
-            <span>Transaksi</span>
-          </button>
-          <button class="nav-item" data-tab="akun">
-            <i data-lucide="tv-minimal-play"></i>
-            <span>Monitor Akun</span>
-          </button>
-          <button class="nav-item" data-tab="pelanggan">
-            <i data-lucide="users"></i>
-            <span>Pelanggan (CRM)</span>
-          </button>
-          <button class="nav-item" data-tab="pengaturan">
-            <i data-lucide="sliders-horizontal"></i>
-            <span>Pengaturan</span>
-          </button>
-        </nav>
       </div>
 
-      <div class="sidebar-bottom">
-        <div class="user-card">
-          <div class="user-avatar" id="userAvatar">K</div>
+      <nav class="sidebar-nav" aria-label="Navigasi Utama">
+        <div class="nav-group-label">Utama</div>
+        <button type="button" class="nav-item active" data-tab="dashboard">
+          <i data-lucide="layout-grid"></i>
+          <span>Dashboard Global</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="transaksi">
+          <i data-lucide="receipt-text"></i>
+          <span>Transaksi</span>
+        </button>
+
+        <div class="nav-group-label">Manajemen Kas</div>
+        <button type="button" class="nav-item" data-tab="kas-kookie">
+          <i data-lucide="wallet"></i>
+          <span>Kas Kookie Store</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="kas-ibu">
+          <i data-lucide="utensils"></i>
+          <span>Kas Ibu (Naskun)</span>
+        </button>
+
+        <div class="nav-group-label">Operasional</div>
+        <button type="button" class="nav-item" data-tab="akun">
+          <i data-lucide="tv-minimal-play"></i>
+          <span>Monitor Akun</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="pelanggan">
+          <i data-lucide="users"></i>
+          <span>Kontak (Cust/Supp)</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="pengaturan">
+          <i data-lucide="sliders-horizontal"></i>
+          <span>Pengaturan</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <div id="userAvatar" class="user-avatar">A</div>
           <div class="user-meta">
-            <div class="user-name" id="sidebarUsername">Admin</div>
-            <div class="user-role">Sesi Aktif</div>
+            <div id="sidebarUsername" class="user-name">Admin</div>
+            <div class="user-role">Supabase Cloud</div>
           </div>
-          <button id="btnLogoutDesktop" class="btn-icon-ghost light" title="Keluar" aria-label="Keluar">
-            <i data-lucide="log-out"></i>
-          </button>
         </div>
+        <button type="button" id="btnLogoutDesktop" class="btn-ghost-sm" title="Keluar">
+          <i data-lucide="log-out"></i>
+        </button>
       </div>
     </aside>
 
     <!-- Area Konten Utama -->
     <div class="main-wrap">
-      <!-- Topbar -->
       <header class="topbar">
         <div class="topbar-left">
-          <h2 id="pageTitle" class="page-title">Dashboard &amp; Kas</h2>
-          <div class="status-pill" id="connectionPill">
-            <span class="status-dot"></span>
-            <span id="connectionText">Terhubung</span>
-          </div>
+          <h2 id="pageTitle" class="page-title">Dashboard Global</h2>
+          <span id="syncStatusBadge" class="sync-badge" title="Sinkronisasi otomatis antar perangkat">
+            <span class="live-dot"></span>
+            <span id="syncStatusText">Live Sync</span>
+          </span>
         </div>
 
-        <div class="topbar-actions">
-          <button id="btnPrivacy" class="btn-pill" title="Sensor Saldo (Mode Privasi)">
-            <i data-lucide="eye" id="privacyIcon"></i>
-            <span class="hide-sm" id="privacyLabel">Privasi: Off</span>
+        <div class="topbar-right">
+          <button type="button" id="btnQuickAdd" class="btn-primary sm">
+            <i data-lucide="plus"></i>
+            <span class="hide-xs">Transaksi</span>
           </button>
-          <button id="btnRefresh" class="btn-pill accent" title="Muat ulang data">
+          <button type="button" id="btnPrivacy" class="btn-pill" title="Sensor angka sensitif">
+            <i id="privacyIcon" data-lucide="eye"></i>
+            <span id="privacyLabel" class="hide-sm">Privasi: Off</span>
+          </button>
+          <button type="button" id="btnRefresh" class="btn-pill" title="Sinkronkan ulang dari Supabase">
             <i data-lucide="refresh-cw"></i>
             <span class="hide-sm">Sinkron</span>
           </button>
-          <button id="btnLogoutMobile" class="btn-pill mobile-only" title="Keluar" aria-label="Keluar">
+          <button type="button" id="btnLogoutMobile" class="btn-pill show-mobile-only" title="Keluar">
             <i data-lucide="log-out"></i>
           </button>
         </div>
       </header>
 
-      <!-- Konten Per Halaman -->
+      <!-- Loading Awal Full Sync -->
+      <div id="globalLoadingBar" class="global-loader hidden">
+        <div class="spinner sm"></div>
+        <span id="globalLoadingText">Memuat seluruh database dari Supabase...</span>
+      </div>
+
       <main class="content-area">
-        <!-- TAB 1: DASHBOARD -->
-        <section id="view-dashboard" class="view-section active">
-          <div class="hero-banner">
-            <div>
-              <span class="badge-butter">Tahap 3 Aktif</span>
-              <h3 class="hero-heading">Selamat datang kembali, <span id="welcomeUser">Admin</span></h3>
-              <p class="hero-desc">Koneksi aman antara GitHub Pages dan Google Sheets Master telah terverifikasi.</p>
-            </div>
-            <div class="hero-stat-box">
-              <div class="hero-stat-label">Dana Wajib Mengendap BCA</div>
-              <div class="hero-stat-value sensitive-value" id="diagTitipanBca">Memuat...</div>
-              <div class="hero-stat-sub">Coba klik tombol <b>Privasi</b> di kanan atas</div>
-            </div>
-          </div>
-
-          <div class="grid-3">
-            <div class="clay-card">
-              <div class="card-kicker">Master Produk</div>
-              <div class="card-big-num" id="diagProdukCount">-</div>
-              <p class="card-note">Diambil langsung dari tab <code>PENGATURAN</code></p>
-            </div>
-            <div class="clay-card">
-              <div class="card-kicker">Channel Rekening</div>
-              <div class="card-big-num" id="diagRekeningCount">-</div>
-              <p class="card-note" id="diagRekeningList">Memuat daftar rekening...</p>
-            </div>
-            <div class="clay-card">
-              <div class="card-kicker">Saldo Awal Ibu Intan</div>
-              <div class="card-big-num sensitive-value" id="diagSaldoIbu">-</div>
-              <p class="card-note">Siap dikembangkan menjadi panel penuh di Tahap 4</p>
-            </div>
-          </div>
-        </section>
-
-        <!-- TAB 2: TRANSAKSI (Diisi pada Tahap 5) -->
-        <section id="view-transaksi" class="view-section">
-          <div class="clay-card empty-stage">
-            <div class="stage-icon sage"><i data-lucide="receipt-text"></i></div>
-            <h3>Modul Buku Transaksi &amp; Form Input</h3>
-            <p>Akan diaktifkan pada <b>Tahap 5</b> (pagination 3.500+ baris, auto-hitung Tgl Expired, &amp; Salin Format Kirim Akun WA).</p>
-          </div>
-        </section>
-
-        <!-- TAB 3: MONITOR AKUN (Diisi pada Tahap 6) -->
-        <section id="view-akun" class="view-section">
-          <div class="clay-card empty-stage">
-            <div class="stage-icon butter"><i data-lucide="tv-minimal-play"></i></div>
-            <h3>Modul Monitor Akun &amp; Slot Profil</h3>
-            <p>Akan diaktifkan pada <b>Tahap 6</b> (status Aktif/Akan Habis/Kedaluwarsa, pemantau slot per email, &amp; tombol Renewal 1 klik).</p>
-          </div>
-        </section>
-
-        <!-- TAB 4: PELANGGAN (Diisi pada Tahap 6) -->
-        <section id="view-pelanggan" class="view-section">
-          <div class="clay-card empty-stage">
-            <div class="stage-icon blush"><i data-lucide="users"></i></div>
-            <h3>Modul Direktori Pelanggan (CRM)</h3>
-            <p>Akan diaktifkan pada <b>Tahap 6</b> (daftar pelanggan otomatis dari riwayat transaksi + tombol chat WA langsung).</p>
-          </div>
-        </section>
-
-        <!-- TAB 5: PENGATURAN (Diisi pada Tahap 7) -->
-        <section id="view-pengaturan" class="view-section">
-          <div class="clay-card empty-stage">
-            <div class="stage-icon terracotta"><i data-lucide="sliders-horizontal"></i></div>
-            <h3>Modul Pengaturan &amp; Saldo Awal</h3>
-            <p>Akan diaktifkan pada <b>Tahap 7</b> (ubah saldo awal rekening, titipan BCA, dan konfigurasi aplikasi HP).</p>
-          </div>
-        </section>
+        <section id="view-dashboard" class="view-section active"></section>
+        <section id="view-transaksi" class="view-section"></section>
+        <section id="view-kas-kookie" class="view-section"></section>
+        <section id="view-kas-ibu" class="view-section"></section>
+        <section id="view-akun" class="view-section"></section>
+        <section id="view-pelanggan" class="view-section"></section>
+        <section id="view-pengaturan" class="view-section"></section>
       </main>
     </div>
 
-    <!-- Navigasi Bawah Khusus HP -->
+    <!-- Bottom Nav Mobile -->
     <nav class="bottom-nav" aria-label="Navigasi Mobile">
-      <button class="bnav-item active" data-tab="dashboard">
-        <i data-lucide="layout-dashboard"></i>
-        <span>Beranda</span>
+      <button type="button" class="bnav-item active" data-tab="dashboard">
+        <i data-lucide="layout-grid"></i>
+        <span>Global</span>
       </button>
-      <button class="bnav-item" data-tab="transaksi">
+      <button type="button" class="bnav-item" data-tab="transaksi">
         <i data-lucide="receipt-text"></i>
         <span>Transaksi</span>
       </button>
-      <button class="bnav-item" data-tab="akun">
+      <button type="button" class="bnav-item" data-tab="kas-kookie">
+        <i data-lucide="wallet"></i>
+        <span>Kookie</span>
+      </button>
+      <button type="button" class="bnav-item" data-tab="kas-ibu">
+        <i data-lucide="utensils"></i>
+        <span>Kas Ibu</span>
+      </button>
+      <button type="button" class="bnav-item" data-tab="akun">
         <i data-lucide="tv-minimal-play"></i>
         <span>Akun</span>
       </button>
-      <button class="bnav-item" data-tab="pelanggan">
-        <i data-lucide="users"></i>
-        <span>CRM</span>
-      </button>
-      <button class="bnav-item" data-tab="pengaturan">
-        <i data-lucide="sliders-horizontal"></i>
-        <span>Atur</span>
+      <button type="button" id="btnMobileMore" class="bnav-item">
+        <i data-lucide="menu"></i>
+        <span>Lainnya</span>
       </button>
     </nav>
   </div>
 
+  <!-- Mobile More Drawer -->
+  <div id="mobileMoreSheet" class="modal-backdrop hidden">
+    <div class="sheet-card clay-card">
+      <div class="modal-head">
+        <h3>Menu Lainnya</h3>
+        <button type="button" id="btnCloseMobileMore" class="icon-btn"><i data-lucide="x"></i></button>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="sheet-btn" data-tab-jump="pelanggan">
+          <i data-lucide="users"></i>
+          <span>Kontak (Customer &amp; Supplier)</span>
+        </button>
+        <button type="button" class="sheet-btn" data-tab-jump="pengaturan">
+          <i data-lucide="sliders-horizontal"></i>
+          <span>Pengaturan &amp; Impor CSV</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Container untuk Modal Dinamis -->
+  <div id="modalRoot"></div>
+
   <!-- Toast Notifikasi -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <!-- Core App Script -->
+  <!-- External Libraries -->
+  <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Kookie Store Hub v3.0 Modules -->
   <script src="app.js"></script>
   <script src="dashboard.js"></script>
+  <script src="kas.js"></script>
   <script src="transaksi.js"></script>
   <script src="monitor-crm.js"></script>
   <script src="pengaturan.js"></script>

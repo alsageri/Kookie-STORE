@@ -1,7 +1,7 @@
 {
   "name": "Kookie Store Hub",
   "short_name": "Kookie Store",
-  "description": "Manajemen Keuangan, Transaksi & Akun Digital Kookie Store",
+  "description": "Manajemen Keuangan, Kas, Transaksi & Akun Digital Kookie Store v3.0",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#FBF7F0",

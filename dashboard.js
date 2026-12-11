@@ -1,276 +1,273 @@
 /**
- * KOOKIE STORE HUB - MODUL TAHAP 4: EXECUTIVE DASHBOARD & MANAJEMEN KAS
- * Terhubung ke endpoint getDashboard pada Google Apps Script API.
+ * KOOKIE STORE HUB v3.0 — DASHBOARD GLOBAL (MODE TABEL GLOBAL + MODE VISUAL KARTU)
+ * 0ms rendering dari memori lokal; menyimpan tampilan Visual lama lewat View Switcher.
  */
 
 (function () {
   const NAMA_BULAN = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
   ];
 
   const dashState = {
-    loaded: false,
-    loading: false,
-    bulan: null,
-    tahun: null,
-    data: null,
-    chartTrend: null,
+    tahun: new Date().getFullYear(),
+    bulan: new Date().getMonth() + 1,
+    viewMode: localStorage.getItem(STORAGE_KEYS.DASH_VIEW) || (window.innerWidth <= 900 ? 'visual' : 'table'),
+    chartHarian: null,
     chartProduk: null
   };
 
-  function buildDashboardShell() {
+  function renderDashboard() {
     const container = document.getElementById('view-dashboard');
-    if (!container || container.dataset.stage === '4') return;
+    if (!container) return;
 
-    container.dataset.stage = '4';
-    container.innerHTML = `
-      <!-- Filter Bar Periode -->
-      <div class="dash-toolbar">
+    const d = KookieApp.computeAnalytics({ tahun: dashState.tahun, bulan: dashState.bulan });
+    const esc = KookieApp.escapeHtml;
+    const fmt = KookieApp.formatRupiah;
+
+    const bulanOpts = `<option value="ALL" ${dashState.bulan === 'ALL' ? 'selected' : ''}>Semua Bulan (Tahunan)</option>` +
+      NAMA_BULAN.slice(1).map((nama, i) =>
+        `<option value="${i + 1}" ${Number(dashState.bulan) === i + 1 ? 'selected' : ''}>${nama}</option>`
+      ).join('');
+
+    const tahunOpts = `<option value="ALL" ${dashState.tahun === 'ALL' ? 'selected' : ''}>Semua Tahun</option>` +
+      d.periode.daftarTahun.map(y =>
+        `<option value="${y}" ${Number(dashState.tahun) === y ? 'selected' : ''}>${y}</option>`
+      ).join('');
+
+    const periodeLabel = dashState.tahun === 'ALL'
+      ? 'Seluruh Waktu'
+      : (dashState.bulan === 'ALL' ? `Tahun ${dashState.tahun}` : `${NAMA_BULAN[Number(dashState.bulan)]} ${dashState.tahun}`);
+
+    const alertHtml = d.ringkasanAkun.akanKedaluwarsa > 0 ? `
+      <div class="alert-banner">
         <div>
-          <div class="dash-greeting">Ringkasan Bisnis &amp; Arus Kas</div>
-          <p class="dash-meta" id="dashMetaInfo">Memuat data periode terbaru...</p>
+          <strong>Perhatian:</strong> Ada <b>${d.ringkasanAkun.akanKedaluwarsa} slot akun</b> yang akan berakhir dalam &le; 3 hari.
         </div>
-        <div class="dash-filters">
-          <select id="dashBulan" class="clay-select" aria-label="Pilih Bulan">
-            <option value="ALL">Semua Bulan (Tahunan)</option>
-            ${NAMA_BULAN.map((b, i) => `<option value="${i + 1}">${b}</option>`).join('')}
-          </select>
-          <select id="dashTahun" class="clay-select" aria-label="Pilih Tahun"></select>
+        <button type="button" class="btn-chip butter" id="btnJumpAkunSoon">
+          <i data-lucide="bell-ring"></i>
+          <span>Cek Monitor Akun</span>
+        </button>
+      </div>
+    ` : '';
+
+    container.innerHTML = `
+      <div class="section-bar">
+        <div>
+          <div class="dash-greeting">Ringkasan Global &bull; ${esc(periodeLabel)}</div>
+          <p class="dash-meta">${d.totalTransaksi.toLocaleString('id-ID')} transaksi tersinkronisasi &bull; Mode: <b>${dashState.viewMode === 'table' ? 'Tabel Global' : 'Visual Kartu'}</b></p>
+        </div>
+
+        <div class="controls-row">
+          <select id="dashBulan" class="clay-select" aria-label="Filter Bulan">${bulanOpts}</select>
+          <select id="dashTahun" class="clay-select" aria-label="Filter Tahun">${tahunOpts}</select>
+          <div class="view-switcher" role="group" aria-label="Mode Tampilan Dashboard">
+            <button type="button" class="vs-btn ${dashState.viewMode === 'table' ? 'active' : ''}" data-mode="table">
+              <i data-lucide="table-2"></i>
+              <span>Tabel Global</span>
+            </button>
+            <button type="button" class="vs-btn ${dashState.viewMode === 'visual' ? 'active' : ''}" data-mode="visual">
+              <i data-lucide="bar-chart-3"></i>
+              <span>Visual Kartu</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      <!-- Banner Peringatan Akun Hampir Habis -->
-      <div id="dashAlertExpiring" class="dash-alert hidden">
-        <div class="dash-alert-left">
-          <div class="dash-alert-icon"><i data-lucide="alert-triangle"></i></div>
-          <div>
-            <div class="dash-alert-title"><span id="dashExpCount">0</span> Akun Akan Kedaluwarsa (&le; 3 Hari)</div>
-            <div class="dash-alert-sub">Segera kirim pengingat perpanjangan ke pelanggan sebelum masa aktif habis.</div>
+      ${alertHtml}
+
+      <div id="dashContentArea">
+        ${dashState.viewMode === 'table' ? buildGlobalTableHtml(d, fmt, esc, periodeLabel) : buildVisualCardHtml(d, fmt, esc, periodeLabel)}
+      </div>
+    `;
+
+    bindDashboardEvents(d);
+    if (dashState.viewMode === 'visual') {
+      renderCharts(d);
+    } else {
+      destroyCharts();
+    }
+    if (window.lucide) lucide.createIcons();
+  }
+
+  // ==================== MODE 1: TABEL GLOBAL (SPREADSHEET VIEW) ====================
+
+  function buildGlobalTableHtml(d, fmt, esc, periodeLabel) {
+    const kpi = d.kpi;
+    const al = d.alokasi;
+    const bca = d.titipanBca;
+    const ibu = d.ibuIntan;
+
+    const totalKookieSaldo = d.kasKookie.reduce((s, r) => s + r.saldoAkhir, 0);
+    const totalIbuSaldo = d.kasIbu.reduce((s, r) => s + r.saldoAkhir, 0);
+    const totalSemuaKas = totalKookieSaldo + totalIbuSaldo;
+
+    const renderKasRows = (list) => list.map(r => `
+      <tr class="${r.rekening.toLowerCase() === 'bca' ? 'highlight-bca' : ''}">
+        <td class="font-bold">
+          ${esc(r.rekening)}
+          ${r.isTransit ? ' <span class="badge-pill butter">Transit QRIS</span>' : ''}
+        </td>
+        <td class="num sensitive-value">${fmt(r.saldoAwal)}</td>
+        <td class="num text-sage sensitive-value">${r.masukPeriode ? '+' + fmt(r.masukPeriode) : '-'}</td>
+        <td class="num text-terracotta sensitive-value">${r.keluarPeriode ? '-' + fmt(r.keluarPeriode) : '-'}</td>
+        <td class="num font-bold sensitive-value">${fmt(r.saldoAkhir)}</td>
+      </tr>
+    `).join('');
+
+    const prodRows = d.topProduk.length
+      ? d.topProduk.map(p => `
+          <tr>
+            <td class="font-bold">${esc(p.produk)}</td>
+            <td class="num">${p.qty.toLocaleString('id-ID')}</td>
+            <td class="num sensitive-value">${fmt(p.omzet)}</td>
+            <td class="num text-terracotta sensitive-value">${fmt(p.modal)}</td>
+            <td class="num font-bold ${p.laba >= 0 ? 'text-sage' : 'text-terracotta'} sensitive-value">${fmt(p.laba)}</td>
+            <td class="num">${p.margin}%</td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="6" class="empty-cell">Belum ada transaksi produk pada periode ini.</td></tr>';
+
+    return `
+      <div class="global-stack">
+        <!-- TABEL 1: POSISI KAS GLOBAL (TERPISAH KOOKIE STORE VS IBU INTAN) -->
+        <div class="clay-card">
+          <div class="section-head">
+            <div>
+              <h3 class="section-title">1. Posisi Kas Global (Semua Rekening &amp; Dompet Transit QRIS)</h3>
+              <p class="section-sub">Saldo akhir dihitung kumulatif; kolom Masuk/Keluar mengikuti filter ${esc(periodeLabel)}</p>
+            </div>
+            <div class="controls-row">
+              <button type="button" class="btn-chip maroon" data-jump-tab="kas-kookie">Buka Kas Kookie</button>
+              <button type="button" class="btn-chip sage" data-jump-tab="kas-ibu">Buka Kas Ibu</button>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="clay-table dense">
+              <thead>
+                <tr>
+                  <th>Rekening / Dompet</th>
+                  <th class="num">Saldo Awal</th>
+                  <th class="num">Masuk (${esc(periodeLabel)})</th>
+                  <th class="num">Keluar (${esc(periodeLabel)})</th>
+                  <th class="num">Saldo Akhir Real-time</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="subhead-row"><td colspan="5">UNIT KOOKIE STORE (Bank Jago &bull; QRIS Kookies Store &bull; Rekening Owner)</td></tr>
+                ${renderKasRows(d.kasKookie)}
+                <tr class="total-row">
+                  <td>Subtotal Kas Kookie Store</td>
+                  <td colspan="3" class="muted">Termasuk Transit QRIS Kookies Store: <b class="sensitive-value">${fmt(d.highlights.saldoTransitKookie)}</b></td>
+                  <td class="num sensitive-value">${fmt(totalKookieSaldo)}</td>
+                </tr>
+
+                <tr class="subhead-row"><td colspan="5">UNIT KULINER IBU INTAN / NASI KUNING (BSI Intan &bull; QRIS Nasi Kuning)</td></tr>
+                ${renderKasRows(d.kasIbu)}
+                <tr class="total-row">
+                  <td>Subtotal Kantong Ibu (BSI Intan + Transit + Tunai)</td>
+                  <td colspan="3" class="muted">Hak Bersih Ibu Intan: <b class="text-sage sensitive-value">${fmt(ibu.hakBersihIbu)}</b></td>
+                  <td class="num sensitive-value">${fmt(totalIbuSaldo)}</td>
+                </tr>
+
+                <tr class="highlight-bca">
+                  <td class="font-bold">Pelindung Dana Wajib Mengendap BCA</td>
+                  <td colspan="2" class="muted">Kakung (${fmt(bca.kakung)}) + Ibu (${fmt(bca.ibuDariKakung)}) + Mutasi (${fmt(bca.mutasiTransaksi)})</td>
+                  <td class="num muted">Dana Bebas BCA: <b class="sensitive-value">${fmt(bca.danaBebasBca)}</b></td>
+                  <td class="num font-bold text-maroon sensitive-value">${fmt(bca.wajibMengendap)}</td>
+                </tr>
+
+                <tr class="total-row">
+                  <td>TOTAL SEMUA REKENING &amp; DOMPET</td>
+                  <td colspan="3" class="muted">Gabungan seluruh saldo tercatat di database</td>
+                  <td class="num text-maroon sensitive-value">${fmt(totalSemuaKas)}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
-        <button type="button" id="btnGoMonitorAkun" class="btn-alert-action">Cek Monitor Akun</button>
-      </div>
 
-      <!-- Info jika database TRANSAKSI masih kosong -->
-      <div id="dashEmptyHint" class="dash-info-banner hidden">
-        <i data-lucide="info"></i>
-        <span>Tab <b>TRANSAKSI</b> saat ini masih kosong. Saldo awal &amp; dana titipan dari tab <b>PENGATURAN</b> sudah tampil; data omzet dan grafik akan terisi otomatis setelah kamu copas data lama atau input transaksi di Tahap 5.</span>
-      </div>
-
-      <!-- Loading Skeleton -->
-      <div id="dashLoading" class="clay-card dash-loading">
-        <div class="spinner"></div>
-        <span>Menghitung ringkasan keuangan dari Google Sheets...</span>
-      </div>
-
-      <!-- Konten Utama Dashboard -->
-      <div id="dashBody" class="dash-body hidden">
-        <!-- 4 Kartu KPI -->
-        <div class="kpi-grid">
-          <div class="kpi-card maroon-accent">
-            <div class="kpi-head">
-              <span>Omzet Kookie's Store</span>
-              <span class="kpi-icon maroon"><i data-lucide="trending-up"></i></span>
-            </div>
-            <div class="kpi-val sensitive-value" id="kpiOmzet">Rp 0</div>
-            <div class="kpi-foot" id="kpiOmzetSub">0 order &bull; AOV Rp 0</div>
-          </div>
-
-          <div class="kpi-card terracotta-accent">
-            <div class="kpi-head">
-              <span>Modal Stok &amp; Operasional</span>
-              <span class="kpi-icon terracotta"><i data-lucide="package"></i></span>
-            </div>
-            <div class="kpi-val sensitive-value" id="kpiPengeluaran">Rp 0</div>
-            <div class="kpi-foot" id="kpiPengeluaranSub">Stok Rp 0 &bull; Ops Rp 0</div>
-          </div>
-
-          <div class="kpi-card sage-accent">
-            <div class="kpi-head">
-              <span>Laba Bersih Periode</span>
-              <span class="kpi-icon sage"><i data-lucide="wallet"></i></span>
-            </div>
-            <div class="kpi-val sensitive-value" id="kpiLaba">Rp 0</div>
-            <div class="kpi-foot" id="kpiMargin">Margin 0%</div>
-          </div>
-
-          <div class="kpi-card butter-accent">
-            <div class="kpi-head">
-              <span>Status Langganan Akun</span>
-              <span class="kpi-icon butter"><i data-lucide="tv-minimal-play"></i></span>
-            </div>
-            <div class="kpi-val" id="kpiAkunAktif">0 Aktif</div>
-            <div class="kpi-foot" id="kpiAkunSub">0 akan habis &bull; 0 kedaluwarsa</div>
-          </div>
-        </div>
-
-        <!-- 2 Grafik Interaktif -->
-        <div class="grid-2-charts">
+        <!-- TABEL 2 & 3 BERDAMPINGAN: KINERJA + ALOKASI & REKAP PRODUK -->
+        <div class="global-grid-2">
           <div class="clay-card">
             <div class="section-head">
               <div>
-                <h3 class="section-title">Tren Order vs Modal Stok</h3>
-                <p class="section-sub">Pergerakan harian pada periode terpilih</p>
+                <h3 class="section-title">2. Kinerja &amp; Alokasi Profit Kookie Store</h3>
+                <p class="section-sub">Murni bisnis Kookie Store (tidak tercampur Jualan Ibu &amp; Settlement QRIS)</p>
               </div>
-            </div>
-            <div class="chart-wrap">
-              <canvas id="chartTrenHarian"></canvas>
-            </div>
-          </div>
-
-          <div class="clay-card">
-            <div class="section-head">
-              <div>
-                <h3 class="section-title">Top Produk (Omzet)</h3>
-                <p class="section-sub">Kontribusi produk terlaris Kookie Store</p>
-              </div>
-            </div>
-            <div class="chart-wrap">
-              <canvas id="chartTopProduk"></canvas>
-            </div>
-          </div>
-        </div>
-
-        <!-- Baris Manajemen Kas & Dana Titipan -->
-        <div class="grid-kas-layout">
-          <!-- Tabel Posisi Kas 6 Rekening -->
-          <div class="clay-card">
-            <div class="section-head">
-              <div>
-                <h3 class="section-title">Posisi Kas &amp; Rekening</h3>
-                <p class="section-sub">Akumulasi saldo awal + seluruh mutasi transaksi</p>
-              </div>
-              <div class="total-kas-pill">
-                <span>Total Kas:</span>
-                <strong class="sensitive-value" id="totalSaldoKas">Rp 0</strong>
-              </div>
+              <span class="badge-pill ${kpi.marginPct >= 25 ? 'sage' : 'butter'}">Margin ${kpi.marginPct}%</span>
             </div>
             <div class="table-scroll">
-              <table class="clay-table">
+              <table class="clay-table dense">
                 <thead>
                   <tr>
-                    <th>Rekening</th>
-                    <th class="num">Saldo Awal</th>
-                    <th class="num">Masuk (Periode)</th>
-                    <th class="num">Keluar (Periode)</th>
-                    <th class="num">Saldo Akhir</th>
+                    <th>Komponen Keuangan</th>
+                    <th class="num">Keterangan</th>
+                    <th class="num">Nominal</th>
                   </tr>
                 </thead>
-                <tbody id="tbodyPosisiKas"></tbody>
+                <tbody>
+                  <tr>
+                    <td class="font-bold">Omzet Kookie Store (Order + Renewal)</td>
+                    <td class="num muted">${kpi.jumlahOrder} trx &bull; AOV ${fmt(kpi.aov)}</td>
+                    <td class="num font-bold text-sage sensitive-value">${fmt(kpi.omzetKookie)}</td>
+                  </tr>
+                  <tr>
+                    <td>Belanja Stok (Modal)</td>
+                    <td class="num muted">Kategori Stock</td>
+                    <td class="num text-terracotta sensitive-value">-${fmt(kpi.modalStock)}</td>
+                  </tr>
+                  <tr>
+                    <td>Operasional &amp; Biaya Admin MDR</td>
+                    <td class="num muted">Kategori Operasional</td>
+                    <td class="num text-terracotta sensitive-value">-${fmt(kpi.operasional)}</td>
+                  </tr>
+                  <tr class="total-row">
+                    <td>Laba Bersih Kookie Store</td>
+                    <td class="num muted">Margin ${kpi.marginPct}%</td>
+                    <td class="num ${kpi.labaBersih >= 0 ? 'text-sage' : 'text-terracotta'} sensitive-value">${fmt(kpi.labaBersih)}</td>
+                  </tr>
+                  <tr>
+                    <td>Dikurangi Target Modal Putar</td>
+                    <td class="num muted">Dari Pengaturan</td>
+                    <td class="num muted sensitive-value">-${fmt(al.modalPutar)}</td>
+                  </tr>
+                  <tr class="total-row">
+                    <td>Saldo Keuntungan Siap Alokasi</td>
+                    <td class="num muted">Laba - Modal Putar</td>
+                    <td class="num text-maroon sensitive-value">${fmt(al.saldoKeuntunganAkhir)}</td>
+                  </tr>
+                  <tr>
+                    <td>&nbsp;&nbsp;&bull; Alokasi Charity</td>
+                    <td class="num muted">${al.charityPct}%</td>
+                    <td class="num sensitive-value">${fmt(al.charityNominal)}</td>
+                  </tr>
+                  <tr>
+                    <td>&nbsp;&nbsp;&bull; Alokasi Owner</td>
+                    <td class="num muted">${al.ownerPct}%</td>
+                    <td class="num sensitive-value">${fmt(al.ownerNominal)}</td>
+                  </tr>
+                  <tr>
+                    <td>&nbsp;&nbsp;&bull; Alokasi Saving</td>
+                    <td class="num muted">${al.savingPct}%</td>
+                    <td class="num sensitive-value">${fmt(al.savingNominal)}</td>
+                  </tr>
+                </tbody>
               </table>
             </div>
           </div>
 
-          <!-- Kolom Kanan: Pelindung Dana BCA + Kas Ibu Intan -->
-          <div class="stack-side">
-            <!-- Kotak Dana Titipan Wajib Mengendap BCA -->
-            <div class="bca-shield-card">
-              <div class="bca-shield-top">
-                <span class="badge-butter">Wajib Mengendap di BCA</span>
-                <i data-lucide="shield-alert"></i>
-              </div>
-              <div class="bca-total sensitive-value" id="bcaWajibTotal">Rp 0</div>
-              <p class="bca-caption">Dana titipan terpisah dari kas operasional bisnis.</p>
-              <div class="bca-breakdown">
-                <div class="bca-row">
-                  <span>Uang Kakung</span>
-                  <strong class="sensitive-value" id="bcaKakung">Rp 0</strong>
-                </div>
-                <div class="bca-row">
-                  <span>Uang Ibu dari Kakung</span>
-                  <strong class="sensitive-value" id="bcaIbuKakung">Rp 0</strong>
-                </div>
-                <div class="bca-row">
-                  <span>Mutasi Titipan (Transaksi)</span>
-                  <strong class="sensitive-value" id="bcaMutasi">Rp 0</strong>
-                </div>
-              </div>
-            </div>
-
-            <!-- Panel Kas & Jualan Ibu Intan -->
-            <div class="clay-card ibu-card">
-              <div class="section-head compact">
-                <div>
-                  <h3 class="section-title">Kas &amp; Jualan Ibu Intan</h3>
-                  <p class="section-sub">Pemisahan otomatis kategori Ibu Intan</p>
-                </div>
-                <span class="kpi-icon blush"><i data-lucide="heart-handshake"></i></span>
-              </div>
-              <div class="ibu-grid">
-                <div class="ibu-stat">
-                  <span>Saldo Awal</span>
-                  <strong class="sensitive-value" id="ibuSaldoAwal">Rp 0</strong>
-                </div>
-                <div class="ibu-stat">
-                  <span>Masuk Periode</span>
-                  <strong class="text-sage sensitive-value" id="ibuMasuk">Rp 0</strong>
-                </div>
-                <div class="ibu-stat">
-                  <span>Hutang/Keluar</span>
-                  <strong class="text-terracotta sensitive-value" id="ibuKeluar">Rp 0</strong>
-                </div>
-                <div class="ibu-stat highlight">
-                  <span>Saldo Akhir Kumulatif</span>
-                  <strong class="sensitive-value" id="ibuSaldoAkhir">Rp 0</strong>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Baris Bawah: Kalkulator Alokasi Profit + Tabel Performa Produk -->
-        <div class="grid-2-bottom">
-          <!-- Kalkulator Alokasi Keuntungan -->
           <div class="clay-card">
             <div class="section-head">
               <div>
-                <h3 class="section-title">Alokasi Keuntungan Bisnis</h3>
-                <p class="section-sub">Laba bersih dikurangi target modal putar bulan berikutnya</p>
+                <h3 class="section-title">3. Rekap Performa per Produk</h3>
+                <p class="section-sub">Omzet vs Modal Stok pada periode ${esc(periodeLabel)}</p>
               </div>
+              <span class="badge-pill">${d.topProduk.length} Produk</span>
             </div>
-
-            <div class="alokasi-summary">
-              <div class="alok-line">
-                <span>Laba Bersih Periode</span>
-                <strong class="sensitive-value" id="alokLaba">Rp 0</strong>
-              </div>
-              <div class="alok-line">
-                <span>Modal Putar Bulan Berikutnya</span>
-                <strong class="text-terracotta sensitive-value" id="alokModalPutar">-Rp 0</strong>
-              </div>
-              <div class="alok-line total">
-                <span>Saldo Keuntungan Akhir</span>
-                <strong class="sensitive-value" id="alokSaldoAkhir">Rp 0</strong>
-              </div>
-            </div>
-
-            <div class="alokasi-cards">
-              <div class="alok-box sage">
-                <div class="alok-tag">Charity (<span id="pctCharity">10%</span>)</div>
-                <div class="alok-num sensitive-value" id="nomCharity">Rp 0</div>
-              </div>
-              <div class="alok-box maroon">
-                <div class="alok-tag">Owner (<span id="pctOwner">30%</span>)</div>
-                <div class="alok-num sensitive-value" id="nomOwner">Rp 0</div>
-              </div>
-              <div class="alok-box butter">
-                <div class="alok-tag">Saving (<span id="pctSaving">60%</span>)</div>
-                <div class="alok-num sensitive-value" id="nomSaving">Rp 0</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Tabel Performa Produk -->
-          <div class="clay-card">
-            <div class="section-head">
-              <div>
-                <h3 class="section-title">Rincian Performa Produk</h3>
-                <p class="section-sub">Perbandingan omzet, modal stok, dan estimasi laba</p>
-              </div>
-            </div>
-            <div class="table-scroll max-h-table">
-              <table class="clay-table">
+            <div class="table-scroll">
+              <table class="clay-table dense">
                 <thead>
                   <tr>
                     <th>Produk</th>
@@ -278,277 +275,306 @@
                     <th class="num">Omzet</th>
                     <th class="num">Modal</th>
                     <th class="num">Laba</th>
+                    <th class="num">Margin</th>
                   </tr>
                 </thead>
-                <tbody id="tbodyProduk"></tbody>
+                <tbody>${prodRows}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TABEL 4: RINGKASAN MONITOR AKUN & STATUS KULINER IBU -->
+        <div class="global-grid-2">
+          <div class="clay-card">
+            <div class="section-head">
+              <div>
+                <h3 class="section-title">4. Status Monitor Akun Digital</h3>
+                <p class="section-sub">Otomatis dibaca dari transaksi langganan terakhir</p>
+              </div>
+              <button type="button" class="btn-chip outline" data-jump-tab="akun">Buka Monitor Akun</button>
+            </div>
+            <div class="table-scroll">
+              <table class="clay-table dense">
+                <thead>
+                  <tr>
+                    <th>Status Langganan</th>
+                    <th class="num">Jumlah Slot</th>
+                    <th class="num">Indikator</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="font-bold">Aktif (&gt; 3 Hari)</td>
+                    <td class="num font-bold">${d.ringkasanAkun.aktif}</td>
+                    <td class="num"><span class="badge-pill sage">Aman</span></td>
+                  </tr>
+                  <tr>
+                    <td class="font-bold">Akan Kedaluwarsa (&le; 3 Hari)</td>
+                    <td class="num font-bold">${d.ringkasanAkun.akanKedaluwarsa}</td>
+                    <td class="num"><span class="badge-pill butter">Perlu Follow-up</span></td>
+                  </tr>
+                  <tr>
+                    <td>Kedaluwarsa</td>
+                    <td class="num">${d.ringkasanAkun.kedaluwarsa}</td>
+                    <td class="num"><span class="badge-pill terracotta">Habis</span></td>
+                  </tr>
+                  <tr class="total-row">
+                    <td>Total Slot Termonitor</td>
+                    <td class="num">${d.ringkasanAkun.total}</td>
+                    <td class="num muted">${KookieApp.store.masterNetflix.length} Induk Netflix</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="clay-card">
+            <div class="section-head">
+              <div>
+                <h3 class="section-title">5. Ringkasan Kas Kuliner Ibu Intan</h3>
+                <p class="section-sub">Arus kas Nasi Kuning &amp; BSI Intan terpisah</p>
+              </div>
+              <button type="button" class="btn-chip sage" data-jump-tab="kas-ibu">Kelola Kas Ibu</button>
+            </div>
+            <div class="table-scroll">
+              <table class="clay-table dense">
+                <thead>
+                  <tr>
+                    <th>Uraian Kas Ibu Intan</th>
+                    <th class="num">Nominal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Saldo Awal Kas Ibu</td>
+                    <td class="num sensitive-value">${fmt(ibu.saldoAwal)}</td>
+                  </tr>
+                  <tr>
+                    <td>Jualan Ibu Intan (${esc(periodeLabel)})</td>
+                    <td class="num text-sage sensitive-value">+${fmt(ibu.masukPeriode)}</td>
+                  </tr>
+                  <tr>
+                    <td>Pengeluaran / Hutang / MDR Ibu (${esc(periodeLabel)})</td>
+                    <td class="num text-terracotta sensitive-value">-${fmt(ibu.keluarPeriode)}</td>
+                  </tr>
+                  <tr class="total-row">
+                    <td>Hak Bersih Ibu Intan (Kumulatif)</td>
+                    <td class="num text-sage sensitive-value">${fmt(ibu.hakBersihIbu)}</td>
+                  </tr>
+                  <tr>
+                    <td>Transit QRIS Nasi Kuning (Belum Cair)</td>
+                    <td class="num text-butter font-bold sensitive-value">${fmt(d.highlights.saldoTransitIbu)}</td>
+                  </tr>
+                </tbody>
               </table>
             </div>
           </div>
         </div>
       </div>
     `;
-
-    // Event listener filter & tombol cepat
-    document.getElementById('dashBulan').addEventListener('change', (e) => {
-      dashState.bulan = e.target.value;
-      loadDashboard(true);
-    });
-
-    document.getElementById('dashTahun').addEventListener('change', (e) => {
-      dashState.tahun = Number(e.target.value);
-      loadDashboard(true);
-    });
-
-    document.getElementById('btnGoMonitorAkun').addEventListener('click', () => {
-      KookieApp.switchTab('akun');
-    });
-
-    lucide.createIcons();
   }
 
-  async function loadDashboard(force = false) {
-    buildDashboardShell();
-    if (dashState.loading) return;
-    if (dashState.loaded && !force) return;
+  // ==================== MODE 2: VISUAL KARTU & GRAFIK (TAMPILAN LAMA TERSIMPAN) ====================
 
-    dashState.loading = true;
-    const loadingEl = document.getElementById('dashLoading');
-    const bodyEl = document.getElementById('dashBody');
+  function buildVisualCardHtml(d, fmt, esc, periodeLabel) {
+    const kpi = d.kpi;
+    const al = d.alokasi;
+    const bca = d.titipanBca;
+    const ibu = d.ibuIntan;
 
-    if (!dashState.loaded && loadingEl) loadingEl.classList.remove('hidden');
+    return `
+      <div class="kpi-grid-4">
+        <div class="kpi-card sage">
+          <div class="kpi-top"><span class="kpi-label">Omzet Kookie Store</span><span class="badge-pill sage">${kpi.jumlahOrder} trx</span></div>
+          <div class="kpi-num sensitive-value">${fmt(kpi.omzetKookie)}</div>
+          <div class="kpi-sub">Rata-rata / order: <span class="sensitive-value">${fmt(kpi.aov)}</span></div>
+        </div>
+        <div class="kpi-card terracotta">
+          <div class="kpi-top"><span class="kpi-label">Modal Stok &amp; Operasional</span><span class="badge-pill terracotta">Keluar</span></div>
+          <div class="kpi-num sensitive-value">${fmt(kpi.modalStock + kpi.operasional)}</div>
+          <div class="kpi-sub">Stok: ${fmt(kpi.modalStock)} &bull; Ops: ${fmt(kpi.operasional)}</div>
+        </div>
+        <div class="kpi-card maroon">
+          <div class="kpi-top"><span class="kpi-label">Laba Bersih</span><span class="badge-pill maroon">${kpi.marginPct}%</span></div>
+          <div class="kpi-num sensitive-value">${fmt(kpi.labaBersih)}</div>
+          <div class="kpi-sub">Periode ${esc(periodeLabel)}</div>
+        </div>
+        <div class="kpi-card butter">
+          <div class="kpi-top"><span class="kpi-label">Status Akun Digital</span><span class="badge-pill butter">${d.ringkasanAkun.akanKedaluwarsa} segera habis</span></div>
+          <div class="kpi-num">${d.ringkasanAkun.aktif} Aktif</div>
+          <div class="kpi-sub">${d.ringkasanAkun.kedaluwarsa} kedaluwarsa &bull; ${d.ringkasanAkun.total} total</div>
+        </div>
+      </div>
 
-    try {
-      const payload = {};
-      if (dashState.bulan) payload.bulan = dashState.bulan;
-      if (dashState.tahun) payload.tahun = dashState.tahun;
+      <div class="global-grid-2">
+        <div class="clay-card">
+          <div class="section-head">
+            <div>
+              <h3 class="section-title">Tren Harian Order vs Belanja Stok</h3>
+              <p class="section-sub">${esc(periodeLabel)}</p>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="chartTrenHarian"></canvas></div>
+        </div>
 
-      const res = await KookieApp.apiCall('getDashboard', payload);
-      if (!res.ok || !res.data) {
-        throw new Error(res.message || 'Gagal membaca data dashboard.');
-      }
+        <div class="clay-card">
+          <div class="section-head">
+            <div>
+              <h3 class="section-title">Top Produk Berdasarkan Omzet</h3>
+              <p class="section-sub">Perbandingan Omzet &amp; Laba per produk</p>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="chartTopProduk"></canvas></div>
+        </div>
+      </div>
 
-      dashState.data = res.data;
-      dashState.loaded = true;
-      dashState.bulan = String(res.data.periode.bulan);
-      dashState.tahun = Number(res.data.periode.tahun);
+      <div class="global-grid-2">
+        <div class="clay-card">
+          <div class="section-head">
+            <div>
+              <h3 class="section-title">Ringkasan Kas Utama</h3>
+              <p class="section-sub">Kookie Store (Bank Jago) vs Ibu (BSI Intan)</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="clay-table dense">
+              <tbody>
+                <tr><td class="font-bold">Bank Jago (Kookie Store)</td><td class="num font-bold sensitive-value">${fmt(d.highlights.saldoBankJago)}</td></tr>
+                <tr><td>QRIS Kookies Store (Transit)</td><td class="num text-butter font-bold sensitive-value">${fmt(d.highlights.saldoTransitKookie)}</td></tr>
+                <tr><td class="font-bold">BSI Intan (Kas Ibu)</td><td class="num font-bold sensitive-value">${fmt(d.highlights.saldoBsiIntan)}</td></tr>
+                <tr><td>QRIS Nasi Kuning (Transit)</td><td class="num text-butter font-bold sensitive-value">${fmt(d.highlights.saldoTransitIbu)}</td></tr>
+                <tr><td class="font-bold">Hak Bersih Kuliner Ibu Intan</td><td class="num text-sage font-bold sensitive-value">${fmt(ibu.hakBersihIbu)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="bca-lock-bar">
+            <span><strong>Dana Wajib Mengendap BCA:</strong></span>
+            <strong class="text-maroon sensitive-value">${fmt(bca.wajibMengendap)}</strong>
+          </div>
+        </div>
 
-      renderDashboard(res.data);
-      if (loadingEl) loadingEl.classList.add('hidden');
-      if (bodyEl) bodyEl.classList.remove('hidden');
-    } catch (err) {
-      if (loadingEl) {
-        loadingEl.innerHTML = `<span style="color:#B44134;font-weight:600;">Gagal memuat dashboard: ${KookieApp.escapeHtml(err.message)}</span>`;
-      }
-      KookieApp.showToast('Dashboard error: ' + err.message);
-    } finally {
-      dashState.loading = false;
-    }
+        <div class="clay-card">
+          <div class="section-head">
+            <div>
+              <h3 class="section-title">Kalkulator Alokasi Keuntungan</h3>
+              <p class="section-sub">Setelah dikurangi Modal Putar (${fmt(al.modalPutar)})</p>
+            </div>
+            <span class="badge-pill maroon sensitive-value">${fmt(al.saldoKeuntunganAkhir)}</span>
+          </div>
+          <div class="kpi-grid-3" style="margin-bottom:0;">
+            <div class="kpi-card sage">
+              <span class="kpi-label">Charity (${al.charityPct}%)</span>
+              <strong class="sensitive-value">${fmt(al.charityNominal)}</strong>
+            </div>
+            <div class="kpi-card butter">
+              <span class="kpi-label">Owner (${al.ownerPct}%)</span>
+              <strong class="sensitive-value">${fmt(al.ownerNominal)}</strong>
+            </div>
+            <div class="kpi-card maroon">
+              <span class="kpi-label">Saving (${al.savingPct}%)</span>
+              <strong class="sensitive-value">${fmt(al.savingNominal)}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
-  function renderDashboard(d) {
-    const fmt = KookieApp.formatRupiah;
-    const esc = KookieApp.escapeHtml;
-
-    // 1. Sinkronkan dropdown Bulan & Tahun
-    const selBulan = document.getElementById('dashBulan');
-    const selTahun = document.getElementById('dashTahun');
-    if (selBulan) selBulan.value = String(d.periode.bulan);
-    if (selTahun) {
-      selTahun.innerHTML = (d.periode.daftarTahun || [d.periode.tahun])
-        .map(yr => `<option value="${yr}" ${yr === d.periode.tahun ? 'selected' : ''}>${yr}</option>`)
-        .join('');
+  function bindDashboardEvents() {
+    const selB = document.getElementById('dashBulan');
+    const selT = document.getElementById('dashTahun');
+    if (selB) {
+      selB.addEventListener('change', (e) => {
+        dashState.bulan = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value);
+        renderDashboard();
+      });
+    }
+    if (selT) {
+      selT.addEventListener('change', (e) => {
+        dashState.tahun = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value);
+        renderDashboard();
+      });
     }
 
-    const labelPeriode = d.periode.bulan === 'ALL'
-      ? `Tahun ${d.periode.tahun}`
-      : `${NAMA_BULAN[Number(d.periode.bulan) - 1] || ''} ${d.periode.tahun}`;
+    document.querySelectorAll('#view-dashboard .vs-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        dashState.viewMode = btn.dataset.mode;
+        localStorage.setItem(STORAGE_KEYS.DASH_VIEW, dashState.viewMode);
+        renderDashboard();
+      });
+    });
 
-    document.getElementById('dashMetaInfo').textContent =
-      `Periode: ${labelPeriode} • ${d.totalBarisDatabase.toLocaleString('id-ID')} baris transaksi • Sinkron: ${d.updatedAt}`;
+    const btnSoon = document.getElementById('btnJumpAkunSoon');
+    if (btnSoon) btnSoon.addEventListener('click', () => KookieApp.switchTab('akun'));
 
-    // Banner kosong / peringatan akun
-    document.getElementById('dashEmptyHint').classList.toggle('hidden', d.totalBarisDatabase > 0);
+    document.querySelectorAll('#view-dashboard [data-jump-tab]').forEach(btn => {
+      btn.addEventListener('click', () => KookieApp.switchTab(btn.dataset.jumpTab));
+    });
+  }
 
-    const soonCount = d.ringkasanAkun ? d.ringkasanAkun.akanKedaluwarsa : 0;
-    const alertBox = document.getElementById('dashAlertExpiring');
-    if (soonCount > 0) {
-      document.getElementById('dashExpCount').textContent = soonCount;
-      alertBox.classList.remove('hidden');
-    } else {
-      alertBox.classList.add('hidden');
-    }
-
-    // 2. KPI Cards
-    const totalKeluar = d.kpi.modalStock + d.kpi.operasional;
-    document.getElementById('kpiOmzet').textContent = fmt(d.kpi.omzetKookie);
-    document.getElementById('kpiOmzetSub').textContent =
-      `${d.kpi.jumlahOrder} order • Rata-rata ${fmt(d.kpi.aov)}`;
-
-    document.getElementById('kpiPengeluaran').textContent = fmt(totalKeluar);
-    document.getElementById('kpiPengeluaranSub').textContent =
-      `Stok ${fmt(d.kpi.modalStock)} • Ops ${fmt(d.kpi.operasional)}`;
-
-    document.getElementById('kpiLaba').textContent = fmt(d.kpi.labaBersih);
-    document.getElementById('kpiMargin').textContent = `Profit Margin: ${d.kpi.marginPct}%`;
-
-    const ak = d.ringkasanAkun || { aktif: 0, akanKedaluwarsa: 0, kedaluwarsa: 0 };
-    document.getElementById('kpiAkunAktif').textContent = `${ak.aktif} Aktif`;
-    document.getElementById('kpiAkunSub').textContent =
-      `${ak.akanKedaluwarsa} akan habis • ${ak.kedaluwarsa} kedaluwarsa`;
-
-    // 3. Posisi Kas 6 Rekening
-    let totalKas = 0;
-    const tbodyKas = document.getElementById('tbodyPosisiKas');
-    tbodyKas.innerHTML = (d.posisiKas || []).map(k => {
-      totalKas += k.saldoAkhir;
-      return `
-        <tr>
-          <td class="font-bold">${esc(k.rekening)}</td>
-          <td class="num sensitive-value">${fmt(k.saldoAwal)}</td>
-          <td class="num text-sage sensitive-value">${k.masukBulanIni ? '+' + fmt(k.masukBulanIni) : '-'}</td>
-          <td class="num text-terracotta sensitive-value">${k.keluarBulanIni ? '-' + fmt(k.keluarBulanIni) : '-'}</td>
-          <td class="num font-bold sensitive-value">${fmt(k.saldoAkhir)}</td>
-        </tr>
-      `;
-    }).join('') || '<tr><td colspan="5" class="empty-cell">Belum ada data rekening.</td></tr>';
-    document.getElementById('totalSaldoKas').textContent = fmt(totalKas);
-
-    // 4. Dana Titipan BCA
-    document.getElementById('bcaWajibTotal').textContent = fmt(d.titipanBca.wajibMengendap);
-    document.getElementById('bcaKakung').textContent = fmt(d.titipanBca.kakung);
-    document.getElementById('bcaIbuKakung').textContent = fmt(d.titipanBca.ibuDariKakung);
-    document.getElementById('bcaMutasi').textContent = fmt(d.titipanBca.mutasiTransaksi);
-
-    // 5. Kas Ibu Intan
-    document.getElementById('ibuSaldoAwal').textContent = fmt(d.ibuIntan.saldoAwal);
-    document.getElementById('ibuMasuk').textContent = fmt(d.ibuIntan.masukBulan);
-    document.getElementById('ibuKeluar').textContent = fmt(d.ibuIntan.keluarBulan);
-    document.getElementById('ibuSaldoAkhir').textContent = fmt(d.ibuIntan.saldoAkhirKumulatif);
-
-    // 6. Alokasi Keuntungan
-    document.getElementById('alokLaba').textContent = fmt(d.kpi.labaBersih);
-    document.getElementById('alokModalPutar').textContent = '-' + fmt(d.alokasi.modalPutar);
-    document.getElementById('alokSaldoAkhir').textContent = fmt(d.alokasi.saldoKeuntunganAkhir);
-    document.getElementById('pctCharity').textContent = Math.round(d.alokasi.charityPct * 100) + '%';
-    document.getElementById('pctOwner').textContent = Math.round(d.alokasi.ownerPct * 100) + '%';
-    document.getElementById('pctSaving').textContent = Math.round(d.alokasi.savingPct * 100) + '%';
-    document.getElementById('nomCharity').textContent = fmt(d.alokasi.charityNominal);
-    document.getElementById('nomOwner').textContent = fmt(d.alokasi.ownerNominal);
-    document.getElementById('nomSaving').textContent = fmt(d.alokasi.savingNominal);
-
-    // 7. Tabel Performa Produk
-    const tbodyProd = document.getElementById('tbodyProduk');
-    tbodyProd.innerHTML = (d.topProduk || []).map(p => `
-      <tr>
-        <td class="font-bold">${esc(p.produk)}</td>
-        <td class="num">${p.qty}</td>
-        <td class="num sensitive-value">${fmt(p.omzet)}</td>
-        <td class="num text-terracotta sensitive-value">${fmt(p.modal)}</td>
-        <td class="num font-bold ${p.laba >= 0 ? 'text-sage' : 'text-terracotta'} sensitive-value">${fmt(p.laba)}</td>
-      </tr>
-    `).join('') || '<tr><td colspan="5" class="empty-cell">Belum ada transaksi produk pada periode ini.</td></tr>';
-
-    // 8. Render Grafik
-    renderCharts(d);
-    lucide.createIcons();
+  function destroyCharts() {
+    if (dashState.chartHarian) { dashState.chartHarian.destroy(); dashState.chartHarian = null; }
+    if (dashState.chartProduk) { dashState.chartProduk.destroy(); dashState.chartProduk = null; }
   }
 
   function renderCharts(d) {
-    if (typeof Chart === 'undefined') return;
+    destroyCharts();
+    if (!window.Chart) return;
 
-    // Grafik 1: Tren Order vs Modal Stok Harian
-    const ctx1 = document.getElementById('chartTrenHarian').getContext('2d');
-    if (dashState.chartTrend) dashState.chartTrend.destroy();
-
-    const tren = (d.trenHarian || []).slice(-20);
-    dashState.chartTrend = new Chart(ctx1, {
-      type: 'bar',
-      data: {
-        labels: tren.length ? tren.map(t => t.tanggal.slice(5)) : ['Belum ada data'],
-        datasets: [
-          {
-            label: 'Order (Omzet)',
-            data: tren.length ? tren.map(t => t.order) : [0],
-            backgroundColor: '#7D9471',
-            borderRadius: 6
-          },
-          {
-            label: 'Modal Stok',
-            data: tren.length ? tren.map(t => t.stock) : [0],
-            backgroundColor: '#CE7A60',
-            borderRadius: 6
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+    const ctx1 = document.getElementById('chartTrenHarian');
+    if (ctx1) {
+      dashState.chartHarian = new Chart(ctx1, {
+        type: 'line',
+        data: {
+          labels: d.trenHarian.map(x => x.tanggal.slice(5)),
+          datasets: [
+            {
+              label: 'Order',
+              data: d.trenHarian.map(x => x.order),
+              borderColor: '#5E7852',
+              backgroundColor: 'rgba(94, 120, 82, 0.14)',
+              fill: true,
+              tension: 0.3
+            },
+            {
+              label: 'Stock',
+              data: d.trenHarian.map(x => x.stock),
+              borderColor: '#C2654A',
+              backgroundColor: 'rgba(194, 101, 74, 0.08)',
+              fill: false,
+              tension: 0.3
+            }
+          ]
         },
-        scales: {
-          y: {
-            beginAtZero: true,
-            grid: { color: '#F0E8DC' },
-            ticks: { callback: v => 'Rp ' + Number(v).toLocaleString('id-ID') }
-          },
-          x: { grid: { display: false } }
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } }
         }
-      }
-    });
+      });
+    }
 
-    // Grafik 2: Top 7 Produk
-    const ctx2 = document.getElementById('chartTopProduk').getContext('2d');
-    if (dashState.chartProduk) dashState.chartProduk.destroy();
-
-    const top = (d.topProduk || []).slice(0, 7);
-    const palette = ['#6E353B', '#7D9471', '#CE7A60', '#E8C164', '#9A5B62', '#A6B79C', '#D99B87'];
-    dashState.chartProduk = new Chart(ctx2, {
-      type: 'bar',
-      data: {
-        labels: top.length ? top.map(p => p.produk) : ['Belum ada data'],
-        datasets: [{
-          label: 'Omzet',
-          data: top.length ? top.map(p => p.omzet) : [0],
-          backgroundColor: top.length ? top.map((_, i) => palette[i % palette.length]) : ['#E7DDD0'],
-          borderRadius: 8
-        }]
-      },
-      options: {
-        indexAxis: 'y',
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: {
-          x: {
-            beginAtZero: true,
-            grid: { color: '#F0E8DC' },
-            ticks: { callback: v => 'Rp ' + Number(v).toLocaleString('id-ID') }
-          },
-          y: { grid: { display: false } }
+    const ctx2 = document.getElementById('chartTopProduk');
+    if (ctx2) {
+      const top = d.topProduk.slice(0, 7);
+      dashState.chartProduk = new Chart(ctx2, {
+        type: 'bar',
+        data: {
+          labels: top.map(x => x.produk),
+          datasets: [
+            { label: 'Omzet', data: top.map(x => x.omzet), backgroundColor: '#6E353B', borderRadius: 6 },
+            { label: 'Laba', data: top.map(x => x.laba), backgroundColor: '#7D9471', borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } }
         }
-      }
-    });
+      });
+    }
   }
 
-  // Daftarkan modul ke KookieApp
-  KookieApp.registerModule('dashboard', (force) => loadDashboard(Boolean(force)));
-
-  // Otomatis jalankan saat user berhasil login (tanpa perlu edit app.js)
-  document.addEventListener('DOMContentLoaded', () => {
-    const appView = document.getElementById('appView');
-    if (!appView) return;
-
-    const tryAutoLoad = () => {
-      if (!appView.classList.contains('hidden')) {
-        loadDashboard(true);
-      } else {
-        dashState.loaded = false;
-      }
-    };
-
-    const observer = new MutationObserver(tryAutoLoad);
-    observer.observe(appView, { attributes: true, attributeFilter: ['class'] });
-    tryAutoLoad();
-  });
+  KookieApp.registerModule('dashboard', renderDashboard);
 })();
