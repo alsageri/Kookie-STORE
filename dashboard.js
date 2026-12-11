@@ -43,8 +43,11 @@
     if (d.ringkasanAkun.akanKedaluwarsa > 0) {
       alertParts.push(`<b>${d.ringkasanAkun.akanKedaluwarsa} slot customer</b> berakhir &le; 3 hari`);
     }
+    if (d.ringkasanAkun.expiredBelumBeres > 0) {
+      alertParts.push(`<b class="text-terracotta">${d.ringkasanAkun.expiredBelumBeres} customer kedaluwarsa</b> belum ganti PIN / kick`);
+    }
     if (d.ringkasanAkun.wajibReorderSupplier > 0) {
-      alertParts.push(`<b class="text-terracotta">${d.ringkasanAkun.wajibReorderSupplier} akun Non-Netflix</b> wajib re-order stok ke supplier`);
+      alertParts.push(`<b class="text-terracotta">${d.ringkasanAkun.wajibReorderSupplier} akun Supplier</b> wajib re-order stok`);
     }
     if (d.piutang && d.piutang.jumlahTrx > 0) {
       alertParts.push(`<b class="text-maroon">${d.piutang.jumlahTrx} transaksi belum dibayar</b> (<span class="sensitive-value">${fmt(d.piutang.totalNominal)}</span>)`);
@@ -56,6 +59,12 @@
           <strong>Perhatian:</strong> Ada ${alertParts.join(' &bull; ')}.
         </div>
         <div class="controls-row">
+          ${d.ringkasanAkun.expiredBelumBeres > 0 ? `
+            <button type="button" class="btn-chip terracotta" id="btnJumpExpiredPin">
+              <i data-lucide="key-round"></i>
+              <span>Cek Belum Ganti PIN (${d.ringkasanAkun.expiredBelumBeres})</span>
+            </button>
+          ` : ''}
           ${d.piutang && d.piutang.jumlahTrx > 0 ? `
             <button type="button" class="btn-chip maroon" id="btnJumpPiutang">
               <i data-lucide="clock"></i>
@@ -347,6 +356,11 @@
                     <td class="num"><span class="badge-pill butter">Perlu Follow-up</span></td>
                   </tr>
                   <tr>
+                    <td class="font-bold">Expired Belum Ganti PIN (&le; 14 Hari)</td>
+                    <td class="num font-bold ${d.ringkasanAkun.expiredBelumBeres > 0 ? 'text-terracotta' : ''}">${d.ringkasanAkun.expiredBelumBeres || 0}</td>
+                    <td class="num"><span class="badge-pill ${d.ringkasanAkun.expiredBelumBeres > 0 ? 'terracotta' : 'sage'}">${d.ringkasanAkun.expiredBelumBeres > 0 ? 'Wajib Ganti PIN' : 'Aman'}</span></td>
+                  </tr>
+                  <tr>
                     <td class="font-bold">Wajib Re-order Supplier (Non-Netflix)</td>
                     <td class="num font-bold ${d.ringkasanAkun.wajibReorderSupplier > 0 ? 'text-terracotta' : ''}">${d.ringkasanAkun.wajibReorderSupplier}</td>
                     <td class="num"><span class="badge-pill ${d.ringkasanAkun.wajibReorderSupplier > 0 ? 'terracotta' : 'sage'}">${d.ringkasanAkun.wajibReorderSupplier > 0 ? 'Beli Stok' : 'Aman'}</span></td>
@@ -359,7 +373,7 @@
                   <tr class="total-row">
                     <td>Total Slot Termonitor</td>
                     <td class="num">${d.ringkasanAkun.total}</td>
-                    <td class="num muted">${KookieApp.store.masterNetflix.length} Induk Netflix</td>
+                    <td class="num muted">${KookieApp.store.masterNetflix.length} NF &bull; ${(KookieApp.store.masterLain || []).length} Induk Lain</td>
                   </tr>
                 </tbody>
               </table>
@@ -544,6 +558,17 @@
 
     const btnSoon = document.getElementById('btnJumpAkunSoon');
     if (btnSoon) btnSoon.addEventListener('click', () => KookieApp.switchTab('akun'));
+
+    const btnExpPin = document.getElementById('btnJumpExpiredPin');
+    if (btnExpPin) {
+      btnExpPin.addEventListener('click', () => {
+        if (window.KookieMonitor && typeof window.KookieMonitor.openExpiredPinQueue === 'function') {
+          window.KookieMonitor.openExpiredPinQueue();
+        } else {
+          KookieApp.switchTab('akun');
+        }
+      });
+    }
 
     const btnPiutang = document.getElementById('btnJumpPiutang');
     if (btnPiutang) {

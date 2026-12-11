@@ -1,14 +1,19 @@
 /**
- * KOOKIE STORE HUB v3.0 — MONITOR AKUN (MODEL TABEL) & DATABASE KONTAK (db_kontak + CRM)
- * - Sub-tab 1: Tabel Kontrol Slot & Profit Netflix per Email Induk (5 Profil + BEP + +Isi Slot)
- * - Sub-tab 2: Tabel Akun Non-Netflix (Supplier)
+ * KOOKIE STORE HUB v3.5 — MONITOR AKUN (MODEL TABEL) & DATABASE KONTAK (db_kontak + CRM)
+ * - Sub-tab 1: Kontrol Netflix (5 Profil warna beda + Quick PIN 1-Klik + Masa Tenggang + Antrean Expired Belum Ganti PIN)
+ * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+, dll.) + BEP + Masa Tenggang
+ * - Sub-tab 3: Order Supplier / Dual-Expiry (Canva Pro, Viu, CapCut, dll.)
  * - Menu Kontak: CRUD penuh db_kontak (Customer & Supplier) + statistik CRM + Auto-Sync
  */
 
 (function () {
+  const OWNED_OTHER_PRODUCTS = ['VIDIO', 'WE TV', 'MAXSTREAM', 'VISION+', 'DISNEY HOTSTAR', 'PRIME VIDIO', 'VIU', 'IQIYI STD', 'HBO GO', 'YOUTUBE', 'SPOTIFY'];
+
   const akunState = {
-    subTab: 'netflix', // 'netflix' | 'non-netflix'
+    subTab: 'netflix', // 'netflix' | 'akun-sendiri' | 'non-netflix'
     statusFilter: 'ALL',
+    onlyNeedPin: false,
+    showOldExpired: false,
     search: ''
   };
 
@@ -30,6 +35,25 @@
     return `Halo kak ${nama}, izin menginformasikan langganan *${prod}* kakak telah berakhir pada *${exp}*. Kabari ya kak jika ingin perpanjang kembali. Terima kasih!`;
   }
 
+  function buildNewPinBroadcastText(email, profileName, newPin) {
+    return [
+      '*KOOKIE STORE — INFO UPDATE PIN NETFLIX*',
+      `Akun   : ${email}`,
+      `Profil : ${profileName}`,
+      `PIN Baru: *${newPin}*`,
+      'Mohon gunakan PIN baru di atas ya kak. Terima kasih!'
+    ].join('\n');
+  }
+
+  async function markExpiredIdsCleared(ids) {
+    const cleanIds = (ids || []).map(x => String(x)).filter(Boolean);
+    if (!cleanIds.length) return;
+    const today = KookieApp.todayISO();
+    const nextMap = Object.assign({}, KookieApp.store.pinCleared || {});
+    cleanIds.forEach(id => { nextMap[id] = today; });
+    await KookieApp.savePengaturanKey('pin_cleared', nextMap);
+  }
+
   function renderMonitorAkun() {
     const container = document.getElementById('view-akun');
     if (!container) return;
@@ -38,14 +62,23 @@
     const fmt = KookieApp.formatRupiah;
     const allSlots = KookieApp.getLatestAccountSlots();
     const masters = KookieApp.store.masterNetflix || [];
+    const mastersLain = KookieApp.store.masterLain || [];
 
     const netflixSlots = allSlots.filter(s => String(s.nama_produk || '').toUpperCase() === 'NETFLIX');
-    const nonNetflixSlots = allSlots.filter(s => String(s.nama_produk || '').toUpperCase() !== 'NETFLIX');
+    const ownedOtherSlots = allSlots.filter(s => s.isOwnedMasterLain);
+    const supplierSlots = allSlots.filter(s => String(s.nama_produk || '').toUpperCase() !== 'NETFLIX' && !s.isOwnedMasterLain);
 
     const countAktif = allSlots.filter(s => s.status === 'Aktif').length;
     const countSoon = allSlots.filter(s => s.status === 'Akan Kedaluwarsa').length;
     const countExp = allSlots.filter(s => s.status === 'Kedaluwarsa').length;
-    const countReorder = nonNetflixSlots.filter(s => s.needsReorder).length;
+    const countReorder = supplierSlots.filter(s => s.needsReorder).length;
+    const countNeedPinNf = netflixSlots.filter(s => s.needsPinReset).length;
+    const countNeedPinLain = ownedOtherSlots.filter(s => s.needsPinReset).length;
+    const countNeedPinAll = countNeedPinNf + countNeedPinLain;
+
+    const addBtnHtml = akunState.subTab === 'akun-sendiri'
+      ? `<button type="button" id="btnAddMasterLain" class="btn-primary sm"><i data-lucide="plus"></i><span>Akun Induk Lain</span></button>`
+      : `<button type="button" id="btnAddMasterNf" class="btn-primary sm"><i data-lucide="plus"></i><span>Akun Induk Netflix</span></button>`;
 
     container.innerHTML = `
       <div class="section-bar">
@@ -54,29 +87,33 @@
           <p class="dash-meta">
             Aktif: <b>${countAktif}</b> &bull;
             Akan Habis (&le;3h): <b class="text-butter">${countSoon}</b> &bull;
-            Wajib Re-order Supplier: <b class="${countReorder > 0 ? 'text-terracotta' : 'text-sage'}">${countReorder}</b> &bull;
+            Expired Belum Ganti PIN: <b class="${countNeedPinAll > 0 ? 'text-terracotta' : 'text-sage'}">${countNeedPinAll}</b> &bull;
+            Re-order Supplier: <b class="${countReorder > 0 ? 'text-terracotta' : 'text-sage'}">${countReorder}</b> &bull;
             Kedaluwarsa: <b class="muted">${countExp}</b>
           </p>
         </div>
         <div class="controls-row">
           <div class="subtab-pills">
             <button type="button" class="subtab-btn ${akunState.subTab === 'netflix' ? 'active' : ''}" data-ak-tab="netflix">
-              <i data-lucide="tv-minimal-play"></i><span>Kontrol Netflix (${masters.length} Induk)</span>
+              <i data-lucide="tv-minimal-play"></i><span>Netflix (${masters.length})${countNeedPinNf > 0 ? ` &bull; ${countNeedPinNf} PIN!` : ''}</span>
+            </button>
+            <button type="button" class="subtab-btn ${akunState.subTab === 'akun-sendiri' ? 'active' : ''}" data-ak-tab="akun-sendiri">
+              <i data-lucide="monitor-play"></i><span>Akun Sendiri (${mastersLain.length})${countNeedPinLain > 0 ? ` &bull; ${countNeedPinLain}!` : ''}</span>
             </button>
             <button type="button" class="subtab-btn ${akunState.subTab === 'non-netflix' ? 'active' : ''}" data-ak-tab="non-netflix">
-              <i data-lucide="layers"></i><span>Non-Netflix (${nonNetflixSlots.length})${countReorder > 0 ? ` &bull; ${countReorder} Re-order` : ''}</span>
+              <i data-lucide="layers"></i><span>Supplier (${supplierSlots.length})${countReorder > 0 ? ` &bull; ${countReorder} Re-order` : ''}</span>
             </button>
           </div>
-          <button type="button" id="btnAddMasterNf" class="btn-primary sm">
-            <i data-lucide="plus"></i><span>Akun Induk Netflix</span>
-          </button>
+          ${addBtnHtml}
         </div>
       </div>
 
       <div id="akunSubContent">
         ${akunState.subTab === 'netflix'
           ? buildNetflixBoardHtml(masters, netflixSlots, esc, fmt)
-          : buildNonNetflixTableHtml(nonNetflixSlots, esc, fmt)}
+          : (akunState.subTab === 'akun-sendiri'
+              ? buildOwnedOtherBoardHtml(mastersLain, allSlots, esc, fmt)
+              : buildNonNetflixTableHtml(supplierSlots, esc, fmt))}
       </div>
     `;
 
@@ -84,11 +121,15 @@
     document.querySelectorAll('[data-ak-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         akunState.subTab = btn.dataset.akTab;
+        akunState.onlyNeedPin = false;
         renderMonitorAkun();
       });
     });
 
-    document.getElementById('btnAddMasterNf').addEventListener('click', () => openMasterNfModal(null));
+    const btnAddNf = document.getElementById('btnAddMasterNf');
+    if (btnAddNf) btnAddNf.addEventListener('click', () => openMasterNfModal(null));
+    const btnAddLain = document.getElementById('btnAddMasterLain');
+    if (btnAddLain) btnAddLain.addEventListener('click', () => openMasterLainModal(null));
 
     const searchInp = document.getElementById('akunSearchInp');
     if (searchInp) {
@@ -102,6 +143,24 @@
     const stSel = document.getElementById('akunStatusSel');
     if (stSel) {
       stSel.addEventListener('change', (e) => { akunState.statusFilter = e.target.value; renderMonitorAkun(); });
+    }
+
+    const chkOnlyPin = document.getElementById('chkOnlyNeedPin');
+    if (chkOnlyPin) {
+      chkOnlyPin.addEventListener('change', (e) => { akunState.onlyNeedPin = e.target.checked; renderMonitorAkun(); });
+    }
+
+    const chkOldExp = document.getElementById('chkShowOldExpired');
+    if (chkOldExp) {
+      chkOldExp.addEventListener('change', (e) => { akunState.showOldExpired = e.target.checked; renderMonitorAkun(); });
+    }
+
+    const btnFocusPin = document.getElementById('btnFocusNeedPin');
+    if (btnFocusPin) {
+      btnFocusPin.addEventListener('click', () => {
+        akunState.onlyNeedPin = !akunState.onlyNeedPin;
+        renderMonitorAkun();
+      });
     }
 
     const btnReord = document.getElementById('btnFilterOnlyReorder');
@@ -124,6 +183,8 @@
       } else if (act === 'renew-master') {
         const m = masters.find(x => Number(x.id) === Number(btn.dataset.mid));
         if (m && window.KookieTx) {
+          const anchor = m.tgl_exp_induk || KookieApp.todayISO();
+          const nextExp = KookieApp.calcExpiredDate(anchor, '1 Bulan');
           window.KookieTx.openCreate({
             kategori_transaksi: 'Stock',
             nama_pihak: 'Netflix Induk (Perpanjangan Bulanan)',
@@ -134,11 +195,90 @@
             nominal: Number(m.modal_siklus) || 186000,
             arus_kas: 'Keluar',
             metode_bayar: 'Bank Jago',
-            catatan: `Perpanjang siklus bulanan ${m.email_akun}`
+            anchorMulai: m.tgl_exp_induk || '',
+            tgl_expired: nextExp,
+            catatan: `Perpanjang siklus ${m.email_akun} (jatuh tempo ${anchor} -> ${nextExp})`
           });
+        }
+      } else if (act === 'quick-pin') {
+        const m = masters.find(x => Number(x.id) === Number(btn.dataset.mid));
+        const pIdx = Number(btn.dataset.pidx);
+        if (m && pIdx >= 1 && pIdx <= 5) {
+          openQuickPinModal(m, pIdx, netflixSlots);
+        }
+      } else if (act === 'mark-cleared') {
+        const txId = btn.dataset.txid;
+        if (!txId) return;
+        btn.disabled = true;
+        try {
+          KookieApp.state.pauseRealtime = true;
+          await markExpiredIdsCleared([txId]);
+          KookieApp.showToast('Ditandai selesai (keluar dari antrean ganti PIN).');
+          renderMonitorAkun();
+        } catch (err) {
+          KookieApp.showToast('Gagal menandai: ' + err.message);
+          btn.disabled = false;
+        } finally {
+          KookieApp.state.pauseRealtime = false;
         }
       } else if (act === 'reg-master') {
         openMasterNfModal({ email_akun: btn.dataset.email, password: btn.dataset.pass || '', status_induk: 'Aktif', modal_siklus: 186000 });
+      } else if (act === 'edit-master-lain') {
+        const m = mastersLain.find(x => String(x.id) === String(btn.dataset.mid));
+        if (m) openMasterLainModal(m);
+      } else if (act === 'del-master-lain') {
+        const m = mastersLain.find(x => String(x.id) === String(btn.dataset.mid));
+        if (!m || !confirm(`Hapus akun induk ${m.produk} (${m.email_akun}) dari daftar Akun Sendiri? (Transaksi historis tetap aman)`)) return;
+        try {
+          KookieApp.state.pauseRealtime = true;
+          const next = mastersLain.filter(x => String(x.id) !== String(m.id));
+          await KookieApp.savePengaturanKey('master_lain', next);
+          KookieApp.showToast(`Akun induk ${m.produk} dihapus dari daftar.`);
+          await KookieApp.syncAllData(true);
+        } catch (err) {
+          KookieApp.showToast('Gagal menghapus: ' + err.message);
+        } finally {
+          KookieApp.state.pauseRealtime = false;
+        }
+      } else if (act === 'reg-master-lain') {
+        openMasterLainModal({
+          produk: btn.dataset.produk || 'VIDIO',
+          email_akun: btn.dataset.email || '',
+          password: btn.dataset.pass || '',
+          status_induk: 'Aktif'
+        });
+      } else if (act === 'renew-master-lain') {
+        const m = mastersLain.find(x => String(x.id) === String(btn.dataset.mid));
+        if (m && window.KookieTx) {
+          const anchor = m.tgl_exp_induk || KookieApp.todayISO();
+          const nextExp = KookieApp.calcExpiredDate(anchor, '1 Bulan');
+          window.KookieTx.openCreate({
+            kategori_transaksi: 'Stock',
+            nama_pihak: `${m.produk} Induk (Perpanjangan Bulanan)`,
+            nama_produk: m.produk,
+            durasi: '1 Bulan',
+            email_akun: m.email_akun,
+            password: '',
+            nominal: Number(m.modal_siklus) || 0,
+            arus_kas: 'Keluar',
+            metode_bayar: 'Bank Jago',
+            anchorMulai: m.tgl_exp_induk || '',
+            tgl_expired: nextExp,
+            catatan: `Perpanjang akun sendiri ${m.produk} ${m.email_akun}`
+          });
+        }
+      } else if (act === 'fill-other-slot') {
+        const m = mastersLain.find(x => String(x.id) === String(btn.dataset.mid));
+        if (m && window.KookieTx) {
+          window.KookieTx.openCreate({
+            kategori_transaksi: 'Order',
+            nama_produk: m.produk,
+            jenis_akun: 'Sharing',
+            email_akun: m.email_akun,
+            password: m.password || '',
+            metode_bayar: 'QRIS Kookies Store (Transit)'
+          });
+        }
       } else if (act === 'fill-slot') {
         window.KookieTx && window.KookieTx.openCreate({
           kategori_transaksi: 'Order',
@@ -221,16 +361,31 @@
     if (window.lucide) lucide.createIcons();
   }
 
+  // ==================== SUB-TAB 1: KONTROL NETFLIX ====================
+
   function buildNetflixBoardHtml(masters, netflixSlots, esc, fmt) {
     const q = akunState.search.toLowerCase();
     const allTxs = KookieApp.store.transaksi || [];
     const activeMasters = masters.filter(m => m.status_induk !== 'Nonaktif');
     const masterEmailSet = new Set(masters.map(m => m.email_akun.toLowerCase()));
 
-    // Filter masters jika ada pencarian
+    // Helper menentukan apakah slot expired perlu ditampilkan di papan profil (belum ganti PIN)
+    const isPendingExpired = (s) => {
+      if (s.status !== 'Kedaluwarsa' || s.wasReplaced || s.wasRefunded || s.isCleared) return false;
+      if (akunState.showOldExpired) return s.sisaHari < 0 && s.sisaHari > -900;
+      return s.needsPinReset; // default: expired <= 14 hari terakhir
+    };
+
+    const totalNeedPin = netflixSlots.filter(s => s.needsPinReset).length;
+
     const filteredMasters = activeMasters.filter(m => {
+      const ek = m.email_akun.toLowerCase();
+      const emailSlots = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === ek);
+      if (akunState.onlyNeedPin) {
+        const hasPending = emailSlots.some(isPendingExpired);
+        if (!hasPending) return false;
+      }
       if (!q) return true;
-      const emailSlots = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === m.email_akun.toLowerCase());
       const hay = (m.email_akun + ' ' + emailSlots.map(s => s.nama_pihak + ' ' + s.profile).join(' ')).toLowerCase();
       return hay.includes(q);
     });
@@ -250,11 +405,17 @@
 
     filteredMasters.forEach(m => {
       const ek = m.email_akun.toLowerCase();
-      const activeForEmail = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === ek && s.status !== 'Kedaluwarsa');
+      const allForEmail = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === ek);
+      const activeForEmail = allForEmail.filter(s => s.status !== 'Kedaluwarsa');
+      const expiredPendingForEmail = allForEmail.filter(isPendingExpired);
+
       const hasPrivate = activeForEmail.some(s => String(s.jenis_akun || '').toLowerCase() === 'private');
       const soonCount = activeForEmail.filter(s => s.status === 'Akan Kedaluwarsa').length;
       const bebanEfektif = Math.max(0, activeForEmail.length - soonCount);
       const maxCap = hasPrivate ? 6 : 10;
+
+      // Info masa tenggang induk (grace period 7 hari)
+      const dueInfo = KookieApp.getMasterDueInfo(m.tgl_exp_induk, 7);
 
       // Hitung omzet siklus ini & laba kumulatif cash
       const modal = Number(m.modal_siklus) || 186000;
@@ -292,12 +453,14 @@
                 ${m.password ? `<small class="muted sensitive-value" style="margin-left:6px;">Pass Admin: ${esc(m.password)}</small>` : `<small class="muted" style="margin-left:6px;">Mode OTP</small>`}
                 <span class="badge-pill ${hasPrivate ? 'maroon' : 'sage'}" style="margin-left:6px;">${hasPrivate ? 'Mode Private' : 'Mode Normal'}</span>
                 <span class="badge-pill ${bebanEfektif > maxCap ? 'terracotta' : 'butter'}">${activeForEmail.length} user (Efektif ${bebanEfektif}/${maxCap})</span>
+                ${dueInfo.badgeText ? `<span class="badge-pill ${dueInfo.badgeClass}">${esc(dueInfo.badgeText)}</span>` : ''}
+                ${expiredPendingForEmail.length > 0 ? `<span class="badge-pill terracotta">${expiredPendingForEmail.length} Exp Belum Ganti PIN</span>` : ''}
               </div>
               <div class="nf-metrics-inline">
                 <span>Siklus: <b>${esc(m.tgl_mulai_siklus || '-')}</b> &rarr; <b>${esc(m.tgl_exp_induk || '-')}</b></span>
                 <span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>
                 <span class="muted">Laba Cash: <b class="sensitive-value">${fmt(labaCash)}</b></span>
-                <button type="button" class="btn-chip sage" data-ak-act="renew-master" data-mid="${m.id}" title="Catat bayar bulanan & otomatis perbarui siklus"><i data-lucide="calendar-plus"></i> Perpanjang Induk</button>
+                <button type="button" class="btn-chip sage" data-ak-act="renew-master" data-mid="${m.id}" title="Catat bayar bulanan (otomatis lanjutkan jatuh tempo masa tenggang)"><i data-lucide="calendar-plus"></i> Perpanjang Induk</button>
                 <button type="button" class="btn-chip" data-ak-act="edit-master" data-mid="${m.id}"><i data-lucide="pencil"></i> Edit</button>
               </div>
             </div>
@@ -310,32 +473,70 @@
       for (let i = 1; i <= 5; i++) {
         const pName = String(m['profil_' + i] || `Profil ${i}`).trim();
         const pPin = String(m['pin_' + i] || '-').trim();
-        const usersInProfile = activeForEmail.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
-        usersInProfile.forEach(u => matchedIds.add(u.id));
+        const usersActive = activeForEmail.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
+        const usersExpired = expiredPendingForEmail.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
+        usersActive.forEach(u => matchedIds.add(u.id));
+        usersExpired.forEach(u => matchedIds.add(u.id));
+
+        if (akunState.onlyNeedPin && usersExpired.length === 0) continue;
 
         const profCls = `nf-prof-${i}`;
-        if (usersInProfile.length === 0) {
+        const pinBtnHtml = `<button type="button" class="pin-edit-chip" data-ak-act="quick-pin" data-mid="${m.id}" data-pidx="${i}" title="Klik untuk Ganti PIN 1-Klik">PIN ${esc(pPin)} <i data-lucide="pencil"></i></button>`;
+
+        // Tampilkan baris customer EXPIRED (belum ganti PIN) terlebih dahulu agar langsung terlihat!
+        usersExpired.forEach((u, eIdx) => {
+          const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
+          const pinStillSame = String(u.pin || '').trim() && String(u.pin || '').trim() === pPin;
           rowsHtml += `
-            <tr class="${profCls} nf-slot-empty">
-              <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> <small class="muted">PIN ${esc(pPin)}</small></td>
-              <td colspan="4"><span class="badge-pill sage">KOSONG — Siap Dijual</span></td>
-              <td class="muted">-</td>
-              <td class="num">
-                <button type="button" class="btn-chip maroon" data-ak-act="fill-slot"
-                  data-email="${esc(m.email_akun)}" data-pass="OTP (Send Code)"
-                  data-profile="${esc(pName)}" data-pin="${esc(pPin)}">
-                  <i data-lucide="plus"></i> Isi Slot
-                </button>
+            <tr class="${profCls} nf-expired-alert${eIdx === 0 ? ' nf-prof-start' : ''}">
+              <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> ${pinBtnHtml}</td>
+              <td class="font-bold">
+                ${esc(u.nama_pihak || '-')}
+                <span class="badge-pill terracotta">EXPIRED ${Math.abs(u.sisaHari)}h lalu</span>
+                ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+              </td>
+              <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
+              <td class="text-terracotta font-bold">${esc(u.tgl_expired || '-')}</td>
+              <td><span class="badge-pill terracotta">${pinStillSame ? 'PIN Sama • Wajib Ganti!' : 'Belum Ganti PIN?'}</span></td>
+              <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
+              <td class="num" style="white-space:nowrap;">
+                <button type="button" class="btn-chip terracotta" data-ak-act="quick-pin" data-mid="${m.id}" data-pidx="${i}" title="Ganti PIN Profil & otomatis bereskan antrean"><i data-lucide="key-round"></i> Ganti PIN</button>
+                <button type="button" class="btn-chip sage" data-ak-act="mark-cleared" data-txid="${u.id}" title="Tandai sudah ganti PIN / selesai"><i data-lucide="check"></i> Beres</button>
+                ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA Follow-up"><i data-lucide="message-circle"></i></a>` : ''}
+                <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
               </td>
             </tr>
           `;
-        } else {
-          usersInProfile.forEach((u, uIdx) => {
+        });
+
+        if (usersActive.length === 0) {
+          if (!akunState.onlyNeedPin) {
+            rowsHtml += `
+              <tr class="${profCls} nf-slot-empty${usersExpired.length === 0 ? ' nf-prof-start' : ''}">
+                <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> ${pinBtnHtml}</td>
+                <td colspan="4">
+                  <span class="badge-pill ${usersExpired.length > 0 ? 'butter' : 'sage'}">
+                    ${usersExpired.length > 0 ? 'KOSONG — Ganti PIN dulu sebelum isi user baru' : 'KOSONG — Siap Dijual'}
+                  </span>
+                </td>
+                <td class="muted">-</td>
+                <td class="num">
+                  <button type="button" class="btn-chip maroon" data-ak-act="fill-slot"
+                    data-email="${esc(m.email_akun)}" data-pass="OTP (Send Code)"
+                    data-profile="${esc(pName)}" data-pin="${esc(pPin)}">
+                    <i data-lucide="plus"></i> Isi Slot
+                  </button>
+                </td>
+              </tr>
+            `;
+          }
+        } else if (!akunState.onlyNeedPin) {
+          usersActive.forEach((u, uIdx) => {
             const stCls = u.status === 'Aktif' ? 'sage' : 'butter';
             const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
             rowsHtml += `
-              <tr class="${profCls}${uIdx === 0 ? ' nf-prof-start' : ''}">
-                <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> <small class="muted">PIN ${esc(u.pin || pPin)}</small></td>
+              <tr class="${profCls}${uIdx === 0 && usersExpired.length === 0 ? ' nf-prof-start' : ''}">
+                <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> ${pinBtnHtml}</td>
                 <td class="font-bold">
                   ${esc(u.nama_pihak || '-')}
                   ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
@@ -357,24 +558,28 @@
         }
       }
 
-      // User aktif di email ini yang nama profilnya tidak cocok 1..5
-      const unmatched = activeForEmail.filter(u => !matchedIds.has(u.id));
+      // User aktif / expired-pending di email ini yang nama profilnya tidak cocok 1..5
+      const unmatched = [...expiredPendingForEmail, ...(akunState.onlyNeedPin ? [] : activeForEmail)].filter(u => !matchedIds.has(u.id));
       unmatched.forEach(u => {
-        const stCls = u.status === 'Aktif' ? 'sage' : 'butter';
+        const isExpRow = u.status === 'Kedaluwarsa';
+        const stCls = isExpRow ? 'terracotta' : (u.status === 'Aktif' ? 'sage' : 'butter');
         rowsHtml += `
-          <tr class="nf-prof-other">
+          <tr class="nf-prof-other${isExpRow ? ' nf-expired-alert' : ''}">
             <td><span class="prof-pill p-other">?</span> <span class="badge-pill butter">${esc(u.profile || 'Tanpa Profil')}</span></td>
             <td class="font-bold">
               ${esc(u.nama_pihak || '-')}
+              ${isExpRow ? ` <span class="badge-pill terracotta">EXPIRED ${Math.abs(u.sisaHari)}h lalu</span>` : ''}
               ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
             </td>
             <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
             <td>${esc(u.tgl_expired || '-')}</td>
-            <td><span class="badge-pill ${stCls}">Sisa ${u.sisaHari}h</span></td>
+            <td><span class="badge-pill ${stCls}">${isExpRow ? 'Belum Beres' : `Sisa ${u.sisaHari}h`}</span></td>
             <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
             <td class="num" style="white-space:nowrap;">
-              <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti ke akun Netflix lain (Replace)"><i data-lucide="repeat"></i> Ganti</button>
-              <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}" title="Refund Customer"><i data-lucide="undo-2"></i></button>
+              ${isExpRow
+                ? `<button type="button" class="btn-chip sage" data-ak-act="mark-cleared" data-txid="${u.id}"><i data-lucide="check"></i> Beres</button>`
+                : `<button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}"><i data-lucide="repeat"></i> Ganti</button>
+                   <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}"><i data-lucide="undo-2"></i></button>`}
               <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}"><i data-lucide="bell-ring"></i></button>
               <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
             </td>
@@ -384,7 +589,9 @@
     });
 
     if (!rowsHtml) {
-      rowsHtml = `<tr><td colspan="7" class="empty-cell">Belum ada Email Induk di tabel <code>master_netflix</code>. Klik <b>+ Akun Induk Netflix</b> atau klik "Daftarkan ke Master" pada daftar email terdeteksi di bawah.</td></tr>`;
+      rowsHtml = `<tr><td colspan="7" class="empty-cell">${akunState.onlyNeedPin
+        ? 'Mantap! Tidak ada customer kedaluwarsa yang menunggu ganti PIN.'
+        : 'Belum ada Email Induk di tabel <code>master_netflix</code>. Klik <b>+ Akun Induk Netflix</b> atau klik "Daftarkan ke Master" pada daftar email terdeteksi di bawah.'}</td></tr>`;
     }
 
     const unregHtml = unregisteredList.length ? `
@@ -416,18 +623,37 @@
     ` : '';
 
     return `
+      ${totalNeedPin > 0 ? `
+        <div class="alert-banner" style="background:var(--terracotta-soft);border-color:#E7B7A8;color:#8F321B;">
+          <div>
+            <strong>Wajib Cek &amp; Ganti PIN:</strong> Ada <b>${totalNeedPin} customer Netflix</b> sudah kedaluwarsa (&le;14 hari terakhir) dan belum ditandai ganti PIN!
+          </div>
+          <button type="button" class="btn-chip terracotta" id="btnFocusNeedPin">
+            <i data-lucide="key-round"></i><span>${akunState.onlyNeedPin ? 'Tampilkan Semua Slot' : `Fokus Belum Ganti PIN (${totalNeedPin})`}</span>
+          </button>
+        </div>
+      ` : ''}
+
       <div class="clay-card">
         <div class="filter-bar">
           <div class="search-wrap">
             <i data-lucide="search"></i>
             <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari email induk, nama customer, atau nama profil..." />
           </div>
+          <label class="checkbox-row" style="font-size:0.78rem;white-space:nowrap;">
+            <input id="chkOnlyNeedPin" type="checkbox" ${akunState.onlyNeedPin ? 'checked' : ''} />
+            <span>Hanya Expired Belum Ganti PIN</span>
+          </label>
+          <label class="checkbox-row" style="font-size:0.78rem;white-space:nowrap;">
+            <input id="chkShowOldExpired" type="checkbox" ${akunState.showOldExpired ? 'checked' : ''} />
+            <span>Sertakan Expired &gt;14h</span>
+          </label>
         </div>
         <div class="table-scroll">
           <table class="clay-table dense">
             <thead>
               <tr>
-                <th>Profil &amp; PIN</th>
+                <th>Profil &amp; PIN (Klik PIN untuk Ganti)</th>
                 <th>Customer</th>
                 <th>Paket</th>
                 <th>Tgl Expired</th>
@@ -443,6 +669,226 @@
       ${unregHtml}
     `;
   }
+
+  // ==================== SUB-TAB 2: AKUN INDUK SENDIRI (VIDIO, WE TV, MAXSTREAM, VISION+) ====================
+
+  function buildOwnedOtherBoardHtml(mastersLain, allSlots, esc, fmt) {
+    const q = akunState.search.toLowerCase();
+    const allTxs = KookieApp.store.transaksi || [];
+    const activeMasters = (mastersLain || []).filter(m => m.status_induk !== 'Nonaktif');
+    const regKeySet = new Set((mastersLain || []).map(m => `${String(m.produk || '').trim().toLowerCase()}|${String(m.email_akun || '').trim().toLowerCase()}`));
+
+    const isPendingExpired = (s) => {
+      if (s.status !== 'Kedaluwarsa' || s.wasReplaced || s.wasRefunded || s.isCleared) return false;
+      if (akunState.showOldExpired) return s.sisaHari < 0 && s.sisaHari > -900;
+      return s.needsPinReset;
+    };
+
+    const filteredMasters = activeMasters.filter(m => {
+      const pk = String(m.produk || '').trim().toLowerCase();
+      const ek = String(m.email_akun || '').trim().toLowerCase();
+      const slotsForM = allSlots.filter(s => String(s.nama_produk || '').trim().toLowerCase() === pk && String(s.email_akun || '').trim().toLowerCase() === ek);
+      if (akunState.onlyNeedPin && !slotsForM.some(isPendingExpired)) return false;
+      if (!q) return true;
+      const hay = (m.produk + ' ' + m.email_akun + ' ' + slotsForM.map(s => s.nama_pihak).join(' ')).toLowerCase();
+      return hay.includes(q);
+    });
+
+    // Deteksi otomatis akun aktif VIDIO / WE TV / MAXSTREAM / VISION+ yang belum didaftarkan di Akun Sendiri
+    const unregMap = {};
+    const autoDetectProds = new Set(['VIDIO', 'WE TV', 'MAXSTREAM', 'VISION+']);
+    allSlots.filter(s => s.status !== 'Kedaluwarsa' && s.email_akun && autoDetectProds.has(String(s.nama_produk || '').trim().toUpperCase())).forEach(s => {
+      const key = `${String(s.nama_produk || '').trim().toLowerCase()}|${String(s.email_akun || '').trim().toLowerCase()}`;
+      if (!regKeySet.has(key)) {
+        if (!unregMap[key]) unregMap[key] = { produk: s.nama_produk, email: s.email_akun, password: s.password || '', users: [] };
+        unregMap[key].users.push(s);
+      }
+    });
+    const unregList = Object.values(unregMap);
+
+    let rowsHtml = '';
+    filteredMasters.forEach((m, idx) => {
+      const pk = String(m.produk || '').trim().toLowerCase();
+      const ek = String(m.email_akun || '').trim().toLowerCase();
+      const allForM = allSlots.filter(s => String(s.nama_produk || '').trim().toLowerCase() === pk && String(s.email_akun || '').trim().toLowerCase() === ek);
+      const activeForM = allForM.filter(s => s.status !== 'Kedaluwarsa');
+      const expPendingForM = allForM.filter(isPendingExpired);
+      const maxCap = Number(m.max_user) || 5;
+      const dueInfo = KookieApp.getMasterDueInfo(m.tgl_exp_induk, 7);
+
+      const modal = Number(m.modal_siklus) || 0;
+      let omzetSiklus = 0, omzetTotal = 0, modalTotal = 0;
+      allTxs.forEach(t => {
+        if (String(t.nama_produk || '').trim().toLowerCase() !== pk || String(t.email_akun || '').trim().toLowerCase() !== ek) return;
+        const k = String(t.kategori_transaksi || '').toLowerCase();
+        const nom = Number(t.nominal) || 0;
+        if (k === 'order' || k === 'renewal') {
+          omzetTotal += nom;
+          if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) omzetSiklus += nom;
+        } else if (k === 'refund customer') {
+          omzetTotal -= nom;
+          if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) omzetSiklus -= nom;
+        } else if (k === 'stock') {
+          modalTotal += nom;
+        } else if (k === 'refund supplier') {
+          modalTotal -= nom;
+        }
+      });
+      const selisihBep = omzetSiklus - modal;
+      const isBep = selisihBep >= 0;
+      const labaCash = omzetTotal - (modalTotal || modal);
+      const colorIdx = (idx % 5) + 1;
+
+      rowsHtml += `
+        <tr class="nf-group-row">
+          <td colspan="6">
+            <div class="nf-head-flex">
+              <div>
+                <span class="prof-pill p-${colorIdx}" style="width:auto;padding:0 8px;">${esc(m.produk)}</span>
+                <strong class="sensitive-value">${esc(m.email_akun)}</strong>
+                ${m.password ? `<small class="muted sensitive-value" style="margin-left:6px;">Pass: ${esc(m.password)}</small>` : ''}
+                <span class="badge-pill ${activeForM.length > maxCap ? 'terracotta' : 'sage'}" style="margin-left:6px;">${activeForM.length}/${maxCap} user</span>
+                ${dueInfo.badgeText ? `<span class="badge-pill ${dueInfo.badgeClass}">${esc(dueInfo.badgeText)}</span>` : ''}
+                ${expPendingForM.length > 0 ? `<span class="badge-pill terracotta">${expPendingForM.length} Exp Belum Beres</span>` : ''}
+              </div>
+              <div class="nf-metrics-inline">
+                <span>Siklus: <b>${esc(m.tgl_mulai_siklus || '-')}</b> &rarr; <b>${esc(m.tgl_exp_induk || '-')}</b></span>
+                ${modal > 0 ? `<span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>` : ''}
+                <span class="muted">Laba: <b class="sensitive-value">${fmt(labaCash)}</b></span>
+                <button type="button" class="btn-chip maroon" data-ak-act="fill-other-slot" data-mid="${esc(m.id)}"><i data-lucide="plus"></i> Isi User</button>
+                <button type="button" class="btn-chip sage" data-ak-act="renew-master-lain" data-mid="${esc(m.id)}" title="Catat bayar bulanan & lanjutkan jatuh tempo"><i data-lucide="calendar-plus"></i> Perpanjang</button>
+                <button type="button" class="btn-chip" data-ak-act="edit-master-lain" data-mid="${esc(m.id)}"><i data-lucide="pencil"></i></button>
+                <button type="button" class="btn-chip terracotta" data-ak-act="del-master-lain" data-mid="${esc(m.id)}"><i data-lucide="trash-2"></i></button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+
+      // Baris Expired Belum Beres
+      expPendingForM.forEach(u => {
+        const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
+        rowsHtml += `
+          <tr class="nf-prof-${colorIdx} nf-expired-alert">
+            <td class="font-bold">
+              ${esc(u.nama_pihak || '-')}
+              <span class="badge-pill terracotta">EXPIRED ${Math.abs(u.sisaHari)}h lalu</span>
+              ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+            </td>
+            <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
+            <td class="text-terracotta font-bold">${esc(u.tgl_expired || '-')}</td>
+            <td><span class="badge-pill terracotta">Belum Kick / Ganti Pass</span></td>
+            <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
+            <td class="num" style="white-space:nowrap;">
+              <button type="button" class="btn-chip sage" data-ak-act="mark-cleared" data-txid="${u.id}"><i data-lucide="check"></i> Beres</button>
+              ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip"><i data-lucide="message-circle"></i></a>` : ''}
+              <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+            </td>
+          </tr>
+        `;
+      });
+
+      if (activeForM.length === 0 && !akunState.onlyNeedPin) {
+        rowsHtml += `
+          <tr class="nf-prof-${colorIdx} nf-slot-empty">
+            <td colspan="5"><span class="badge-pill sage">Belum ada customer aktif — Siap dijual</span></td>
+            <td class="num">
+              <button type="button" class="btn-chip maroon" data-ak-act="fill-other-slot" data-mid="${esc(m.id)}"><i data-lucide="plus"></i> Isi User</button>
+            </td>
+          </tr>
+        `;
+      } else if (!akunState.onlyNeedPin) {
+        activeForM.forEach(u => {
+          const stCls = u.status === 'Aktif' ? 'sage' : 'butter';
+          const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
+          rowsHtml += `
+            <tr class="nf-prof-${colorIdx}">
+              <td class="font-bold">
+                ${esc(u.nama_pihak || '-')}
+                ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+              </td>
+              <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
+              <td>${esc(u.tgl_expired || '-')}</td>
+              <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
+              <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
+              <td class="num" style="white-space:nowrap;">
+                <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti akun"><i data-lucide="repeat"></i> Ganti</button>
+                <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}" title="Refund Customer"><i data-lucide="undo-2"></i></button>
+                <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
+                ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
+                <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+              </td>
+            </tr>
+          `;
+        });
+      }
+    });
+
+    if (!rowsHtml) {
+      rowsHtml = `<tr><td colspan="6" class="empty-cell">Belum ada Akun Induk Sendiri (<b>VIDIO, WE TV, MAXSTREAM, VISION+</b>) yang didaftarkan. Klik <b>+ Akun Induk Lain</b> di kanan atas untuk mulai memantau kapasitas, siklus &amp; BEP.</td></tr>`;
+    }
+
+    const unregHtml = unregList.length ? `
+      <div class="clay-card" style="margin-top:14px;">
+        <div class="section-head">
+          <div>
+            <h3 class="section-title">Akun VIDIO / WE TV / MAXSTREAM / VISION+ Aktif Belum Didaftarkan (${unregList.length})</h3>
+            <p class="section-sub">Jika akun di bawah adalah akun milik sendiri (bukan beli eceran supplier), klik Daftarkan agar pindah ke papan ini</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="clay-table dense">
+            <thead><tr><th>Produk</th><th>Email / ID Akun</th><th>User Aktif</th><th class="num">Aksi</th></tr></thead>
+            <tbody>
+              ${unregList.map(u => `
+                <tr>
+                  <td class="font-bold">${esc(u.produk)}</td>
+                  <td class="sensitive-value">${esc(u.email)}</td>
+                  <td>${u.users.map(x => `<span class="tag-chip">${esc(x.nama_pihak)}</span>`).join(' ')}</td>
+                  <td class="num">
+                    <button type="button" class="btn-chip maroon" data-ak-act="reg-master-lain" data-produk="${esc(u.produk)}" data-email="${esc(u.email)}" data-pass="${esc(u.password)}">+ Daftarkan Akun Sendiri</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    ` : '';
+
+    return `
+      <div class="clay-card">
+        <div class="filter-bar">
+          <div class="search-wrap">
+            <i data-lucide="search"></i>
+            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari produk (Vidio, WeTV, Maxstream, Vision+), email, atau customer..." />
+          </div>
+          <label class="checkbox-row" style="font-size:0.78rem;white-space:nowrap;">
+            <input id="chkShowOldExpired" type="checkbox" ${akunState.showOldExpired ? 'checked' : ''} />
+            <span>Sertakan Expired &gt;14h</span>
+          </label>
+        </div>
+        <div class="table-scroll">
+          <table class="clay-table dense">
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Paket</th>
+                <th>Tgl Expired</th>
+                <th>Status</th>
+                <th>No WA</th>
+                <th class="num">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+      ${unregHtml}
+    `;
+  }
+
+  // ==================== SUB-TAB 3: ORDER SUPPLIER (DUAL-EXPIRY) ====================
 
   function buildNonNetflixTableHtml(list, esc, fmt) {
     const q = akunState.search.toLowerCase();
@@ -469,7 +915,7 @@
       ${reorderCount > 0 ? `
         <div class="alert-banner" style="background:var(--terracotta-soft);border-color:#E7B7A8;color:#8F321B;">
           <div>
-            <strong>Alarm Re-order Supplier:</strong> Ada <b>${reorderCount} akun Non-Netflix</b> aktif yang stok supplier-nya habis / segera habis (&le; 3 hari) atau belum tercatat stoknya!
+            <strong>Alarm Re-order Supplier:</strong> Ada <b>${reorderCount} akun Supplier</b> aktif yang stok supplier-nya habis / segera habis (&le; 3 hari) atau belum tercatat stoknya!
           </div>
           <button type="button" class="btn-chip terracotta" id="btnFilterOnlyReorder">
             <i data-lucide="package-plus"></i><span>Tampilkan Wajib Re-order (${reorderCount})</span>
@@ -553,13 +999,288 @@
                     </td>
                   </tr>
                 `;
-              }).join('') || '<tr><td colspan="7" class="empty-cell">Tidak ada akun non-Netflix yang cocok dengan filter ini.</td></tr>'}
+              }).join('') || '<tr><td colspan="7" class="empty-cell">Tidak ada akun supplier yang cocok dengan filter ini.</td></tr>'}
             </tbody>
           </table>
         </div>
       </div>
     `;
   }
+
+  // ==================== MODAL GANTI PIN CEPAT 1-KLIK (SHARING HARIAN) ====================
+
+  function openQuickPinModal(masterObj, profileIdx, netflixSlots) {
+    const esc = KookieApp.escapeHtml;
+    const pName = String(masterObj['profil_' + profileIdx] || `Profil ${profileIdx}`).trim();
+    const oldPin = String(masterObj['pin_' + profileIdx] || '').trim();
+    const ek = String(masterObj.email_akun || '').trim().toLowerCase();
+
+    const slotsInProfile = (netflixSlots || []).filter(s =>
+      String(s.email_akun || '').trim().toLowerCase() === ek &&
+      String(s.profile || '').trim().toLowerCase() === pName.toLowerCase()
+    );
+    const activeUsers = slotsInProfile.filter(s => s.status !== 'Kedaluwarsa');
+    const expiredPending = slotsInProfile.filter(s => s.status === 'Kedaluwarsa' && !s.wasReplaced && !s.wasRefunded && !s.isCleared && s.sisaHari >= -30);
+
+    const genRandomPin = () => {
+      let cand = '';
+      for (let tries = 0; tries < 10; tries++) {
+        cand = String(Math.floor(1000 + Math.random() * 9000));
+        if (cand !== oldPin) break;
+      }
+      return cand;
+    };
+
+    const root = document.getElementById('modalRoot');
+    root.innerHTML = `
+      <div class="modal-backdrop" id="qpBackdrop">
+        <div class="modal-card sm">
+          <div class="modal-head">
+            <h3>Ganti PIN Cepat — ${esc(pName)}</h3>
+            <button type="button" class="icon-btn" id="btnCloseQp"><i data-lucide="x"></i></button>
+          </div>
+
+          <div class="mode-banner">
+            Akun: <strong>${esc(masterObj.email_akun)}</strong><br/>
+            Profil #${profileIdx}: <strong>${esc(pName)}</strong> &bull; PIN Lama: <strong>${esc(oldPin || '-')}</strong>
+          </div>
+
+          <form id="formQuickPin">
+            <div class="field-group" style="margin-bottom:10px;">
+              <label for="qpNewPin">PIN Baru (4 Digit)</label>
+              <div style="display:flex;gap:8px;">
+                <input id="qpNewPin" type="text" maxlength="8" value="${genRandomPin()}" required style="flex:1;font-weight:700;font-size:1rem;letter-spacing:2px;" />
+                <button type="button" class="btn-pill" id="btnRandPin" title="Acak PIN 4 digit baru">
+                  <i data-lucide="shuffle"></i><span>Acak</span>
+                </button>
+              </div>
+            </div>
+
+            ${expiredPending.length > 0 ? `
+              <label class="checkbox-row" style="margin-bottom:10px;padding:8px 10px;border-radius:10px;background:var(--sage-soft);font-size:0.78rem;">
+                <input id="chkClearExpProfile" type="checkbox" checked />
+                <span>Otomatis tandai <b>${expiredPending.length} customer kedaluwarsa</b> di profil ini sudah beres (${expiredPending.map(x => esc(x.nama_pihak)).join(', ')})</span>
+              </label>
+            ` : ''}
+
+            ${activeUsers.length > 0 ? `
+              <div style="margin-bottom:10px;padding:8px 10px;border-radius:10px;background:var(--butter-soft);font-size:0.76rem;">
+                <strong>Info:</strong> Masih ada <b>${activeUsers.length} customer aktif</b> di profil ini (${activeUsers.map(x => esc(x.nama_pihak)).join(', ')}). Klik tombol <b>Simpan &amp; Salin Info WA</b> agar langsung bisa kirim PIN baru ke mereka.
+              </div>
+            ` : ''}
+
+            <div class="modal-foot">
+              <button type="button" class="btn-pill" id="btnCancelQp">Batal</button>
+              ${activeUsers.length > 0 ? `
+                <button type="button" id="btnSaveQpCopy" class="btn-pill sage">
+                  <i data-lucide="copy"></i><span>Simpan &amp; Salin WA</span>
+                </button>
+              ` : ''}
+              <button type="submit" id="btnSaveQp" class="btn-primary">
+                <i data-lucide="save"></i><span>Simpan PIN</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    const close = () => { root.innerHTML = ''; };
+    document.getElementById('btnCloseQp').addEventListener('click', close);
+    document.getElementById('btnCancelQp').addEventListener('click', close);
+    document.getElementById('qpBackdrop').addEventListener('click', (e) => { if (e.target.id === 'qpBackdrop') close(); });
+
+    const inpPin = document.getElementById('qpNewPin');
+    document.getElementById('btnRandPin').addEventListener('click', () => {
+      inpPin.value = genRandomPin();
+      inpPin.focus();
+    });
+
+    const savePinFlow = async (copyAfter) => {
+      const newPin = inpPin.value.trim();
+      if (!newPin) return;
+      const btn = document.getElementById('btnSaveQp');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      try {
+        KookieApp.state.pauseRealtime = true;
+        const patch = {};
+        patch['pin_' + profileIdx] = newPin;
+        const { error } = await KookieApp.sb.from('master_netflix').update(patch).eq('id', masterObj.id);
+        if (error) throw error;
+
+        const chkClear = document.getElementById('chkClearExpProfile');
+        if (chkClear && chkClear.checked && expiredPending.length > 0) {
+          await markExpiredIdsCleared(expiredPending.map(x => x.id));
+        }
+
+        if (copyAfter) {
+          const msg = buildNewPinBroadcastText(masterObj.email_akun, pName, newPin);
+          try { await navigator.clipboard.writeText(msg); } catch (_) {}
+          KookieApp.showToast(`PIN ${pName} diubah jadi ${newPin} & pesan WA disalin!`);
+        } else {
+          KookieApp.showToast(`PIN ${pName} berhasil diubah jadi ${newPin}!`);
+        }
+
+        close();
+        await KookieApp.syncAllData(true);
+      } catch (err) {
+        KookieApp.showToast('Gagal update PIN: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = 'Simpan PIN';
+      } finally {
+        KookieApp.state.pauseRealtime = false;
+      }
+    };
+
+    document.getElementById('formQuickPin').addEventListener('submit', (e) => {
+      e.preventDefault();
+      savePinFlow(false);
+    });
+    const btnCopy = document.getElementById('btnSaveQpCopy');
+    if (btnCopy) btnCopy.addEventListener('click', () => savePinFlow(true));
+
+    if (window.lucide) lucide.createIcons();
+    inpPin.select();
+  }
+
+  // ==================== MODAL TAMBAH/EDIT AKUN INDUK LAIN (VIDIO, WE TV, MAXSTREAM, VISION+) ====================
+
+  function openMasterLainModal(editObj) {
+    const isEdit = Boolean(editObj && editObj.id);
+    const m = editObj || {};
+    const esc = KookieApp.escapeHtml;
+    const today = KookieApp.todayISO();
+    const defaultExp = KookieApp.calcExpiredDate(today, '1 Bulan');
+    const ddProds = (KookieApp.store.pengaturan.dropdowns && KookieApp.store.pengaturan.dropdowns.produk) || [];
+    const prodOptions = Array.from(new Set([...OWNED_OTHER_PRODUCTS, ...ddProds.filter(p => p.toUpperCase() !== 'NETFLIX' && p.toUpperCase() !== 'NASKUN' && p.toUpperCase() !== 'JUALAN IBU INTAN')]));
+    const curProd = m.produk || 'VIDIO';
+
+    const root = document.getElementById('modalRoot');
+    root.innerHTML = `
+      <div class="modal-backdrop" id="mlBackdrop">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h3>${isEdit ? 'Edit Akun Induk Sendiri' : 'Tambah Akun Induk Sendiri (Vidio/WeTV/Maxstream/Vision+)'}</h3>
+            <button type="button" class="icon-btn" id="btnCloseMl"><i data-lucide="x"></i></button>
+          </div>
+          <form id="formMasterLain">
+            <div class="form-grid-3" style="margin-bottom:10px;">
+              <div class="field-group">
+                <label for="mlProd">Produk</label>
+                <select id="mlProd" required>
+                  ${prodOptions.map(p => `<option value="${esc(p)}" ${p.toUpperCase() === curProd.toUpperCase() ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="mlEmail">Email / No. HP Akun</label>
+                <input id="mlEmail" type="text" value="${esc(m.email_akun || '')}" placeholder="email@domain.com / 08xxx" required />
+              </div>
+              <div class="field-group">
+                <label for="mlPass">Password / Login</label>
+                <input id="mlPass" type="text" value="${esc(m.password || '')}" placeholder="Password / OTP" />
+              </div>
+            </div>
+
+            <div class="form-grid-4" style="margin-bottom:10px;">
+              <div class="field-group">
+                <label for="mlMulai">Mulai Siklus</label>
+                <input id="mlMulai" type="date" value="${esc(m.tgl_mulai_siklus || today)}" />
+              </div>
+              <div class="field-group">
+                <label for="mlExp">Exp Induk</label>
+                <input id="mlExp" type="date" value="${esc(m.tgl_exp_induk || defaultExp)}" />
+              </div>
+              <div class="field-group">
+                <label for="mlModal">Modal Siklus (Rp)</label>
+                <input id="mlModal" type="number" min="0" value="${Number(m.modal_siklus) || 0}" placeholder="Mis. 39000" />
+              </div>
+              <div class="field-group">
+                <label for="mlCap">Kapasitas User</label>
+                <input id="mlCap" type="number" min="1" max="50" value="${Number(m.max_user) || 5}" />
+              </div>
+            </div>
+
+            <div class="form-grid-2" style="margin-bottom:10px;">
+              <div class="field-group">
+                <label for="mlStatus">Status Induk</label>
+                <select id="mlStatus">
+                  <option value="Aktif" ${m.status_induk !== 'Nonaktif' ? 'selected' : ''}>Aktif</option>
+                  <option value="Nonaktif" ${m.status_induk === 'Nonaktif' ? 'selected' : ''}>Nonaktif</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="mlCat">Catatan</label>
+                <input id="mlCat" type="text" value="${esc(m.catatan || '')}" placeholder="Mis. Paket Platinum / Max 2 device" />
+              </div>
+            </div>
+
+            <div class="modal-foot">
+              <button type="button" class="btn-pill" id="btnCancelMl">Batal</button>
+              <button type="submit" id="btnSaveMl" class="btn-primary"><i data-lucide="save"></i><span>Simpan Akun Sendiri</span></button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    const close = () => { root.innerHTML = ''; };
+    document.getElementById('btnCloseMl').addEventListener('click', close);
+    document.getElementById('btnCancelMl').addEventListener('click', close);
+    document.getElementById('mlBackdrop').addEventListener('click', (e) => { if (e.target.id === 'mlBackdrop') close(); });
+
+    document.getElementById('formMasterLain').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnSaveMl');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      const rec = {
+        id: isEdit ? m.id : ('ml_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
+        produk: document.getElementById('mlProd').value.trim().toUpperCase(),
+        email_akun: document.getElementById('mlEmail').value.trim(),
+        password: document.getElementById('mlPass').value.trim(),
+        tgl_mulai_siklus: document.getElementById('mlMulai').value || '',
+        tgl_exp_induk: document.getElementById('mlExp').value || '',
+        modal_siklus: Math.round(Number(document.getElementById('mlModal').value) || 0),
+        max_user: Math.max(1, Math.round(Number(document.getElementById('mlCap').value) || 5)),
+        status_induk: document.getElementById('mlStatus').value,
+        catatan: document.getElementById('mlCat').value.trim()
+      };
+
+      try {
+        KookieApp.state.pauseRealtime = true;
+        const list = JSON.parse(JSON.stringify(KookieApp.store.masterLain || []));
+        if (isEdit) {
+          const i = list.findIndex(x => String(x.id) === String(m.id));
+          if (i !== -1) list[i] = rec;
+          else list.push(rec);
+        } else {
+          const dupIdx = list.findIndex(x =>
+            String(x.produk || '').toUpperCase() === rec.produk &&
+            String(x.email_akun || '').toLowerCase() === rec.email_akun.toLowerCase()
+          );
+          if (dupIdx !== -1) list[dupIdx] = Object.assign({}, list[dupIdx], rec, { id: list[dupIdx].id });
+          else list.push(rec);
+        }
+        await KookieApp.savePengaturanKey('master_lain', list);
+        close();
+        KookieApp.showToast(`Akun Induk ${rec.produk} (${rec.email_akun}) tersimpan!`);
+        await KookieApp.syncAllData(true);
+      } catch (err) {
+        KookieApp.showToast('Gagal menyimpan: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = 'Simpan Akun Sendiri';
+      } finally {
+        KookieApp.state.pauseRealtime = false;
+      }
+    });
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  // ==================== MODAL TAMBAH/EDIT MASTER NETFLIX ====================
 
   function openMasterNfModal(editObj) {
     const isEdit = Boolean(editObj && editObj.id);
@@ -1010,6 +1731,11 @@
     openNonNetflixReorder() {
       akunState.subTab = 'non-netflix';
       akunState.statusFilter = 'REORDER';
+      KookieApp.switchTab('akun');
+    },
+    openExpiredPinQueue() {
+      akunState.subTab = 'netflix';
+      akunState.onlyNeedPin = true;
       KookieApp.switchTab('akun');
     }
   };

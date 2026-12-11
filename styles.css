@@ -1143,3 +1143,39 @@ body.privacy-on .sensitive-value:hover {
 .prof-pill.p-4 { background: #4A7FB5; }
 .prof-pill.p-5 { background: #825BB3; }
 .prof-pill.p-other { background: #C2654A; }
+
+/* ==================== v3.5: QUICK PIN 1-KLIK & EXPIRED BELUM GANTI PIN ==================== */
+.pin-edit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  margin-left: 4px;
+  border-radius: 6px;
+  border: 1px dashed var(--border-strong);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  vertical-align: middle;
+}
+.pin-edit-chip:hover {
+  background: var(--maroon);
+  color: #FFF;
+  border-color: var(--maroon);
+}
+.pin-edit-chip svg {
+  width: 11px;
+  height: 11px;
+}
+
+.clay-table tr.nf-expired-alert td {
+  background: #FFF1EC !important;
+  box-shadow: inset 0 1px 0 #F2C4B6, inset 0 -1px 0 #F2C4B6;
+}
+.clay-table tr.nf-expired-alert:hover td {
+  background: #FFE5DC !important;
+}

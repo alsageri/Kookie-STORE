@@ -49,8 +49,9 @@ const DEFAULT_SETTINGS = {
       'Settlement QRIS', 'Operasional', 'Titipan BCA'
     ],
     produk: [
-      'NETFLIX', 'VIDIO', 'CAPCUT', 'CANVA PRO', 'YOUTUBE',
-      'WE TV', 'VIU', 'SPOTIFY', 'CHAT GPT PRO', 'TURNITIN', 'NOKOS', 'Naskun'
+      'NETFLIX', 'VIDIO', 'WE TV', 'MAXSTREAM', 'VISION+',
+      'CAPCUT', 'CANVA PRO', 'YOUTUBE', 'VIU', 'SPOTIFY',
+      'CHAT GPT PRO', 'TURNITIN', 'NOKOS', 'Naskun'
     ],
     jenis_akun: ['Private', 'Semi Private', 'Sharing Silver', 'Sharing Copper', 'Sharing', '-'],
     durasi: ['1 Hari', '3 Hari', '4 Hari', '7 Hari', '14 Hari', '1 Bulan', '2 Bulan', '3 Bulan', '6 Bulan', '1 Tahun'],
@@ -87,6 +88,8 @@ window.KookieApp = {
     transaksi: [],
     kontak: [],
     masterNetflix: [],
+    masterLain: [],
+    pinCleared: {},
     pengaturan: JSON.parse(JSON.stringify(DEFAULT_SETTINGS))
   },
 
@@ -193,22 +196,34 @@ window.KookieApp = {
 
       // Gabungkan pengaturan dari DB dengan default agar aman
       const merged = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+      let loadedMasterLain = [];
+      let loadedPinCleared = {};
       setRows.forEach(row => {
-        if (row.kunci && row.nilai && typeof row.nilai === 'object') {
-          if (row.kunci === 'saldo_awal') {
+        if (row.kunci && row.nilai != null) {
+          if (row.kunci === 'saldo_awal' && typeof row.nilai === 'object') {
             merged.saldo_awal = Object.assign({}, merged.saldo_awal, row.nilai);
-          } else if (row.kunci === 'parameter') {
+          } else if (row.kunci === 'parameter' && typeof row.nilai === 'object') {
             merged.parameter = Object.assign({}, merged.parameter, row.nilai);
-          } else if (row.kunci === 'dropdowns') {
+          } else if (row.kunci === 'dropdowns' && typeof row.nilai === 'object') {
             merged.dropdowns = Object.assign({}, merged.dropdowns, row.nilai);
             const ensureIn = (arr, item) => { if (Array.isArray(arr) && !arr.includes(item)) arr.push(item); };
             ensureIn(merged.dropdowns.kategori, 'Refund Customer');
             ensureIn(merged.dropdowns.kategori, 'Refund Supplier');
             ensureIn(merged.dropdowns.metode_bayar, 'Piutang (Belum Bayar)');
+            ensureIn(merged.dropdowns.produk, 'VIDIO');
+            ensureIn(merged.dropdowns.produk, 'WE TV');
+            ensureIn(merged.dropdowns.produk, 'MAXSTREAM');
+            ensureIn(merged.dropdowns.produk, 'VISION+');
+          } else if (row.kunci === 'master_lain' && Array.isArray(row.nilai)) {
+            loadedMasterLain = row.nilai;
+          } else if (row.kunci === 'pin_cleared' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
+            loadedPinCleared = row.nilai;
           }
         }
       });
       this.store.pengaturan = merged;
+      this.store.masterLain = loadedMasterLain;
+      this.store.pinCleared = loadedPinCleared;
       this.state.isLoaded = true;
       this.state.lastSyncAt = new Date();
 
@@ -316,6 +331,69 @@ window.KookieApp = {
   isPiutangMethod(metode) {
     const low = String(metode || '').toLowerCase();
     return low.includes('piutang') || low.includes('belum bayar');
+  },
+
+  async savePengaturanKey(kunci, nilai) {
+    const { error } = await this.sb
+      .from('pengaturan')
+      .upsert([{ kunci, nilai, updated_at: new Date().toISOString() }], { onConflict: 'kunci' });
+    if (error) throw error;
+    if (kunci === 'master_lain') this.store.masterLain = nilai;
+    if (kunci === 'pin_cleared') this.store.pinCleared = nilai;
+  },
+
+  findOwnedMaster(produk, email) {
+    const prodUp = String(produk || '').trim().toUpperCase();
+    const emLow = String(email || '').trim().toLowerCase();
+    if (!emLow) return null;
+    if (prodUp === 'NETFLIX') {
+      const m = (this.store.masterNetflix || []).find(x => String(x.email_akun || '').trim().toLowerCase() === emLow);
+      return m ? { type: 'netflix', item: m } : null;
+    }
+    const ml = (this.store.masterLain || []).find(x =>
+      String(x.produk || '').trim().toUpperCase() === prodUp &&
+      String(x.email_akun || '').trim().toLowerCase() === emLow
+    );
+    return ml ? { type: 'lain', item: ml } : null;
+  },
+
+  getMasterDueInfo(expIso, graceDays = 7) {
+    if (!expIso) return { sisaHari: null, inGrace: false, overdueBeyondGrace: false, badgeText: '', badgeClass: '' };
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const exp = new Date(expIso + 'T00:00:00');
+    if (isNaN(exp.getTime())) return { sisaHari: null, inGrace: false, overdueBeyondGrace: false, badgeText: '', badgeClass: '' };
+    const sisaHari = Math.round((exp.getTime() - today.getTime()) / 86400000);
+    if (sisaHari < 0 && sisaHari >= -graceDays) {
+      const lewat = Math.abs(sisaHari);
+      const sisaTenggang = graceDays - lewat;
+      return {
+        sisaHari,
+        inGrace: true,
+        overdueBeyondGrace: false,
+        badgeText: `Masa Tenggang (Lewat ${lewat}h • Sisa ${sisaTenggang}h)`,
+        badgeClass: 'butter'
+      };
+    }
+    if (sisaHari < -graceDays) {
+      return {
+        sisaHari,
+        inGrace: false,
+        overdueBeyondGrace: true,
+        badgeText: `Lewat Tenggang (${Math.abs(sisaHari)}h)!`,
+        badgeClass: 'terracotta'
+      };
+    }
+    if (sisaHari <= 3) {
+      return {
+        sisaHari,
+        inGrace: false,
+        overdueBeyondGrace: false,
+        badgeText: sisaHari === 0 ? 'Jatuh Tempo HARI INI' : `Jatuh Tempo ${sisaHari}h lagi`,
+        badgeClass: 'butter'
+      };
+    }
+    return { sisaHari, inGrace: false, overdueBeyondGrace: false, badgeText: '', badgeClass: '' };
   },
 
   computeAnalytics({ tahun, bulan } = {}) {
@@ -568,7 +646,7 @@ window.KookieApp = {
 
   computeAkunSummary() {
     const slots = this.getLatestAccountSlots();
-    let aktif = 0, akanKedaluwarsa = 0, kedaluwarsa = 0, wajibReorderSupplier = 0, bertahapSupplier = 0;
+    let aktif = 0, akanKedaluwarsa = 0, kedaluwarsa = 0, wajibReorderSupplier = 0, bertahapSupplier = 0, expiredBelumBeres = 0;
     slots.forEach(s => {
       if (s.status === 'Aktif') aktif++;
       else if (s.status === 'Akan Kedaluwarsa') akanKedaluwarsa++;
@@ -576,6 +654,7 @@ window.KookieApp = {
 
       if (s.needsReorder) wajibReorderSupplier++;
       if (s.isPartialSupplier && s.status !== 'Kedaluwarsa') bertahapSupplier++;
+      if (s.needsPinReset) expiredBelumBeres++;
     });
     return {
       aktif,
@@ -583,6 +662,7 @@ window.KookieApp = {
       kedaluwarsa,
       wajibReorderSupplier,
       bertahapSupplier,
+      expiredBelumBeres,
       total: slots.length,
       items: slots
     };
@@ -592,6 +672,9 @@ window.KookieApp = {
     const txs = this.store.transaksi || [];
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const pinCleared = this.store.pinCleared || {};
+    const masterNfSet = new Set((this.store.masterNetflix || []).filter(m => m.status_induk !== 'Nonaktif').map(m => String(m.email_akun || '').trim().toLowerCase()));
+    const masterLainSet = new Set((this.store.masterLain || []).filter(m => m.status_induk !== 'Nonaktif').map(m => `${String(m.produk || '').trim().toLowerCase()}|${String(m.email_akun || '').trim().toLowerCase()}`));
 
     // 1. Kumpulkan riwayat Stock & Refund Supplier per (email_akun + nama_produk) untuk Dual-Expiry Non-Netflix
     const stockByEmailProd = {};
@@ -709,19 +792,28 @@ window.KookieApp = {
           }
         }
 
-        // Hitung Dual-Expiry Supplier untuk produk Non-Netflix
+        const isOwnedMasterLain = !isNetflix && Boolean(em && masterLainSet.has(`${pr}|${em}`));
+        const isOwnedMasterNf = isNetflix && Boolean(em && masterNfSet.has(em));
+        const isCleared = Boolean(pinCleared[String(t.id)]);
+        // Customer expired pada akun sendiri (Netflix atau Akun Sendiri lain) dalam 14 hari terakhir yang belum ditandai beres / ganti PIN
+        const needsPinReset = (isOwnedMasterNf || isOwnedMasterLain) &&
+          status === 'Kedaluwarsa' &&
+          !wasReplaced && !wasRefunded && !isCleared &&
+          sisaHari < 0 && sisaHari >= -14;
+
+        // Hitung Dual-Expiry Supplier untuk produk Non-Netflix (kecuali Akun Induk Sendiri)
         let supplierExp = '';
         let supplierSisaHari = -999;
         let supplierLastName = '';
         let supplierLastDurasi = '';
         let supplierStockCount = 0;
         let supplierTotalModal = 0;
-        let supplierStatus = '-';
-        let supplierBadge = '';
+        let supplierStatus = isOwnedMasterLain ? 'Akun Sendiri' : '-';
+        let supplierBadge = isOwnedMasterLain ? 'sage' : '';
         let needsReorder = false;
         let isPartialSupplier = false;
 
-        if (!isNetflix) {
+        if (!isNetflix && !isOwnedMasterLain) {
           const allStocks = em ? (stockByEmailProd[`${em}|${pr}`] || []) : [];
           const cutoff = shiftISODays(t.tanggal, -7);
           const cycleStocks = cutoff ? allStocks.filter(st => !st.tanggal || st.tanggal >= cutoff) : allStocks;
@@ -792,6 +884,9 @@ window.KookieApp = {
           status,
           wasReplaced,
           wasRefunded,
+          isCleared,
+          needsPinReset,
+          isOwnedMasterLain,
           isUnpaid: this.isPiutangMethod(t.metode_bayar),
           replacedByEmail: newerReplace ? (newerReplace.email_akun || '') : '',
           replacedByProfile: newerReplace ? (newerReplace.profile || '') : '',

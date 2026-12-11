@@ -352,6 +352,32 @@
     return options;
   }
 
+  function getOwnedOtherSuggestions(produk) {
+    const prodUp = String(produk || '').trim().toUpperCase();
+    if (!prodUp || prodUp === 'NETFLIX') return [];
+    const masters = (KookieApp.store.masterLain || []).filter(
+      m => m.status_induk !== 'Nonaktif' && String(m.produk || '').trim().toUpperCase() === prodUp
+    );
+    const activeSlots = KookieApp.getLatestAccountSlots().filter(
+      s => s.status !== 'Kedaluwarsa' && String(s.nama_produk || '').trim().toUpperCase() === prodUp
+    );
+    const occupied = {};
+    activeSlots.forEach(s => {
+      const k = String(s.email_akun || '').trim().toLowerCase();
+      occupied[k] = (occupied[k] || 0) + 1;
+    });
+    return masters.map(m => {
+      const cnt = occupied[String(m.email_akun || '').trim().toLowerCase()] || 0;
+      const cap = Number(m.max_user) || 5;
+      return {
+        email: m.email_akun,
+        password: m.password || '',
+        occupiedCount: cnt,
+        label: `[${cnt}/${cap} user] ${m.email_akun}${m.tgl_exp_induk ? ' (Exp ' + m.tgl_exp_induk + ')' : ''}`
+      };
+    }).sort((a, b) => a.occupiedCount - b.occupiedCount);
+  }
+
   function openTxModal(editTx, prefill = {}) {
     const isEdit = Boolean(editTx);
     const dd = KookieApp.store.pengaturan.dropdowns || {};
@@ -446,12 +472,11 @@
               </div>
             </div>
 
-            <!-- Pemilih Slot Master Netflix (khusus Order/Renewal/Replace Netflix) -->
+            <!-- Pemilih Slot Master Netflix / Akun Sendiri (Vidio, WeTV, Maxstream, Vision+) -->
             <div id="blkSlotPicker" class="field-group hidden" style="margin-bottom:10px;">
-              <label for="fSlotPicker">Isi Cepat dari Slot Master Netflix (Slot Kosong di Atas)</label>
+              <label for="fSlotPicker" id="lblSlotPicker">Isi Cepat dari Slot Master Netflix (Slot Kosong di Atas)</label>
               <select id="fSlotPicker">
-                <option value="">-- Pilih slot dari Master Netflix (opsional) --</option>
-                ${nfSuggestions.map((s, idx) => `<option value="${idx}">${esc(s.label)}</option>`).join('')}
+                <option value="">-- Pilih slot (opsional) --</option>
               </select>
             </div>
 
@@ -475,6 +500,21 @@
                 <div class="field-group">
                   <label for="fPin">PIN Profil</label>
                   <input id="fPin" type="text" value="${esc(isEdit ? editTx.pin : (prefill.pin || ''))}" placeholder="4 digit PIN" />
+                </div>
+              </div>
+              <div id="wrapSyncPin" class="hidden" style="margin-top:8px;">
+                <label class="checkbox-row" style="font-size:0.78rem;">
+                  <input id="chkSyncPinMaster" type="checkbox" checked />
+                  <span id="lblSyncPinMaster">Simpan PIN baru ini otomatis ke Master Netflix</span>
+                </label>
+              </div>
+              <div id="blkGraceAnchor" class="hidden" style="margin-top:8px;padding:9px 12px;border-radius:10px;background:var(--sage-soft);border:1px solid #C5D9BD;">
+                <label class="checkbox-row" style="font-size:0.78rem;font-weight:600;color:#2E4A24;">
+                  <input id="chkUseGraceAnchor" type="checkbox" checked />
+                  <span id="lblGraceAnchor">Lanjutkan siklus dari jatuh tempo lama (Mode Masa Tenggang)</span>
+                </label>
+                <div id="subGraceAnchor" class="muted" style="font-size:0.72rem;margin-top:3px;padding-left:22px;">
+                  Tanggal kas tetap tercatat di tanggal bayar aktual agar saldo m-banking tetap akurat.
                 </div>
               </div>
             </div>
@@ -605,19 +645,39 @@
       const lblEmail = document.getElementById('lblEmail');
       const banner = document.getElementById('txModeBanner');
 
+      const otherSuggs = (!isNetflix && isSub) ? getOwnedOtherSuggestions(fProd.value) : [];
+      const lblSlotPicker = document.getElementById('lblSlotPicker');
+
       if (isSub) {
         blkProduk.classList.remove('hidden');
         wrapJenis.classList.remove('hidden');
         wrapDurasi.classList.remove('hidden');
         blkAkun.classList.remove('hidden');
         wrapExpired.classList.remove('hidden');
-        blkSlotPicker.classList.toggle('hidden', !isNetflix || nfSuggestions.length === 0);
+
+        if (isNetflix && nfSuggestions.length > 0) {
+          blkSlotPicker.classList.remove('hidden');
+          lblSlotPicker.textContent = 'Isi Cepat dari Slot Master Netflix (Slot Kosong di Atas)';
+          fSlotPicker.innerHTML = `<option value="">-- Pilih slot dari Master Netflix (opsional) --</option>` +
+            nfSuggestions.map((s, idx) => `<option value="nf:${idx}">${esc(s.label)}</option>`).join('');
+        } else if (!isNetflix && otherSuggs.length > 0) {
+          blkSlotPicker.classList.remove('hidden');
+          lblSlotPicker.textContent = `Isi Cepat dari Akun Sendiri (${prodUpper})`;
+          fSlotPicker.innerHTML = `<option value="">-- Pilih akun sendiri ${esc(prodUpper)} (opsional) --</option>` +
+            otherSuggs.map((s, idx) => `<option value="oth:${idx}">${esc(s.label)}</option>`).join('');
+          fSlotPicker._otherSuggs = otherSuggs;
+        } else {
+          blkSlotPicker.classList.add('hidden');
+        }
+
         blkProfilPin.classList.toggle('hidden', !isNetflix);
         lblEmail.textContent = isNetflix ? 'Email Akun Induk Netflix' : 'Email / No. HP Akun';
         fPass.placeholder = isNetflix ? 'OTP (Send Code) — password induk tidak dikirim ke cust' : 'Password login';
         banner.innerHTML = isNetflix
-          ? `<strong>Mode ${esc(kat)} Netflix (Send OTP):</strong> Password induk aman tidak disalin ke format WA. Jika customer belum bayar, pilih Metode <b>Piutang (Belum Bayar)</b>.`
-          : `<strong>Mode ${esc(kat)} Non-Netflix:</strong> Jika customer belum bayar, pilih Metode <b>Piutang (Belum Bayar)</b> lalu lunasi 1-klik saat sudah transfer.`;
+          ? `<strong>Mode ${esc(kat)} Netflix (Send OTP):</strong> Password induk aman tidak disalin ke format WA. Jika ubah PIN profil harian di sini, Master Netflix bisa ikut ter-update otomatis.`
+          : (otherSuggs.length > 0
+              ? `<strong>Mode ${esc(kat)} ${esc(prodUpper)} (Akun Sendiri Tersedia):</strong> Pilih dari dropdown Akun Sendiri di bawah atau ketik manual jika order ke supplier.`
+              : `<strong>Mode ${esc(kat)} Non-Netflix:</strong> Jika customer belum bayar, pilih Metode <b>Piutang (Belum Bayar)</b> lalu lunasi 1-klik saat sudah transfer.`);
       } else if (isStock) {
         blkProduk.classList.remove('hidden');
         wrapJenis.classList.add('hidden');
@@ -626,12 +686,13 @@
         blkAkun.classList.remove('hidden');
         blkProfilPin.classList.add('hidden');
         wrapExpired.classList.remove('hidden');
-        lblEmail.textContent = isNetflix
-          ? 'Email Induk Netflix (Auto-update siklus Master)'
+        const matchedMaster = KookieApp.findOwnedMaster(fProd.value, fEmail.value);
+        lblEmail.textContent = (isNetflix || matchedMaster)
+          ? `Email / ID Akun Induk ${prodUpper} (Auto-update siklus)`
           : 'Email / ID Akun Customer (Kunci Dual-Expiry Supplier)';
-        fPass.placeholder = isNetflix ? 'Kosongkan jika password induk tidak berubah' : 'Password (opsional)';
-        banner.innerHTML = isNetflix
-          ? `<strong>Mode Perpanjangan / Stok Induk Netflix:</strong> Menyimpan transaksi ini <b>otomatis memperbarui siklus &amp; tanggal expired</b> di <code>master_netflix</code> tanpa perlu Edit Induk manual.`
+        fPass.placeholder = (isNetflix || matchedMaster) ? 'Kosongkan jika password induk tidak berubah' : 'Password (opsional)';
+        banner.innerHTML = (isNetflix || matchedMaster)
+          ? `<strong>Mode Perpanjangan Akun Induk (${esc(prodUpper)}):</strong> Mendukung <b>Masa Tenggang</b> — tanggal transaksi kas tetap sesuai hari bayar, sementara siklus induk tetap mengikuti jatuh tempo lama.`
           : `<strong>Mode Belanja Stok Supplier (Dual-Expiry):</strong> Isi <b>Email Akun</b> &amp; <b>Durasi</b> (mis. 3/6 Bulan) agar Monitor Akun otomatis memberi alarm saat stok supplier habis sebelum masa aktif customer selesai.`;
       } else if (isRefund) {
         blkProduk.classList.remove('hidden');
@@ -662,37 +723,129 @@
       if (!isEdit) recalculateExpired();
     };
 
+    const blkGraceAnchor = document.getElementById('blkGraceAnchor');
+    const chkUseGraceAnchor = document.getElementById('chkUseGraceAnchor');
+    const lblGraceAnchor = document.getElementById('lblGraceAnchor');
+    const wrapSyncPin = document.getElementById('wrapSyncPin');
+    const chkSyncPinMaster = document.getElementById('chkSyncPinMaster');
+    const lblSyncPinMaster = document.getElementById('lblSyncPinMaster');
+
+    const getGraceAnchorDate = () => {
+      if (fKat.value.toLowerCase() !== 'stock') return null;
+      const found = KookieApp.findOwnedMaster(fProd.value, fEmail.value);
+      const oldExp = (found && found.item && found.item.tgl_exp_induk) ? found.item.tgl_exp_induk : (prefill && prefill.anchorMulai ? prefill.anchorMulai : '');
+      if (!oldExp) return null;
+      // Cek apakah tanggal bayar masih dalam rentang masa tenggang / perpanjangan normal (-15h s/d +21h dari jatuh tempo lama)
+      const payD = new Date((fTgl.value || KookieApp.todayISO()) + 'T00:00:00');
+      const expD = new Date(oldExp + 'T00:00:00');
+      if (isNaN(payD.getTime()) || isNaN(expD.getTime())) return null;
+      const diffDays = Math.round((payD.getTime() - expD.getTime()) / 86400000);
+      return { oldExp, diffDays, inGraceWindow: diffDays >= -15 && diffDays <= 21 };
+    };
+
+    const refreshGraceAndPinUI = () => {
+      const katLow = fKat.value.toLowerCase();
+      const prodUp = String(fProd.value || '').toUpperCase();
+
+      // 1. Cek Mode Masa Tenggang pada Stock Akun Induk
+      const grace = getGraceAnchorDate();
+      if (katLow === 'stock' && grace && !isEdit) {
+        blkGraceAnchor.classList.remove('hidden');
+        if (!chkUseGraceAnchor.dataset.userToggled) {
+          chkUseGraceAnchor.checked = grace.inGraceWindow;
+        }
+        const previewExp = KookieApp.calcExpiredDate(grace.oldExp, fDurasi.value || '1 Bulan');
+        const infoTelat = grace.diffDays > 0 ? ` (bayar telat ${grace.diffDays}h masa tenggang)` : '';
+        lblGraceAnchor.textContent = `Lanjutkan siklus dari jatuh tempo lama: ${grace.oldExp} → ${previewExp}${infoTelat}`;
+      } else {
+        blkGraceAnchor.classList.add('hidden');
+      }
+
+      // 2. Cek apakah PIN berbeda dari Master Netflix saat Order/Renewal/Replace
+      const isSubNf = (katLow === 'order' || katLow === 'renewal' || katLow === 'replace') && prodUp === 'NETFLIX';
+      if (isSubNf && fEmail.value.trim() && fProfile.value.trim() && fPin.value.trim()) {
+        const found = KookieApp.findOwnedMaster('NETFLIX', fEmail.value);
+        if (found && found.item) {
+          let matchedIdx = 0;
+          for (let i = 1; i <= 5; i++) {
+            if (String(found.item['profil_' + i] || '').trim().toLowerCase() === fProfile.value.trim().toLowerCase()) {
+              matchedIdx = i;
+              break;
+            }
+          }
+          const curMasterPin = matchedIdx ? String(found.item['pin_' + matchedIdx] || '').trim() : '';
+          if (matchedIdx && fPin.value.trim() !== curMasterPin) {
+            wrapSyncPin.classList.remove('hidden');
+            lblSyncPinMaster.textContent = `Update PIN profil "${found.item['profil_' + matchedIdx]}" di Master Netflix (${curMasterPin || '-'} → ${fPin.value.trim()})`;
+          } else {
+            wrapSyncPin.classList.add('hidden');
+          }
+        } else {
+          wrapSyncPin.classList.add('hidden');
+        }
+      } else {
+        wrapSyncPin.classList.add('hidden');
+      }
+    };
+
     const recalculateExpired = () => {
       const katLow = fKat.value.toLowerCase();
       const needExp = (katLow === 'order' || katLow === 'renewal' || katLow === 'replace' || katLow === 'stock');
       if (!needExp) {
         fExp.value = '';
+        refreshGraceAndPinUI();
         return;
       }
-      // Jika Replace dan sudah ada tanggal expired bawaan dari akun lama (prefill), pertahankan dulu kecuali user mengubah Durasi/Tanggal
-      if (katLow === 'replace' && prefill && prefill.tgl_expired && !fExp.dataset.userEdited) {
+      refreshGraceAndPinUI();
+      if (fExp.dataset.userEdited) return;
+
+      // Replace mempertahankan expired lama
+      if (katLow === 'replace' && prefill && prefill.tgl_expired) {
         fExp.value = prefill.tgl_expired;
+        return;
+      }
+      // Stock Akun Induk (Mode Masa Tenggang) menghitung dari jatuh tempo lama, bukan tanggal bayar!
+      const grace = getGraceAnchorDate();
+      if (katLow === 'stock' && grace && chkUseGraceAnchor.checked) {
+        fExp.value = KookieApp.calcExpiredDate(grace.oldExp, fDurasi.value || '1 Bulan');
         return;
       }
       fExp.value = KookieApp.calcExpiredDate(fTgl.value, fDurasi.value);
     };
     fExp.addEventListener('input', () => { fExp.dataset.userEdited = '1'; });
+    chkUseGraceAnchor.addEventListener('change', () => {
+      chkUseGraceAnchor.dataset.userToggled = '1';
+      delete fExp.dataset.userEdited;
+      recalculateExpired();
+    });
 
     fKat.addEventListener('change', () => applyDynamicMode(true));
     fProd.addEventListener('change', () => applyDynamicMode(false));
     fTgl.addEventListener('change', recalculateExpired);
     fDurasi.addEventListener('change', recalculateExpired);
+    fEmail.addEventListener('input', () => { refreshGraceAndPinUI(); if (!isEdit && fKat.value.toLowerCase() === 'stock') recalculateExpired(); });
+    fProfile.addEventListener('input', refreshGraceAndPinUI);
+    fPin.addEventListener('input', refreshGraceAndPinUI);
 
-    // Pemilih Slot Master Netflix
+    // Pemilih Slot Master Netflix / Akun Sendiri
     fSlotPicker.addEventListener('change', () => {
-      const idx = fSlotPicker.value;
-      if (idx === '') return;
-      const slot = nfSuggestions[Number(idx)];
-      if (!slot) return;
-      fEmail.value = slot.email;
-      fPass.value = 'OTP (Send Code)';
-      fProfile.value = slot.profile;
-      fPin.value = slot.pin;
+      const rawVal = fSlotPicker.value;
+      if (!rawVal) return;
+      if (rawVal.startsWith('nf:')) {
+        const slot = nfSuggestions[Number(rawVal.slice(3))];
+        if (!slot) return;
+        fEmail.value = slot.email;
+        fPass.value = 'OTP (Send Code)';
+        fProfile.value = slot.profile;
+        fPin.value = slot.pin;
+        refreshGraceAndPinUI();
+      } else if (rawVal.startsWith('oth:')) {
+        const list = fSlotPicker._otherSuggs || [];
+        const acc = list[Number(rawVal.slice(4))];
+        if (!acc) return;
+        fEmail.value = acc.email;
+        fPass.value = acc.password || '';
+      }
     });
 
     // ---- Searchable Combobox db_kontak + Auto-fill WA ----
@@ -798,29 +951,67 @@
           });
         }
 
-        // Auto-sync siklus master_netflix jika input Stock NETFLIX (tanpa menimpa password/profil lama jika kosong!)
-        if (isStock && isNetflix && payload.email_akun) {
-          const existingMaster = (KookieApp.store.masterNetflix || []).find(
-            m => String(m.email_akun || '').trim().toLowerCase() === payload.email_akun.toLowerCase()
-          );
-          if (existingMaster) {
-            const patch = {
-              tgl_mulai_siklus: payload.tanggal,
-              tgl_exp_induk: payload.tgl_expired,
-              modal_siklus: payload.nominal || existingMaster.modal_siklus || 186000,
-              status_induk: 'Aktif'
-            };
-            if (payload.password) patch.password = payload.password;
-            await KookieApp.sb.from('master_netflix').update(patch).eq('id', existingMaster.id);
+        // Auto-sync siklus Akun Induk (Netflix ATAU Akun Sendiri Vidio/WeTV/Maxstream/Vision+)
+        // Menghormati Mode Masa Tenggang: tgl_mulai_siklus mengikuti jatuh tempo lama bila dicentang!
+        if (isStock && payload.email_akun) {
+          const grace = getGraceAnchorDate();
+          const useGraceAnchor = Boolean(!isEdit && grace && !blkGraceAnchor.classList.contains('hidden') && chkUseGraceAnchor.checked);
+          const siklusMulai = useGraceAnchor ? grace.oldExp : payload.tanggal;
+
+          if (isNetflix) {
+            const existingMaster = (KookieApp.store.masterNetflix || []).find(
+              m => String(m.email_akun || '').trim().toLowerCase() === payload.email_akun.toLowerCase()
+            );
+            if (existingMaster) {
+              const patch = {
+                tgl_mulai_siklus: siklusMulai,
+                tgl_exp_induk: payload.tgl_expired,
+                modal_siklus: payload.nominal || existingMaster.modal_siklus || 186000,
+                status_induk: 'Aktif'
+              };
+              if (payload.password) patch.password = payload.password;
+              await KookieApp.sb.from('master_netflix').update(patch).eq('id', existingMaster.id);
+            } else {
+              await KookieApp.sb.from('master_netflix').insert([{
+                email_akun: payload.email_akun,
+                password: payload.password || '',
+                tgl_mulai_siklus: siklusMulai,
+                tgl_exp_induk: payload.tgl_expired,
+                modal_siklus: payload.nominal || 186000,
+                status_induk: 'Aktif'
+              }]);
+            }
           } else {
-            await KookieApp.sb.from('master_netflix').insert([{
-              email_akun: payload.email_akun,
-              password: payload.password || '',
-              tgl_mulai_siklus: payload.tanggal,
-              tgl_exp_induk: payload.tgl_expired,
-              modal_siklus: payload.nominal || 186000,
-              status_induk: 'Aktif'
-            }]);
+            // Cek apakah ini perpanjangan Akun Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+, dll.)
+            const listLain = JSON.parse(JSON.stringify(KookieApp.store.masterLain || []));
+            const idxLain = listLain.findIndex(
+              m => String(m.produk || '').trim().toUpperCase() === String(prod).toUpperCase() &&
+                   String(m.email_akun || '').trim().toLowerCase() === payload.email_akun.toLowerCase()
+            );
+            if (idxLain !== -1) {
+              listLain[idxLain].tgl_mulai_siklus = siklusMulai;
+              listLain[idxLain].tgl_exp_induk = payload.tgl_expired || listLain[idxLain].tgl_exp_induk;
+              listLain[idxLain].modal_siklus = payload.nominal || listLain[idxLain].modal_siklus || 0;
+              listLain[idxLain].status_induk = 'Aktif';
+              if (payload.password) listLain[idxLain].password = payload.password;
+              await KookieApp.savePengaturanKey('master_lain', listLain);
+            }
+          }
+        }
+
+        // Auto-sync PIN baru ke Master Netflix bila user mengubah PIN di form Order/Renewal/Replace
+        if (isSub && isNetflix && payload.email_akun && payload.profile && payload.pin &&
+            !wrapSyncPin.classList.contains('hidden') && chkSyncPinMaster.checked) {
+          const found = KookieApp.findOwnedMaster('NETFLIX', payload.email_akun);
+          if (found && found.item) {
+            for (let i = 1; i <= 5; i++) {
+              if (String(found.item['profil_' + i] || '').trim().toLowerCase() === payload.profile.toLowerCase()) {
+                const pinPatch = {};
+                pinPatch['pin_' + i] = payload.pin;
+                await KookieApp.sb.from('master_netflix').update(pinPatch).eq('id', found.item.id);
+                break;
+              }
+            }
           }
         }
 
