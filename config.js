@@ -15,8 +15,8 @@ window.KOOKIE_CONFIG = {
     {
       id: 'kookie-main',
       label: 'Kookie Store (Database Utama)',
-      url: 'TEMPEL_PROJECT_URL_DISINI',
-      publishableKey: 'TEMPEL_PUBLISHABLE_KEY_DISINI'
+      url: 'https://uayrkpvjtqbofwwbiovu.supabase.co/rest/v1/',
+      publishableKey: 'sb_publishable_GbwXxol5YvGj4ZxrQe7xFg_YaWzoMio'
     }
     // Jika nanti punya database kedua (mis. testing/cabang), tinggal tambah di sini
     // dan layar login otomatis menampilkan dropdown pilihan database.
