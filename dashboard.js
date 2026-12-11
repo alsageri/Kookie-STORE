@@ -136,11 +136,20 @@
     const totalIbuSaldo = d.kasIbu.reduce((s, r) => s + r.saldoAkhir, 0);
     const totalSemuaKas = totalKookieSaldo + totalIbuSaldo;
 
+    const jagoPocketBadge = (rek) => {
+      const low = String(rek || '').toLowerCase();
+      if (low === 'bank jago') return ' <span class="badge-pill maroon">Kantong Utama</span>';
+      if (low === 'jago - kantong kookies store') return ' <span class="badge-pill sage">Modal Putar</span>';
+      if (low === 'jago - kantong tabungan') return ' <span class="badge-pill butter">Tabungan</span>';
+      return '';
+    };
+
     const renderKasRows = (list) => list.map(r => `
       <tr class="${r.rekening.toLowerCase() === 'bca' ? 'highlight-bca' : ''}">
         <td class="font-bold">
           ${esc(r.rekening)}
           ${r.isTransit ? ' <span class="badge-pill butter">Transit QRIS</span>' : ''}
+          ${jagoPocketBadge(r.rekening)}
         </td>
         <td class="num sensitive-value">${fmt(r.saldoAwal)}</td>
         <td class="num text-sage sensitive-value">${r.masukPeriode ? '+' + fmt(r.masukPeriode) : '-'}</td>
@@ -172,6 +181,7 @@
               <p class="section-sub">Saldo akhir dihitung kumulatif; kolom Masuk/Keluar mengikuti filter ${esc(periodeLabel)}</p>
             </div>
             <div class="controls-row">
+              <button type="button" class="btn-chip butter" id="btnDashTutupBukuJago"><i data-lucide="wallet"></i><span>Bagi Kantong Jago</span></button>
               <button type="button" class="btn-chip maroon" data-jump-tab="kas-kookie">Buka Kas Kookie</button>
               <button type="button" class="btn-chip sage" data-jump-tab="kas-ibu">Buka Kas Ibu</button>
             </div>
@@ -193,7 +203,10 @@
                 ${renderKasRows(d.kasKookie)}
                 <tr class="total-row">
                   <td>Subtotal Kas Kookie Store</td>
-                  <td colspan="3" class="muted">Termasuk Transit QRIS Kookies Store: <b class="sensitive-value">${fmt(d.highlights.saldoTransitKookie)}</b></td>
+                  <td colspan="3" class="muted">
+                    Total 3 Kantong Bank Jago: <b class="text-maroon sensitive-value">${fmt(d.jagoPockets ? d.jagoPockets.total : d.highlights.saldoBankJago)}</b>
+                    &bull; Transit QRIS: <b class="sensitive-value">${fmt(d.highlights.saldoTransitKookie)}</b>
+                  </td>
                   <td class="num sensitive-value">${fmt(totalKookieSaldo)}</td>
                 </tr>
 
@@ -588,6 +601,17 @@
           window.KookieMonitor.openNonNetflixReorder();
         } else {
           KookieApp.switchTab('akun');
+        }
+      });
+    }
+
+    const btnDashJago = document.getElementById('btnDashTutupBukuJago');
+    if (btnDashJago) {
+      btnDashJago.addEventListener('click', () => {
+        if (window.KookieJago && typeof window.KookieJago.openTutupBukuModal === 'function') {
+          window.KookieJago.openTutupBukuModal();
+        } else {
+          KookieApp.switchTab('kas-kookie');
         }
       });
     }

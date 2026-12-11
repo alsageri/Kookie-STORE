@@ -23,6 +23,8 @@ const TAB_TITLES = {
 const DEFAULT_SETTINGS = {
   saldo_awal: {
     'Bank Jago': 0,
+    'Jago - Kantong Kookies Store': 0,
+    'Jago - Kantong Tabungan': 0,
     'QRIS Kookies Store (Transit)': 0,
     'BSI Intan': 0,
     'QRIS Nasi Kuning (Transit)': 0,
@@ -46,7 +48,7 @@ const DEFAULT_SETTINGS = {
       'Order', 'Stock', 'Replace', 'Renewal',
       'Refund Customer', 'Refund Supplier',
       'Jualan Ibu Intan', 'Hutang Ibu Intan',
-      'Settlement QRIS', 'Operasional', 'Titipan BCA'
+      'Settlement QRIS', 'Pindah Kantong Jago', 'Operasional', 'Titipan BCA'
     ],
     produk: [
       'NETFLIX', 'VIDIO', 'WE TV', 'MAXSTREAM', 'VISION+',
@@ -58,6 +60,8 @@ const DEFAULT_SETTINGS = {
     metode_bayar: [
       'QRIS Kookies Store (Transit)',
       'Bank Jago',
+      'Jago - Kantong Kookies Store',
+      'Jago - Kantong Tabungan',
       'Piutang (Belum Bayar)',
       'QRIS Nasi Kuning (Transit)',
       'BSI Intan',
@@ -89,6 +93,7 @@ window.KookieApp = {
     kontak: [],
     masterNetflix: [],
     masterLain: [],
+    masterMeta: {},
     pinCleared: {},
     pengaturan: JSON.parse(JSON.stringify(DEFAULT_SETTINGS))
   },
@@ -197,6 +202,7 @@ window.KookieApp = {
       // Gabungkan pengaturan dari DB dengan default agar aman
       const merged = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
       let loadedMasterLain = [];
+      let loadedMasterMeta = {};
       let loadedPinCleared = {};
       setRows.forEach(row => {
         if (row.kunci && row.nilai != null) {
@@ -209,6 +215,9 @@ window.KookieApp = {
             const ensureIn = (arr, item) => { if (Array.isArray(arr) && !arr.includes(item)) arr.push(item); };
             ensureIn(merged.dropdowns.kategori, 'Refund Customer');
             ensureIn(merged.dropdowns.kategori, 'Refund Supplier');
+            ensureIn(merged.dropdowns.kategori, 'Pindah Kantong Jago');
+            ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Kookies Store');
+            ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Tabungan');
             ensureIn(merged.dropdowns.metode_bayar, 'Piutang (Belum Bayar)');
             ensureIn(merged.dropdowns.produk, 'VIDIO');
             ensureIn(merged.dropdowns.produk, 'WE TV');
@@ -216,6 +225,8 @@ window.KookieApp = {
             ensureIn(merged.dropdowns.produk, 'VISION+');
           } else if (row.kunci === 'master_lain' && Array.isArray(row.nilai)) {
             loadedMasterLain = row.nilai;
+          } else if (row.kunci === 'master_meta' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
+            loadedMasterMeta = row.nilai;
           } else if (row.kunci === 'pin_cleared' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
             loadedPinCleared = row.nilai;
           }
@@ -223,6 +234,7 @@ window.KookieApp = {
       });
       this.store.pengaturan = merged;
       this.store.masterLain = loadedMasterLain;
+      this.store.masterMeta = loadedMasterMeta;
       this.store.pinCleared = loadedPinCleared;
       this.state.isLoaded = true;
       this.state.lastSyncAt = new Date();
@@ -339,7 +351,9 @@ window.KookieApp = {
       .upsert([{ kunci, nilai, updated_at: new Date().toISOString() }], { onConflict: 'kunci' });
     if (error) throw error;
     if (kunci === 'master_lain') this.store.masterLain = nilai;
+    if (kunci === 'master_meta') this.store.masterMeta = nilai;
     if (kunci === 'pin_cleared') this.store.pinCleared = nilai;
+    if (kunci === 'saldo_awal') this.store.pengaturan.saldo_awal = nilai;
   },
 
   findOwnedMaster(produk, email) {
@@ -588,6 +602,8 @@ window.KookieApp = {
     const saldoTransitIbu = findSaldo('QRIS Nasi Kuning (Transit)');
     const saldoTunaiIbu = findSaldo('Tunai Ibu');
     const saldoBankJago = findSaldo('Bank Jago');
+    const saldoJagoModal = findSaldo('Jago - Kantong Kookies Store');
+    const saldoJagoTabungan = findSaldo('Jago - Kantong Tabungan');
     const saldoTransitKookie = findSaldo('QRIS Kookies Store (Transit)');
 
     // Monitor akun ringkas
@@ -613,10 +629,19 @@ window.KookieApp = {
       kasIbu: posisiKas.filter(k => k.unit === 'Ibu'),
       highlights: {
         saldoBankJago,
+        saldoJagoModal,
+        saldoJagoTabungan,
+        saldoJagoTotal: saldoBankJago + saldoJagoModal + saldoJagoTabungan,
         saldoTransitKookie,
         saldoBsiIntan,
         saldoTransitIbu,
         saldoTunaiIbu
+      },
+      jagoPockets: {
+        utama: saldoBankJago,
+        modal: saldoJagoModal,
+        tabungan: saldoJagoTabungan,
+        total: saldoBankJago + saldoJagoModal + saldoJagoTabungan
       },
       ibuIntan: {
         saldoAwal: saldoAwalIbu,
@@ -925,6 +950,7 @@ window.KookieApp = {
       'jualan ibu intan': 'IBU',
       'hutang ibu intan': 'HIB',
       'settlement qris': 'STL',
+      'pindah kantong jago': 'JGO',
       'operasional': 'OPS',
       'titipan bca': 'BCA'
     };
@@ -1122,6 +1148,9 @@ window.KookieApp = {
   renderActiveTab() {
     const fn = this.modules[this.state.activeTab];
     if (typeof fn === 'function') fn();
+    if (this.state.activeTab === 'kas-kookie' && window.KookieJago && typeof window.KookieJago.enhanceKasKookieView === 'function') {
+      window.KookieJago.enhanceKasKookieView();
+    }
     if (window.lucide) lucide.createIcons();
   },
 

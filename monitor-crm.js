@@ -1,19 +1,33 @@
 /**
- * KOOKIE STORE HUB v3.5 — MONITOR AKUN (MODEL TABEL) & DATABASE KONTAK (db_kontak + CRM)
- * - Sub-tab 1: Kontrol Netflix (5 Profil warna beda + Quick PIN 1-Klik + Masa Tenggang + Antrean Expired Belum Ganti PIN)
- * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+, dll.) + BEP + Masa Tenggang
- * - Sub-tab 3: Order Supplier / Dual-Expiry (Canva Pro, Viu, CapCut, dll.)
+ * KOOKIE STORE HUB v3.6 — MONITOR AKUN (MODEL TABEL + PIVOT) & DATABASE KONTAK (db_kontak + CRM)
+ * - Sub-tab 1: Kontrol Netflix (1 Akun = 1 Warna, Numbering Profil 1-5 beda warna, Pivot Email×Jenis×Profil, Cara Bayar tampil, Quick PIN, Masa Tenggang, Antrean Expired)
+ * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+) + Tracking Asal Usul Nomor HP + Cara Bayar + BEP
+ * - Sub-tab 3: Order Supplier (Dual-Expiry + Metode Bayar)
  * - Menu Kontak: CRUD penuh db_kontak (Customer & Supplier) + statistik CRM + Auto-Sync
  */
 
 (function () {
   const OWNED_OTHER_PRODUCTS = ['VIDIO', 'WE TV', 'MAXSTREAM', 'VISION+', 'DISNEY HOTSTAR', 'PRIME VIDIO', 'VIU', 'IQIYI STD', 'HBO GO', 'YOUTUBE', 'SPOTIFY'];
+  const PAY_SUGGESTIONS = [
+    'Jago - Kantong Kookies Store',
+    'Bank Jago',
+    'BCA',
+    'BSI Geri',
+    'Seabank',
+    'GoPay',
+    'ShopeePay',
+    'Auto-debit Kartu Jago',
+    'Pulsa / Paket Data'
+  ];
 
   const akunState = {
     subTab: 'netflix', // 'netflix' | 'akun-sendiri' | 'non-netflix'
+    nfViewMode: 'detail', // 'detail' | 'pivot'
     statusFilter: 'ALL',
     onlyNeedPin: false,
     showOldExpired: false,
+    collapsedPivotEmails: {},
+    collapsedPivotJenis: {},
     search: ''
   };
 
@@ -43,6 +57,31 @@
       `PIN Baru: *${newPin}*`,
       'Mohon gunakan PIN baru di atas ya kak. Terima kasih!'
     ].join('\n');
+  }
+
+  function getMasterPayInfo(m) {
+    const ek = String((m && m.email_akun) || '').trim().toLowerCase();
+    const meta = (KookieApp.store.masterMeta && KookieApp.store.masterMeta[ek]) || {};
+    const caraBayar = String(meta.cara_bayar || (m && m.cara_bayar) || '').trim();
+    const catatan = String((m && m.catatan) || '').trim();
+    return {
+      caraBayar,
+      catatan,
+      displayPay: caraBayar || catatan || ''
+    };
+  }
+
+  function mapPayMethodToDropdown(rawPay) {
+    const low = String(rawPay || '').toLowerCase();
+    if (low.includes('kookies store') || low.includes('modal')) return 'Jago - Kantong Kookies Store';
+    if (low.includes('tabungan')) return 'Jago - Kantong Tabungan';
+    if (low.includes('jago')) return 'Bank Jago';
+    if (low.includes('bca')) return 'BCA';
+    if (low.includes('bsi geri') || low.includes('bsi g')) return 'BSI Geri';
+    if (low.includes('bsi intan') || low.includes('bsi i')) return 'BSI Intan';
+    if (low.includes('seabank')) return 'Seabank';
+    if (low.includes('tunai')) return 'Tunai';
+    return 'Jago - Kantong Kookies Store';
   }
 
   async function markExpiredIdsCleared(ids) {
@@ -126,6 +165,13 @@
       });
     });
 
+    document.querySelectorAll('[data-nf-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        akunState.nfViewMode = btn.dataset.nfMode;
+        renderMonitorAkun();
+      });
+    });
+
     const btnAddNf = document.getElementById('btnAddMasterNf');
     if (btnAddNf) btnAddNf.addEventListener('click', () => openMasterNfModal(null));
     const btnAddLain = document.getElementById('btnAddMasterLain');
@@ -158,6 +204,7 @@
     const btnFocusPin = document.getElementById('btnFocusNeedPin');
     if (btnFocusPin) {
       btnFocusPin.addEventListener('click', () => {
+        akunState.nfViewMode = 'detail';
         akunState.onlyNeedPin = !akunState.onlyNeedPin;
         renderMonitorAkun();
       });
@@ -177,7 +224,24 @@
       if (!btn) return;
       const act = btn.dataset.akAct;
 
-      if (act === 'edit-master') {
+      if (act === 'pivot-toggle-email') {
+        const key = btn.dataset.pkey;
+        if (key) {
+          akunState.collapsedPivotEmails[key] = !akunState.collapsedPivotEmails[key];
+          renderMonitorAkun();
+        }
+      } else if (act === 'pivot-toggle-jenis') {
+        const key = btn.dataset.pkey;
+        if (key) {
+          akunState.collapsedPivotJenis[key] = !akunState.collapsedPivotJenis[key];
+          renderMonitorAkun();
+        }
+      } else if (act === 'pivot-jump') {
+        akunState.nfViewMode = 'detail';
+        akunState.onlyNeedPin = false;
+        akunState.search = btn.dataset.q || '';
+        renderMonitorAkun();
+      } else if (act === 'edit-master') {
         const m = masters.find(x => Number(x.id) === Number(btn.dataset.mid));
         if (m) openMasterNfModal(m);
       } else if (act === 'renew-master') {
@@ -185,6 +249,7 @@
         if (m && window.KookieTx) {
           const anchor = m.tgl_exp_induk || KookieApp.todayISO();
           const nextExp = KookieApp.calcExpiredDate(anchor, '1 Bulan');
+          const payInfo = getMasterPayInfo(m);
           window.KookieTx.openCreate({
             kategori_transaksi: 'Stock',
             nama_pihak: 'Netflix Induk (Perpanjangan Bulanan)',
@@ -194,7 +259,7 @@
             password: '',
             nominal: Number(m.modal_siklus) || 186000,
             arus_kas: 'Keluar',
-            metode_bayar: 'Bank Jago',
+            metode_bayar: mapPayMethodToDropdown(payInfo.displayPay),
             anchorMulai: m.tgl_exp_induk || '',
             tgl_expired: nextExp,
             catatan: `Perpanjang siklus ${m.email_akun} (jatuh tempo ${anchor} -> ${nextExp})`
@@ -261,7 +326,7 @@
             password: '',
             nominal: Number(m.modal_siklus) || 0,
             arus_kas: 'Keluar',
-            metode_bayar: 'Bank Jago',
+            metode_bayar: mapPayMethodToDropdown(m.cara_bayar || m.catatan),
             anchorMulai: m.tgl_exp_induk || '',
             tgl_expired: nextExp,
             catatan: `Perpanjang akun sendiri ${m.produk} ${m.email_akun}`
@@ -313,7 +378,7 @@
           durasi: (tx.supplierLastDurasi && tx.supplierLastDurasi !== '-') ? tx.supplierLastDurasi : '6 Bulan',
           email_akun: tx.email_akun || '',
           password: tx.password || '',
-          metode_bayar: 'Bank Jago',
+          metode_bayar: 'Jago - Kantong Kookies Store',
           catatan: `Stok lanjutan ${tx.nama_pihak || ''} (Exp Cust: ${tx.tgl_expired || '-'})`
         });
       } else if (act === 'replace-acc') {
@@ -361,6 +426,224 @@
     if (window.lucide) lucide.createIcons();
   }
 
+  // ==================== SUB-TAB 1B: PIVOT KONTROL PER AKUN & JENIS ====================
+
+  function buildNetflixPivotHtml(masters, netflixSlots, esc) {
+    const q = akunState.search.toLowerCase();
+    const activeMasters = masters.filter(m => m.status_induk !== 'Nonaktif');
+    const masterByEmail = {};
+    const colorByEmail = {};
+    activeMasters.forEach((m, idx) => {
+      const ek = String(m.email_akun || '').trim().toLowerCase();
+      masterByEmail[ek] = m;
+      colorByEmail[ek] = (idx % 6) + 1;
+    });
+
+    const activeUsers = netflixSlots.filter(s => s.status !== 'Kedaluwarsa' && s.email_akun);
+    const filteredUsers = q
+      ? activeUsers.filter(s => `${s.email_akun} ${s.jenis_akun} ${s.profile} ${s.nama_pihak}`.toLowerCase().includes(q))
+      : activeUsers;
+
+    // Susun hierarki: Email -> Jenis -> Profile -> { count, users, profIdx }
+    const emailGroups = {};
+    const jenisTotals = {};
+
+    filteredUsers.forEach(u => {
+      const ek = String(u.email_akun || '').trim().toLowerCase();
+      const emailDisplay = (masterByEmail[ek] && masterByEmail[ek].email_akun) || u.email_akun;
+      const jenis = String(u.jenis_akun || '-').trim() || '-';
+      const profRaw = String(u.profile || '-').trim() || '-';
+      const profKey = profRaw.toLowerCase();
+
+      // Cari nomor profil (1..5) di master_netflix untuk warna pill numbering
+      let profIdx = 0;
+      let profLabel = profRaw;
+      const m = masterByEmail[ek];
+      if (m) {
+        for (let i = 1; i <= 5; i++) {
+          const mp = String(m['profil_' + i] || '').trim();
+          if (mp && mp.toLowerCase() === profKey) {
+            profIdx = i;
+            profLabel = mp;
+            break;
+          }
+        }
+      }
+
+      if (!emailGroups[ek]) {
+        emailGroups[ek] = {
+          ek,
+          email: emailDisplay,
+          master: m || null,
+          colorIdx: colorByEmail[ek] || 6,
+          total: 0,
+          jenisMap: {}
+        };
+      }
+      const eg = emailGroups[ek];
+      eg.total += 1;
+
+      if (!eg.jenisMap[jenis]) {
+        eg.jenisMap[jenis] = { jenis, total: 0, profMap: {} };
+      }
+      const jg = eg.jenisMap[jenis];
+      jg.total += 1;
+
+      if (!jg.profMap[profKey]) {
+        jg.profMap[profKey] = { profile: profLabel, profIdx, count: 0, users: [] };
+      }
+      jg.profMap[profKey].count += 1;
+      jg.profMap[profKey].users.push(u.nama_pihak || '-');
+
+      jenisTotals[jenis] = (jenisTotals[jenis] || 0) + 1;
+    });
+
+    const jenisOrder = ['Private', 'Semi Private', 'Sharing Copper', 'Sharing Silver', 'Sharing'];
+    const sortJenis = (a, b) => {
+      const ia = jenisOrder.findIndex(x => x.toLowerCase() === a.toLowerCase());
+      const ib = jenisOrder.findIndex(x => x.toLowerCase() === b.toLowerCase());
+      if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      return a.localeCompare(b);
+    };
+
+    const sortedEmails = Object.values(emailGroups).sort((a, b) => a.email.localeCompare(b.email));
+    let grandTotal = 0;
+    let bodyHtml = '';
+
+    sortedEmails.forEach(eg => {
+      grandTotal += eg.total;
+      const emailCollapsed = Boolean(akunState.collapsedPivotEmails[eg.ek]);
+      const payInfo = eg.master ? getMasterPayInfo(eg.master) : { displayPay: '' };
+      const sortedJenisList = Object.values(eg.jenisMap).sort((a, b) => sortJenis(a.jenis, b.jenis));
+      const rowCls = `nf-acc-row-${eg.colorIdx}`;
+      const headCls = `nf-acc-head-${eg.colorIdx}`;
+
+      if (emailCollapsed) {
+        bodyHtml += `
+          <tr class="${headCls} nf-pivot-email-start">
+            <td class="font-bold">
+              <button type="button" class="pivot-toggle-btn" data-ak-act="pivot-toggle-email" data-pkey="${esc(eg.ek)}" title="Buka rincian">+</button>
+              <span class="sensitive-value">${esc(eg.email)}</span>
+              ${payInfo.displayPay ? `<span class="badge-pill pay-badge" style="margin-left:6px;"><i data-lucide="credit-card"></i> ${esc(payInfo.displayPay)}</span>` : ''}
+            </td>
+            <td colspan="2" class="muted"><i>${sortedJenisList.length} jenis disembunyikan</i></td>
+            <td class="num font-bold">${eg.total}</td>
+            <td class="num"><button type="button" class="btn-chip" data-ak-act="pivot-jump" data-q="${esc(eg.email)}">Detail</button></td>
+          </tr>
+        `;
+        return;
+      }
+
+      let emailFirstRow = true;
+      sortedJenisList.forEach(jg => {
+        const jKey = `${eg.ek}|${jg.jenis}`;
+        const jCollapsed = Boolean(akunState.collapsedPivotJenis[jKey]);
+        const sortedProfs = Object.values(jg.profMap).sort((a, b) => a.profile.localeCompare(b.profile));
+
+        const jLow = jg.jenis.toLowerCase();
+        const jenisBadgeCls = jLow === 'private' ? 'maroon' : (jLow === 'semi private' ? 'butter' : (jLow.includes('silver') ? 'sage' : ''));
+
+        if (jCollapsed) {
+          bodyHtml += `
+            <tr class="${rowCls}${emailFirstRow ? ' nf-pivot-email-start' : ''}">
+              <td class="font-bold">
+                ${emailFirstRow ? `
+                  <button type="button" class="pivot-toggle-btn" data-ak-act="pivot-toggle-email" data-pkey="${esc(eg.ek)}" title="Lipat akun">&minus;</button>
+                  <span class="sensitive-value">${esc(eg.email)}</span>
+                  <span class="badge-pill" style="margin-left:4px;">${eg.total}</span>
+                  ${payInfo.displayPay ? `<div style="margin-top:3px;"><span class="badge-pill pay-badge"><i data-lucide="credit-card"></i> ${esc(payInfo.displayPay)}</span></div>` : ''}
+                ` : ''}
+              </td>
+              <td>
+                <button type="button" class="pivot-toggle-btn" data-ak-act="pivot-toggle-jenis" data-pkey="${esc(jKey)}">+</button>
+                <span class="badge-pill ${jenisBadgeCls}">${esc(jg.jenis)}</span>
+              </td>
+              <td class="muted"><i>${sortedProfs.length} profil disembunyikan</i></td>
+              <td class="num font-bold">${jg.total}</td>
+              <td class="num"></td>
+            </tr>
+          `;
+          emailFirstRow = false;
+          return;
+        }
+
+        sortedProfs.forEach((pf, pIdx) => {
+          const isJenisFirst = (pIdx === 0);
+          const isCrowded = (jLow === 'private' && pf.count > 1) ||
+            (jLow === 'semi private' && pf.count > 2) ||
+            (jLow.includes('silver') && pf.count > 3) ||
+            (jLow.includes('copper') && pf.count > 5);
+          const pillHtml = pf.profIdx
+            ? `<span class="prof-pill p-${pf.profIdx}">${pf.profIdx}</span>`
+            : `<span class="prof-pill p-other">?</span>`;
+
+          bodyHtml += `
+            <tr class="${rowCls}${emailFirstRow ? ' nf-pivot-email-start' : ''}">
+              <td class="font-bold">
+                ${emailFirstRow ? `
+                  <button type="button" class="pivot-toggle-btn" data-ak-act="pivot-toggle-email" data-pkey="${esc(eg.ek)}" title="Lipat akun">&minus;</button>
+                  <span class="sensitive-value">${esc(eg.email)}</span>
+                  <span class="badge-pill" style="margin-left:4px;">${eg.total} user</span>
+                  ${payInfo.displayPay ? `<div style="margin-top:3px;"><span class="badge-pill pay-badge"><i data-lucide="credit-card"></i> ${esc(payInfo.displayPay)}</span></div>` : ''}
+                ` : ''}
+              </td>
+              <td>
+                ${isJenisFirst ? `
+                  <button type="button" class="pivot-toggle-btn" data-ak-act="pivot-toggle-jenis" data-pkey="${esc(jKey)}" title="Lipat jenis">&minus;</button>
+                  <span class="badge-pill ${jenisBadgeCls}">${esc(jg.jenis)}</span>
+                  <small class="muted" style="margin-left:3px;">(${jg.total})</small>
+                ` : ''}
+              </td>
+              <td>
+                ${pillHtml} <b>${esc(pf.profile)}</b>
+                <div class="muted" style="font-size:0.7rem;padding-left:26px;">${pf.users.slice(0, 4).map(esc).join(', ')}${pf.users.length > 4 ? ` +${pf.users.length - 4} lainnya` : ''}</div>
+              </td>
+              <td class="num font-bold ${isCrowded ? 'text-terracotta' : ''}" style="font-size:0.95rem;">
+                ${pf.count}${isCrowded ? ' <span class="badge-pill terracotta" title="Melebihi batas wajar profil">Padat</span>' : ''}
+              </td>
+              <td class="num">
+                <button type="button" class="btn-chip" data-ak-act="pivot-jump" data-q="${esc(pf.profile)}" title="Lihat detail profil ini">Detail</button>
+              </td>
+            </tr>
+          `;
+          emailFirstRow = false;
+        });
+      });
+    });
+
+    const summaryChips = Object.keys(jenisTotals).sort(sortJenis).map(j =>
+      `<span class="tag-chip"><b>${esc(j)}:</b> ${jenisTotals[j]} user</span>`
+    ).join(' ');
+
+    return `
+      <div class="pivot-summary-strip">
+        <span class="badge-pill maroon">Total Aktif: ${grandTotal} user (${sortedEmails.length} akun)</span>
+        ${summaryChips || '<span class="muted">Belum ada slot Netflix aktif</span>'}
+      </div>
+      <div class="table-scroll">
+        <table class="clay-table dense nf-pivot-table">
+          <thead>
+            <tr>
+              <th>Email</th>
+              <th>Jenis</th>
+              <th>Profile</th>
+              <th class="num">Jumlah User</th>
+              <th class="num">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${bodyHtml || '<tr><td colspan="5" class="empty-cell">Tidak ada user Netflix aktif yang cocok dengan pencarian.</td></tr>'}
+            <tr class="total-row">
+              <td colspan="3" class="font-bold">Grand Total</td>
+              <td class="num font-bold text-maroon" style="font-size:1rem;">${grandTotal}</td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
   // ==================== SUB-TAB 1: KONTROL NETFLIX ====================
 
   function buildNetflixBoardHtml(masters, netflixSlots, esc, fmt) {
@@ -369,11 +652,10 @@
     const activeMasters = masters.filter(m => m.status_induk !== 'Nonaktif');
     const masterEmailSet = new Set(masters.map(m => m.email_akun.toLowerCase()));
 
-    // Helper menentukan apakah slot expired perlu ditampilkan di papan profil (belum ganti PIN)
     const isPendingExpired = (s) => {
       if (s.status !== 'Kedaluwarsa' || s.wasReplaced || s.wasRefunded || s.isCleared) return false;
       if (akunState.showOldExpired) return s.sisaHari < 0 && s.sisaHari > -900;
-      return s.needsPinReset; // default: expired <= 14 hari terakhir
+      return s.needsPinReset;
     };
 
     const totalNeedPin = netflixSlots.filter(s => s.needsPinReset).length;
@@ -382,11 +664,11 @@
       const ek = m.email_akun.toLowerCase();
       const emailSlots = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === ek);
       if (akunState.onlyNeedPin) {
-        const hasPending = emailSlots.some(isPendingExpired);
-        if (!hasPending) return false;
+        if (!emailSlots.some(isPendingExpired)) return false;
       }
       if (!q) return true;
-      const hay = (m.email_akun + ' ' + emailSlots.map(s => s.nama_pihak + ' ' + s.profile).join(' ')).toLowerCase();
+      const payInfo = getMasterPayInfo(m);
+      const hay = (m.email_akun + ' ' + payInfo.caraBayar + ' ' + payInfo.catatan + ' ' + emailSlots.map(s => s.nama_pihak + ' ' + s.profile + ' ' + s.jenis_akun).join(' ')).toLowerCase();
       return hay.includes(q);
     });
 
@@ -401,197 +683,219 @@
     });
     const unregisteredList = Object.values(unregisteredMap);
 
-    let rowsHtml = '';
+    let detailTableHtml = '';
+    if (akunState.nfViewMode === 'detail') {
+      let rowsHtml = '';
 
-    filteredMasters.forEach(m => {
-      const ek = m.email_akun.toLowerCase();
-      const allForEmail = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === ek);
-      const activeForEmail = allForEmail.filter(s => s.status !== 'Kedaluwarsa');
-      const expiredPendingForEmail = allForEmail.filter(isPendingExpired);
+      filteredMasters.forEach((m, mIdx) => {
+        const accColor = (mIdx % 6) + 1;
+        const accHeadCls = `nf-acc-head-${accColor}`;
+        const accRowCls = `nf-acc-row-${accColor}`;
 
-      const hasPrivate = activeForEmail.some(s => String(s.jenis_akun || '').toLowerCase() === 'private');
-      const soonCount = activeForEmail.filter(s => s.status === 'Akan Kedaluwarsa').length;
-      const bebanEfektif = Math.max(0, activeForEmail.length - soonCount);
-      const maxCap = hasPrivate ? 6 : 10;
+        const ek = m.email_akun.toLowerCase();
+        const allForEmail = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === ek);
+        const activeForEmail = allForEmail.filter(s => s.status !== 'Kedaluwarsa');
+        const expiredPendingForEmail = allForEmail.filter(isPendingExpired);
 
-      // Info masa tenggang induk (grace period 7 hari)
-      const dueInfo = KookieApp.getMasterDueInfo(m.tgl_exp_induk, 7);
+        const hasPrivate = activeForEmail.some(s => String(s.jenis_akun || '').toLowerCase() === 'private');
+        const soonCount = activeForEmail.filter(s => s.status === 'Akan Kedaluwarsa').length;
+        const bebanEfektif = Math.max(0, activeForEmail.length - soonCount);
+        const maxCap = hasPrivate ? 6 : 10;
 
-      // Hitung omzet siklus ini & laba kumulatif cash
-      const modal = Number(m.modal_siklus) || 186000;
-      let omzetSiklus = 0, omzetTotal = 0, modalTotal = 0;
-      allTxs.forEach(t => {
-        if (String(t.email_akun || '').toLowerCase() !== ek) return;
-        const k = String(t.kategori_transaksi || '').toLowerCase();
-        const nom = Number(t.nominal) || 0;
-        if (k === 'order' || k === 'renewal') {
-          omzetTotal += nom;
-          if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) {
-            omzetSiklus += nom;
+        const dueInfo = KookieApp.getMasterDueInfo(m.tgl_exp_induk, 7);
+        const payInfo = getMasterPayInfo(m);
+
+        // Hitung omzet siklus ini & laba kumulatif cash
+        const modal = Number(m.modal_siklus) || 186000;
+        let omzetSiklus = 0, omzetTotal = 0, modalTotal = 0;
+        allTxs.forEach(t => {
+          if (String(t.email_akun || '').toLowerCase() !== ek) return;
+          const k = String(t.kategori_transaksi || '').toLowerCase();
+          const nom = Number(t.nominal) || 0;
+          if (k === 'order' || k === 'renewal') {
+            omzetTotal += nom;
+            if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) omzetSiklus += nom;
+          } else if (k === 'refund customer') {
+            omzetTotal -= nom;
+            if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) omzetSiklus -= nom;
+          } else if (k === 'stock') {
+            modalTotal += nom;
+          } else if (k === 'refund supplier') {
+            modalTotal -= nom;
           }
-        } else if (k === 'refund customer') {
-          omzetTotal -= nom;
-          if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) {
-            omzetSiklus -= nom;
-          }
-        } else if (k === 'stock') {
-          modalTotal += nom;
-        } else if (k === 'refund supplier') {
-          modalTotal -= nom;
-        }
-      });
-      const selisihBep = omzetSiklus - modal;
-      const isBep = selisihBep >= 0;
-      const labaCash = omzetTotal - (modalTotal || modal);
-
-      rowsHtml += `
-        <tr class="nf-group-row">
-          <td colspan="7">
-            <div class="nf-head-flex">
-              <div>
-                <strong class="sensitive-value">${esc(m.email_akun)}</strong>
-                ${m.password ? `<small class="muted sensitive-value" style="margin-left:6px;">Pass Admin: ${esc(m.password)}</small>` : `<small class="muted" style="margin-left:6px;">Mode OTP</small>`}
-                <span class="badge-pill ${hasPrivate ? 'maroon' : 'sage'}" style="margin-left:6px;">${hasPrivate ? 'Mode Private' : 'Mode Normal'}</span>
-                <span class="badge-pill ${bebanEfektif > maxCap ? 'terracotta' : 'butter'}">${activeForEmail.length} user (Efektif ${bebanEfektif}/${maxCap})</span>
-                ${dueInfo.badgeText ? `<span class="badge-pill ${dueInfo.badgeClass}">${esc(dueInfo.badgeText)}</span>` : ''}
-                ${expiredPendingForEmail.length > 0 ? `<span class="badge-pill terracotta">${expiredPendingForEmail.length} Exp Belum Ganti PIN</span>` : ''}
-              </div>
-              <div class="nf-metrics-inline">
-                <span>Siklus: <b>${esc(m.tgl_mulai_siklus || '-')}</b> &rarr; <b>${esc(m.tgl_exp_induk || '-')}</b></span>
-                <span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>
-                <span class="muted">Laba Cash: <b class="sensitive-value">${fmt(labaCash)}</b></span>
-                <button type="button" class="btn-chip sage" data-ak-act="renew-master" data-mid="${m.id}" title="Catat bayar bulanan (otomatis lanjutkan jatuh tempo masa tenggang)"><i data-lucide="calendar-plus"></i> Perpanjang Induk</button>
-                <button type="button" class="btn-chip" data-ak-act="edit-master" data-mid="${m.id}"><i data-lucide="pencil"></i> Edit</button>
-              </div>
-            </div>
-          </td>
-        </tr>
-      `;
-
-      // 5 baris profil
-      const matchedIds = new Set();
-      for (let i = 1; i <= 5; i++) {
-        const pName = String(m['profil_' + i] || `Profil ${i}`).trim();
-        const pPin = String(m['pin_' + i] || '-').trim();
-        const usersActive = activeForEmail.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
-        const usersExpired = expiredPendingForEmail.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
-        usersActive.forEach(u => matchedIds.add(u.id));
-        usersExpired.forEach(u => matchedIds.add(u.id));
-
-        if (akunState.onlyNeedPin && usersExpired.length === 0) continue;
-
-        const profCls = `nf-prof-${i}`;
-        const pinBtnHtml = `<button type="button" class="pin-edit-chip" data-ak-act="quick-pin" data-mid="${m.id}" data-pidx="${i}" title="Klik untuk Ganti PIN 1-Klik">PIN ${esc(pPin)} <i data-lucide="pencil"></i></button>`;
-
-        // Tampilkan baris customer EXPIRED (belum ganti PIN) terlebih dahulu agar langsung terlihat!
-        usersExpired.forEach((u, eIdx) => {
-          const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
-          const pinStillSame = String(u.pin || '').trim() && String(u.pin || '').trim() === pPin;
-          rowsHtml += `
-            <tr class="${profCls} nf-expired-alert${eIdx === 0 ? ' nf-prof-start' : ''}">
-              <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> ${pinBtnHtml}</td>
-              <td class="font-bold">
-                ${esc(u.nama_pihak || '-')}
-                <span class="badge-pill terracotta">EXPIRED ${Math.abs(u.sisaHari)}h lalu</span>
-                ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
-              </td>
-              <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
-              <td class="text-terracotta font-bold">${esc(u.tgl_expired || '-')}</td>
-              <td><span class="badge-pill terracotta">${pinStillSame ? 'PIN Sama • Wajib Ganti!' : 'Belum Ganti PIN?'}</span></td>
-              <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
-              <td class="num" style="white-space:nowrap;">
-                <button type="button" class="btn-chip terracotta" data-ak-act="quick-pin" data-mid="${m.id}" data-pidx="${i}" title="Ganti PIN Profil & otomatis bereskan antrean"><i data-lucide="key-round"></i> Ganti PIN</button>
-                <button type="button" class="btn-chip sage" data-ak-act="mark-cleared" data-txid="${u.id}" title="Tandai sudah ganti PIN / selesai"><i data-lucide="check"></i> Beres</button>
-                ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA Follow-up"><i data-lucide="message-circle"></i></a>` : ''}
-                <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
-              </td>
-            </tr>
-          `;
         });
+        const selisihBep = omzetSiklus - modal;
+        const isBep = selisihBep >= 0;
+        const labaCash = omzetTotal - (modalTotal || modal);
 
-        if (usersActive.length === 0) {
-          if (!akunState.onlyNeedPin) {
-            rowsHtml += `
-              <tr class="${profCls} nf-slot-empty${usersExpired.length === 0 ? ' nf-prof-start' : ''}">
-                <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> ${pinBtnHtml}</td>
-                <td colspan="4">
-                  <span class="badge-pill ${usersExpired.length > 0 ? 'butter' : 'sage'}">
-                    ${usersExpired.length > 0 ? 'KOSONG — Ganti PIN dulu sebelum isi user baru' : 'KOSONG — Siap Dijual'}
-                  </span>
-                </td>
-                <td class="muted">-</td>
-                <td class="num">
-                  <button type="button" class="btn-chip maroon" data-ak-act="fill-slot"
-                    data-email="${esc(m.email_akun)}" data-pass="OTP (Send Code)"
-                    data-profile="${esc(pName)}" data-pin="${esc(pPin)}">
-                    <i data-lucide="plus"></i> Isi Slot
-                  </button>
-                </td>
-              </tr>
-            `;
-          }
-        } else if (!akunState.onlyNeedPin) {
-          usersActive.forEach((u, uIdx) => {
-            const stCls = u.status === 'Aktif' ? 'sage' : 'butter';
+        rowsHtml += `
+          <tr class="nf-group-row ${accHeadCls}">
+            <td colspan="7">
+              <div class="nf-head-flex">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                  <strong class="sensitive-value">${esc(m.email_akun)}</strong>
+                  ${m.password ? `<small class="muted sensitive-value">Pass Admin: ${esc(m.password)}</small>` : `<small class="muted">Mode OTP</small>`}
+                  <span class="badge-pill ${hasPrivate ? 'maroon' : 'sage'}">${hasPrivate ? 'Mode Private' : 'Mode Normal'}</span>
+                  <span class="badge-pill ${bebanEfektif > maxCap ? 'terracotta' : 'butter'}">${activeForEmail.length} user (Efektif ${bebanEfektif}/${maxCap})</span>
+                  ${payInfo.displayPay ? `<span class="badge-pill pay-badge" title="Cara Pembayaran Akun"><i data-lucide="credit-card"></i> ${esc(payInfo.displayPay)}</span>` : ''}
+                  ${payInfo.caraBayar && payInfo.catatan && payInfo.catatan !== payInfo.caraBayar ? `<span class="tag-chip">${esc(payInfo.catatan)}</span>` : ''}
+                  ${dueInfo.badgeText ? `<span class="badge-pill ${dueInfo.badgeClass}">${esc(dueInfo.badgeText)}</span>` : ''}
+                  ${expiredPendingForEmail.length > 0 ? `<span class="badge-pill terracotta">${expiredPendingForEmail.length} Exp Belum Ganti PIN</span>` : ''}
+                </div>
+                <div class="nf-metrics-inline">
+                  <span>Siklus: <b>${esc(m.tgl_mulai_siklus || '-')}</b> &rarr; <b>${esc(m.tgl_exp_induk || '-')}</b></span>
+                  <span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>
+                  <span class="muted">Laba Cash: <b class="sensitive-value">${fmt(labaCash)}</b></span>
+                  <button type="button" class="btn-chip sage" data-ak-act="renew-master" data-mid="${m.id}" title="Catat bayar bulanan (otomatis lanjutkan jatuh tempo masa tenggang)"><i data-lucide="calendar-plus"></i> Perpanjang Induk</button>
+                  <button type="button" class="btn-chip" data-ak-act="edit-master" data-mid="${m.id}"><i data-lucide="pencil"></i> Edit</button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
+
+        // 5 baris profil — warna baris mengikuti AKUN (accRowCls), numbering pill tetap 5 warna berbeda (p-1..p-5)!
+        const matchedIds = new Set();
+        for (let i = 1; i <= 5; i++) {
+          const pName = String(m['profil_' + i] || `Profil ${i}`).trim();
+          const pPin = String(m['pin_' + i] || '-').trim();
+          const usersActive = activeForEmail.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
+          const usersExpired = expiredPendingForEmail.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
+          usersActive.forEach(u => matchedIds.add(u.id));
+          usersExpired.forEach(u => matchedIds.add(u.id));
+
+          if (akunState.onlyNeedPin && usersExpired.length === 0) continue;
+
+          const pinBtnHtml = `<button type="button" class="pin-edit-chip" data-ak-act="quick-pin" data-mid="${m.id}" data-pidx="${i}" title="Klik untuk Ganti PIN 1-Klik">PIN ${esc(pPin)} <i data-lucide="pencil"></i></button>`;
+
+          usersExpired.forEach((u, eIdx) => {
             const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
+            const pinStillSame = String(u.pin || '').trim() && String(u.pin || '').trim() === pPin;
             rowsHtml += `
-              <tr class="${profCls}${uIdx === 0 && usersExpired.length === 0 ? ' nf-prof-start' : ''}">
+              <tr class="${accRowCls} nf-expired-alert${eIdx === 0 ? ' nf-prof-start' : ''}">
                 <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> ${pinBtnHtml}</td>
                 <td class="font-bold">
                   ${esc(u.nama_pihak || '-')}
+                  <span class="badge-pill terracotta">EXPIRED ${Math.abs(u.sisaHari)}h lalu</span>
                   ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
                 </td>
                 <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
-                <td>${esc(u.tgl_expired || '-')}</td>
-                <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
+                <td class="text-terracotta font-bold">${esc(u.tgl_expired || '-')}</td>
+                <td><span class="badge-pill terracotta">${pinStillSame ? 'PIN Sama • Wajib Ganti!' : 'Belum Ganti PIN?'}</span></td>
                 <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
                 <td class="num" style="white-space:nowrap;">
-                  <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti ke akun Netflix lain (Replace)"><i data-lucide="repeat"></i> Ganti</button>
-                  <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}" title="Refund Customer & kosongkan slot"><i data-lucide="undo-2"></i></button>
-                  <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
-                  ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
+                  <button type="button" class="btn-chip terracotta" data-ak-act="quick-pin" data-mid="${m.id}" data-pidx="${i}" title="Ganti PIN Profil & otomatis bereskan antrean"><i data-lucide="key-round"></i> Ganti PIN</button>
+                  <button type="button" class="btn-chip sage" data-ak-act="mark-cleared" data-txid="${u.id}" title="Tandai sudah ganti PIN / selesai"><i data-lucide="check"></i> Beres</button>
+                  ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA Follow-up"><i data-lucide="message-circle"></i></a>` : ''}
                   <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
                 </td>
               </tr>
             `;
           });
+
+          if (usersActive.length === 0) {
+            if (!akunState.onlyNeedPin) {
+              rowsHtml += `
+                <tr class="${accRowCls} nf-slot-empty${usersExpired.length === 0 ? ' nf-prof-start' : ''}">
+                  <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> ${pinBtnHtml}</td>
+                  <td colspan="4">
+                    <span class="badge-pill ${usersExpired.length > 0 ? 'butter' : 'sage'}">
+                      ${usersExpired.length > 0 ? 'KOSONG — Ganti PIN dulu sebelum isi user baru' : 'KOSONG — Siap Dijual'}
+                    </span>
+                  </td>
+                  <td class="muted">-</td>
+                  <td class="num">
+                    <button type="button" class="btn-chip maroon" data-ak-act="fill-slot"
+                      data-email="${esc(m.email_akun)}" data-pass="OTP (Send Code)"
+                      data-profile="${esc(pName)}" data-pin="${esc(pPin)}">
+                      <i data-lucide="plus"></i> Isi Slot
+                    </button>
+                  </td>
+                </tr>
+              `;
+            }
+          } else if (!akunState.onlyNeedPin) {
+            usersActive.forEach((u, uIdx) => {
+              const stCls = u.status === 'Aktif' ? 'sage' : 'butter';
+              const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
+              rowsHtml += `
+                <tr class="${accRowCls}${uIdx === 0 && usersExpired.length === 0 ? ' nf-prof-start' : ''}">
+                  <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> ${pinBtnHtml}</td>
+                  <td class="font-bold">
+                    ${esc(u.nama_pihak || '-')}
+                    ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+                  </td>
+                  <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
+                  <td>${esc(u.tgl_expired || '-')}</td>
+                  <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
+                  <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
+                  <td class="num" style="white-space:nowrap;">
+                    <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti ke akun Netflix lain (Replace)"><i data-lucide="repeat"></i> Ganti</button>
+                    <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}" title="Refund Customer & kosongkan slot"><i data-lucide="undo-2"></i></button>
+                    <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
+                    ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
+                    <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+                  </td>
+                </tr>
+              `;
+            });
+          }
         }
+
+        // User aktif / expired-pending di email ini yang nama profilnya tidak cocok 1..5
+        const unmatched = [...expiredPendingForEmail, ...(akunState.onlyNeedPin ? [] : activeForEmail)].filter(u => !matchedIds.has(u.id));
+        unmatched.forEach(u => {
+          const isExpRow = u.status === 'Kedaluwarsa';
+          const stCls = isExpRow ? 'terracotta' : (u.status === 'Aktif' ? 'sage' : 'butter');
+          rowsHtml += `
+            <tr class="${accRowCls}${isExpRow ? ' nf-expired-alert' : ''}">
+              <td><span class="prof-pill p-other">?</span> <span class="badge-pill butter">${esc(u.profile || 'Tanpa Profil')}</span></td>
+              <td class="font-bold">
+                ${esc(u.nama_pihak || '-')}
+                ${isExpRow ? ` <span class="badge-pill terracotta">EXPIRED ${Math.abs(u.sisaHari)}h lalu</span>` : ''}
+                ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+              </td>
+              <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
+              <td>${esc(u.tgl_expired || '-')}</td>
+              <td><span class="badge-pill ${stCls}">${isExpRow ? 'Belum Beres' : `Sisa ${u.sisaHari}h`}</span></td>
+              <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
+              <td class="num" style="white-space:nowrap;">
+                ${isExpRow
+                  ? `<button type="button" class="btn-chip sage" data-ak-act="mark-cleared" data-txid="${u.id}"><i data-lucide="check"></i> Beres</button>`
+                  : `<button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}"><i data-lucide="repeat"></i> Ganti</button>
+                     <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}"><i data-lucide="undo-2"></i></button>`}
+                <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}"><i data-lucide="bell-ring"></i></button>
+                <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+              </td>
+            </tr>
+          `;
+        });
+      });
+
+      if (!rowsHtml) {
+        rowsHtml = `<tr><td colspan="7" class="empty-cell">${akunState.onlyNeedPin
+          ? 'Mantap! Tidak ada customer kedaluwarsa yang menunggu ganti PIN.'
+          : 'Belum ada Email Induk di tabel <code>master_netflix</code>. Klik <b>+ Akun Induk Netflix</b> atau klik "Daftarkan ke Master" pada daftar email terdeteksi di bawah.'}</td></tr>`;
       }
 
-      // User aktif / expired-pending di email ini yang nama profilnya tidak cocok 1..5
-      const unmatched = [...expiredPendingForEmail, ...(akunState.onlyNeedPin ? [] : activeForEmail)].filter(u => !matchedIds.has(u.id));
-      unmatched.forEach(u => {
-        const isExpRow = u.status === 'Kedaluwarsa';
-        const stCls = isExpRow ? 'terracotta' : (u.status === 'Aktif' ? 'sage' : 'butter');
-        rowsHtml += `
-          <tr class="nf-prof-other${isExpRow ? ' nf-expired-alert' : ''}">
-            <td><span class="prof-pill p-other">?</span> <span class="badge-pill butter">${esc(u.profile || 'Tanpa Profil')}</span></td>
-            <td class="font-bold">
-              ${esc(u.nama_pihak || '-')}
-              ${isExpRow ? ` <span class="badge-pill terracotta">EXPIRED ${Math.abs(u.sisaHari)}h lalu</span>` : ''}
-              ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
-            </td>
-            <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
-            <td>${esc(u.tgl_expired || '-')}</td>
-            <td><span class="badge-pill ${stCls}">${isExpRow ? 'Belum Beres' : `Sisa ${u.sisaHari}h`}</span></td>
-            <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
-            <td class="num" style="white-space:nowrap;">
-              ${isExpRow
-                ? `<button type="button" class="btn-chip sage" data-ak-act="mark-cleared" data-txid="${u.id}"><i data-lucide="check"></i> Beres</button>`
-                : `<button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}"><i data-lucide="repeat"></i> Ganti</button>
-                   <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}"><i data-lucide="undo-2"></i></button>`}
-              <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}"><i data-lucide="bell-ring"></i></button>
-              <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
-            </td>
-          </tr>
-        `;
-      });
-    });
-
-    if (!rowsHtml) {
-      rowsHtml = `<tr><td colspan="7" class="empty-cell">${akunState.onlyNeedPin
-        ? 'Mantap! Tidak ada customer kedaluwarsa yang menunggu ganti PIN.'
-        : 'Belum ada Email Induk di tabel <code>master_netflix</code>. Klik <b>+ Akun Induk Netflix</b> atau klik "Daftarkan ke Master" pada daftar email terdeteksi di bawah.'}</td></tr>`;
+      detailTableHtml = `
+        <div class="table-scroll">
+          <table class="clay-table dense">
+            <thead>
+              <tr>
+                <th>Profil &amp; PIN (Klik PIN untuk Ganti)</th>
+                <th>Customer</th>
+                <th>Paket</th>
+                <th>Tgl Expired</th>
+                <th>Status</th>
+                <th>No WA</th>
+                <th class="num">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
     }
 
     const unregHtml = unregisteredList.length ? `
@@ -636,35 +940,30 @@
 
       <div class="clay-card">
         <div class="filter-bar">
+          <div class="view-switcher" role="group" aria-label="Mode Tampilan Netflix">
+            <button type="button" class="vs-btn ${akunState.nfViewMode === 'detail' ? 'active' : ''}" data-nf-mode="detail">
+              <i data-lucide="list"></i><span>Detail Slot &amp; PIN</span>
+            </button>
+            <button type="button" class="vs-btn ${akunState.nfViewMode === 'pivot' ? 'active' : ''}" data-nf-mode="pivot">
+              <i data-lucide="table-2"></i><span>Rekap Akun &amp; Jenis (Pivot)</span>
+            </button>
+          </div>
           <div class="search-wrap">
             <i data-lucide="search"></i>
-            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari email induk, nama customer, atau nama profil..." />
+            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari email, jenis, profil, customer, atau cara bayar..." />
           </div>
-          <label class="checkbox-row" style="font-size:0.78rem;white-space:nowrap;">
-            <input id="chkOnlyNeedPin" type="checkbox" ${akunState.onlyNeedPin ? 'checked' : ''} />
-            <span>Hanya Expired Belum Ganti PIN</span>
-          </label>
-          <label class="checkbox-row" style="font-size:0.78rem;white-space:nowrap;">
-            <input id="chkShowOldExpired" type="checkbox" ${akunState.showOldExpired ? 'checked' : ''} />
-            <span>Sertakan Expired &gt;14h</span>
-          </label>
+          ${akunState.nfViewMode === 'detail' ? `
+            <label class="checkbox-row" style="font-size:0.78rem;white-space:nowrap;">
+              <input id="chkOnlyNeedPin" type="checkbox" ${akunState.onlyNeedPin ? 'checked' : ''} />
+              <span>Belum Ganti PIN</span>
+            </label>
+            <label class="checkbox-row" style="font-size:0.78rem;white-space:nowrap;">
+              <input id="chkShowOldExpired" type="checkbox" ${akunState.showOldExpired ? 'checked' : ''} />
+              <span>Exp &gt;14h</span>
+            </label>
+          ` : ''}
         </div>
-        <div class="table-scroll">
-          <table class="clay-table dense">
-            <thead>
-              <tr>
-                <th>Profil &amp; PIN (Klik PIN untuk Ganti)</th>
-                <th>Customer</th>
-                <th>Paket</th>
-                <th>Tgl Expired</th>
-                <th>Status</th>
-                <th>No WA</th>
-                <th class="num">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </div>
+        ${akunState.nfViewMode === 'pivot' ? buildNetflixPivotHtml(masters, netflixSlots, esc) : detailTableHtml}
       </div>
       ${unregHtml}
     `;
@@ -690,11 +989,10 @@
       const slotsForM = allSlots.filter(s => String(s.nama_produk || '').trim().toLowerCase() === pk && String(s.email_akun || '').trim().toLowerCase() === ek);
       if (akunState.onlyNeedPin && !slotsForM.some(isPendingExpired)) return false;
       if (!q) return true;
-      const hay = (m.produk + ' ' + m.email_akun + ' ' + slotsForM.map(s => s.nama_pihak).join(' ')).toLowerCase();
+      const hay = `${m.produk} ${m.email_akun} ${m.asal_nomor || ''} ${m.sumber_nomor || ''} ${m.cara_bayar || ''} ${m.catatan || ''} ${slotsForM.map(s => s.nama_pihak).join(' ')}`.toLowerCase();
       return hay.includes(q);
     });
 
-    // Deteksi otomatis akun aktif VIDIO / WE TV / MAXSTREAM / VISION+ yang belum didaftarkan di Akun Sendiri
     const unregMap = {};
     const autoDetectProds = new Set(['VIDIO', 'WE TV', 'MAXSTREAM', 'VISION+']);
     allSlots.filter(s => s.status !== 'Kedaluwarsa' && s.email_akun && autoDetectProds.has(String(s.nama_produk || '').trim().toUpperCase())).forEach(s => {
@@ -737,17 +1035,24 @@
       const selisihBep = omzetSiklus - modal;
       const isBep = selisihBep >= 0;
       const labaCash = omzetTotal - (modalTotal || modal);
-      const colorIdx = (idx % 5) + 1;
+      const accColor = (idx % 6) + 1;
+      const accHeadCls = `nf-acc-head-${accColor}`;
+      const accRowCls = `nf-acc-row-${accColor}`;
+      const payLabel = String(m.cara_bayar || '').trim() || String(m.catatan || '').trim();
+      const hasOrigin = Boolean((m.asal_nomor && m.asal_nomor.trim()) || (m.sumber_nomor && m.sumber_nomor.trim()));
 
       rowsHtml += `
-        <tr class="nf-group-row">
+        <tr class="nf-group-row ${accHeadCls}">
           <td colspan="6">
             <div class="nf-head-flex">
-              <div>
-                <span class="prof-pill p-${colorIdx}" style="width:auto;padding:0 8px;">${esc(m.produk)}</span>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                <span class="prof-pill p-${((idx % 5) + 1)}" style="width:auto;padding:0 8px;">${esc(m.produk)}</span>
                 <strong class="sensitive-value">${esc(m.email_akun)}</strong>
-                ${m.password ? `<small class="muted sensitive-value" style="margin-left:6px;">Pass: ${esc(m.password)}</small>` : ''}
-                <span class="badge-pill ${activeForM.length > maxCap ? 'terracotta' : 'sage'}" style="margin-left:6px;">${activeForM.length}/${maxCap} user</span>
+                ${m.password ? `<small class="muted sensitive-value">Pass: ${esc(m.password)}</small>` : ''}
+                <span class="badge-pill ${activeForM.length > maxCap ? 'terracotta' : 'sage'}">${activeForM.length}/${maxCap} user</span>
+                ${hasOrigin ? `<span class="badge-pill origin-badge sensitive-value" title="Asal Usul Nomor HP Pembelian"><i data-lucide="smartphone"></i> Asal No: ${esc(m.asal_nomor || '-')}${m.sumber_nomor ? ' (' + esc(m.sumber_nomor) + ')' : ''}</span>` : ''}
+                ${payLabel ? `<span class="badge-pill pay-badge" title="Cara Pembayaran Akun"><i data-lucide="credit-card"></i> ${esc(payLabel)}</span>` : ''}
+                ${m.cara_bayar && m.catatan && m.catatan !== m.cara_bayar ? `<span class="tag-chip">${esc(m.catatan)}</span>` : ''}
                 ${dueInfo.badgeText ? `<span class="badge-pill ${dueInfo.badgeClass}">${esc(dueInfo.badgeText)}</span>` : ''}
                 ${expPendingForM.length > 0 ? `<span class="badge-pill terracotta">${expPendingForM.length} Exp Belum Beres</span>` : ''}
               </div>
@@ -765,11 +1070,10 @@
         </tr>
       `;
 
-      // Baris Expired Belum Beres
       expPendingForM.forEach(u => {
         const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
         rowsHtml += `
-          <tr class="nf-prof-${colorIdx} nf-expired-alert">
+          <tr class="${accRowCls} nf-expired-alert">
             <td class="font-bold">
               ${esc(u.nama_pihak || '-')}
               <span class="badge-pill terracotta">EXPIRED ${Math.abs(u.sisaHari)}h lalu</span>
@@ -790,7 +1094,7 @@
 
       if (activeForM.length === 0 && !akunState.onlyNeedPin) {
         rowsHtml += `
-          <tr class="nf-prof-${colorIdx} nf-slot-empty">
+          <tr class="${accRowCls} nf-slot-empty">
             <td colspan="5"><span class="badge-pill sage">Belum ada customer aktif — Siap dijual</span></td>
             <td class="num">
               <button type="button" class="btn-chip maroon" data-ak-act="fill-other-slot" data-mid="${esc(m.id)}"><i data-lucide="plus"></i> Isi User</button>
@@ -802,7 +1106,7 @@
           const stCls = u.status === 'Aktif' ? 'sage' : 'butter';
           const waLink = u.no_wa ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(buildReminderText(u))}` : '';
           rowsHtml += `
-            <tr class="nf-prof-${colorIdx}">
+            <tr class="${accRowCls}">
               <td class="font-bold">
                 ${esc(u.nama_pihak || '-')}
                 ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
@@ -825,7 +1129,7 @@
     });
 
     if (!rowsHtml) {
-      rowsHtml = `<tr><td colspan="6" class="empty-cell">Belum ada Akun Induk Sendiri (<b>VIDIO, WE TV, MAXSTREAM, VISION+</b>) yang didaftarkan. Klik <b>+ Akun Induk Lain</b> di kanan atas untuk mulai memantau kapasitas, siklus &amp; BEP.</td></tr>`;
+      rowsHtml = `<tr><td colspan="6" class="empty-cell">Belum ada Akun Induk Sendiri (<b>VIDIO, WE TV, MAXSTREAM, VISION+</b>) yang didaftarkan. Klik <b>+ Akun Induk Lain</b> di kanan atas untuk melacak asal nomor HP, cara bayar, siklus &amp; BEP.</td></tr>`;
     }
 
     const unregHtml = unregList.length ? `
@@ -861,7 +1165,7 @@
         <div class="filter-bar">
           <div class="search-wrap">
             <i data-lucide="search"></i>
-            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari produk (Vidio, WeTV, Maxstream, Vision+), email, atau customer..." />
+            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari produk, email, asal nomor HP, sumber nomor, cara bayar, atau customer..." />
           </div>
           <label class="checkbox-row" style="font-size:0.78rem;white-space:nowrap;">
             <input id="chkShowOldExpired" type="checkbox" ${akunState.showOldExpired ? 'checked' : ''} />
@@ -902,7 +1206,7 @@
       }
 
       if (q) {
-        const hay = `${s.nama_pihak} ${s.nama_produk} ${s.email_akun} ${s.no_wa} ${s.supplierLastName || ''}`.toLowerCase();
+        const hay = `${s.nama_pihak} ${s.nama_produk} ${s.email_akun} ${s.no_wa} ${s.metode_bayar || ''} ${s.supplierLastName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -927,7 +1231,7 @@
         <div class="filter-bar">
           <div class="search-wrap">
             <i data-lucide="search"></i>
-            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari produk, customer, supplier, email/no HP akun..." />
+            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari produk, customer, supplier, metode bayar, email/no HP akun..." />
           </div>
           <select id="akunStatusSel" class="clay-select">
             <option value="ALL" ${akunState.statusFilter === 'ALL' ? 'selected' : ''}>Semua Status</option>
@@ -946,7 +1250,7 @@
                 <th>Produk</th>
                 <th>Customer</th>
                 <th>Email / ID Akun &amp; Pass</th>
-                <th>Exp Customer</th>
+                <th>Exp Customer &amp; Bayar</th>
                 <th>Exp Supplier (Dual-Expiry)</th>
                 <th>Modal Stok</th>
                 <th class="num">Aksi</th>
@@ -982,6 +1286,7 @@
                     <td>
                       <div class="font-bold">${esc(a.tgl_expired || '-')}</div>
                       <span class="badge-pill ${stCls}">${esc(a.status)} (${sisaTxt})</span>
+                      ${a.metode_bayar && a.metode_bayar !== '-' ? `<div style="margin-top:2px;"><small class="muted">Bayar: ${esc(a.metode_bayar)}</small></div>` : ''}
                     </td>
                     <td>
                       <div class="font-bold">${esc(a.supplierExp || '-')}</div>
@@ -1174,12 +1479,31 @@
                 </select>
               </div>
               <div class="field-group">
-                <label for="mlEmail">Email / No. HP Akun</label>
+                <label for="mlEmail">Email / ID Login (Setelah Ditautkan)</label>
                 <input id="mlEmail" type="text" value="${esc(m.email_akun || '')}" placeholder="email@domain.com / 08xxx" required />
               </div>
               <div class="field-group">
                 <label for="mlPass">Password / Login</label>
                 <input id="mlPass" type="text" value="${esc(m.password || '')}" placeholder="Password / OTP" />
+              </div>
+            </div>
+
+            <!-- BLOK ASAL USUL NOMOR HP & PEMBAYARAN -->
+            <div style="padding:10px 12px;border-radius:10px;background:var(--bg-subtle);border:1px solid var(--border);margin-bottom:10px;">
+              <div style="font-size:0.75rem;font-weight:700;color:var(--maroon);margin-bottom:8px;">Asal Usul Nomor HP &amp; Pembayaran Akun</div>
+              <div class="form-grid-3">
+                <div class="field-group">
+                  <label for="mlAsalNomor">Nomor HP Asal (Saat Beli/Daftar)</label>
+                  <input id="mlAsalNomor" type="text" value="${esc(m.asal_nomor || '')}" placeholder="Mis. 081234567890" />
+                </div>
+                <div class="field-group">
+                  <label for="mlSumberNomor">Pemilik / Operator / Sumber Nomor</label>
+                  <input id="mlSumberNomor" type="text" value="${esc(m.sumber_nomor || '')}" placeholder="Mis. Telkomsel Geri / XL Ibu / Nokos" />
+                </div>
+                <div class="field-group">
+                  <label for="mlCaraBayar">Cara Pembayaran Akun</label>
+                  <input id="mlCaraBayar" type="text" list="dlPayMethods" value="${esc(m.cara_bayar || '')}" placeholder="Mis. Pulsa / Kantong Kookies Store" />
+                </div>
               </div>
             </div>
 
@@ -1211,10 +1535,14 @@
                 </select>
               </div>
               <div class="field-group">
-                <label for="mlCat">Catatan</label>
+                <label for="mlCat">Catatan Tambahan</label>
                 <input id="mlCat" type="text" value="${esc(m.catatan || '')}" placeholder="Mis. Paket Platinum / Max 2 device" />
               </div>
             </div>
+
+            <datalist id="dlPayMethods">
+              ${PAY_SUGGESTIONS.map(p => `<option value="${esc(p)}"></option>`).join('')}
+            </datalist>
 
             <div class="modal-foot">
               <button type="button" class="btn-pill" id="btnCancelMl">Batal</button>
@@ -1241,6 +1569,9 @@
         produk: document.getElementById('mlProd').value.trim().toUpperCase(),
         email_akun: document.getElementById('mlEmail').value.trim(),
         password: document.getElementById('mlPass').value.trim(),
+        asal_nomor: document.getElementById('mlAsalNomor').value.trim(),
+        sumber_nomor: document.getElementById('mlSumberNomor').value.trim(),
+        cara_bayar: document.getElementById('mlCaraBayar').value.trim(),
         tgl_mulai_siklus: document.getElementById('mlMulai').value || '',
         tgl_exp_induk: document.getElementById('mlExp').value || '',
         modal_siklus: Math.round(Number(document.getElementById('mlModal').value) || 0),
@@ -1288,6 +1619,7 @@
     const esc = KookieApp.escapeHtml;
     const today = KookieApp.todayISO();
     const defaultExp = KookieApp.calcExpiredDate(today, '1 Bulan');
+    const payInfo = getMasterPayInfo(m);
 
     const root = document.getElementById('modalRoot');
     root.innerHTML = `
@@ -1342,10 +1674,20 @@
               </div>
             `).join('')}
 
-            <div class="field-group" style="margin-top:8px;">
-              <label for="nfCat">Catatan</label>
-              <input id="nfCat" type="text" value="${esc(m.catatan || '')}" placeholder="Mis. Bayar via Bank Jago" />
+            <div class="form-grid-2" style="margin-top:8px;">
+              <div class="field-group">
+                <label for="nfCaraBayar">Cara Pembayaran Akun (Tampil di Tabel)</label>
+                <input id="nfCaraBayar" type="text" list="dlNfPay" value="${esc(payInfo.caraBayar || '')}" placeholder="Mis. Jago - Kantong Kookies Store / Auto-debit Jago" />
+              </div>
+              <div class="field-group">
+                <label for="nfCat">Catatan Tambahan</label>
+                <input id="nfCat" type="text" value="${esc(m.catatan || '')}" placeholder="Mis. Tagihan tgl 5 tiap bulan" />
+              </div>
             </div>
+
+            <datalist id="dlNfPay">
+              ${PAY_SUGGESTIONS.map(p => `<option value="${esc(p)}"></option>`).join('')}
+            </datalist>
 
             <div class="modal-foot">
               <button type="button" class="btn-pill" id="btnCancelNf">Batal</button>
@@ -1367,8 +1709,10 @@
       btn.disabled = true;
       btn.textContent = 'Menyimpan...';
 
+      const emailVal = document.getElementById('nfEmail').value.trim();
+      const caraBayarVal = document.getElementById('nfCaraBayar').value.trim();
       const payload = {
-        email_akun: document.getElementById('nfEmail').value.trim(),
+        email_akun: emailVal,
         password: document.getElementById('nfPass').value.trim(),
         tgl_mulai_siklus: document.getElementById('nfMulai').value || null,
         tgl_exp_induk: document.getElementById('nfExp').value || null,
@@ -1391,8 +1735,15 @@
           const { error } = await KookieApp.sb.from('master_netflix').upsert([payload], { onConflict: 'email_akun' });
           if (error) throw error;
         }
+
+        // Simpan Cara Pembayaran ke pengaturan.master_meta (tanpa perlu ALTER TABLE)
+        const nextMeta = Object.assign({}, KookieApp.store.masterMeta || {});
+        const ek = emailVal.toLowerCase();
+        nextMeta[ek] = Object.assign({}, nextMeta[ek] || {}, { cara_bayar: caraBayarVal });
+        await KookieApp.savePengaturanKey('master_meta', nextMeta);
+
         close();
-        KookieApp.showToast('Master Netflix tersimpan!');
+        KookieApp.showToast('Master Netflix & cara pembayaran tersimpan!');
         await KookieApp.syncAllData(true);
       } catch (err) {
         KookieApp.showToast('Gagal menyimpan Master Netflix: ' + err.message);

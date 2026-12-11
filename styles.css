@@ -1179,3 +1179,92 @@ body.privacy-on .sensitive-value:hover {
 .clay-table tr.nf-expired-alert:hover td {
   background: #FFE5DC !important;
 }
+
+/* ==================== v3.6: 1 AKUN = 1 WARNA + PIVOT + BADGE BAYAR & ASAL NOMOR ==================== */
+.clay-table tr.nf-acc-head-1 td { background: #F5DCE0 !important; border-left: 5px solid #9B3B48; }
+.clay-table tr.nf-acc-row-1 td { background: #FDF4F6; }
+.clay-table tr.nf-acc-row-1:hover td { background: #F9E7EB; }
+.clay-table tr.nf-acc-row-1 td:first-child { border-left: 5px solid #B55460; }
+
+.clay-table tr.nf-acc-head-2 td { background: #DCEBD6 !important; border-left: 5px solid #48663D; }
+.clay-table tr.nf-acc-row-2 td { background: #F2F8EF; }
+.clay-table tr.nf-acc-row-2:hover td { background: #E5F1DF; }
+.clay-table tr.nf-acc-row-2 td:first-child { border-left: 5px solid #5E7852; }
+
+.clay-table tr.nf-acc-head-3 td { background: #F8E8BC !important; border-left: 5px solid #B37E10; }
+.clay-table tr.nf-acc-row-3 td { background: #FEF9EA; }
+.clay-table tr.nf-acc-row-3:hover td { background: #FBF0D2; }
+.clay-table tr.nf-acc-row-3 td:first-child { border-left: 5px solid #D19A21; }
+
+.clay-table tr.nf-acc-head-4 td { background: #D7E9F8 !important; border-left: 5px solid #35699E; }
+.clay-table tr.nf-acc-row-4 td { background: #F0F7FD; }
+.clay-table tr.nf-acc-row-4:hover td { background: #E0EFFB; }
+.clay-table tr.nf-acc-row-4 td:first-child { border-left: 5px solid #4A7FB5; }
+
+.clay-table tr.nf-acc-head-5 td { background: #E6DAF7 !important; border-left: 5px solid #6B449C; }
+.clay-table tr.nf-acc-row-5 td { background: #F7F2FC; }
+.clay-table tr.nf-acc-row-5:hover td { background: #ECE2F9; }
+.clay-table tr.nf-acc-row-5 td:first-child { border-left: 5px solid #825BB3; }
+
+.clay-table tr.nf-acc-head-6 td { background: #D5ECE9 !important; border-left: 5px solid #2E7A72; }
+.clay-table tr.nf-acc-row-6 td { background: #F0F9F8; }
+.clay-table tr.nf-acc-row-6:hover td { background: #E0F2F0; }
+.clay-table tr.nf-acc-row-6 td:first-child { border-left: 5px solid #3E9188; }
+
+.badge-pill.pay-badge {
+  background: #FFFDF8;
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.badge-pill.pay-badge svg,
+.badge-pill.origin-badge svg {
+  width: 12px;
+  height: 12px;
+}
+.badge-pill.origin-badge {
+  background: #EDF4FC;
+  color: #26527E;
+  border: 1px solid #C0D8F0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Pivot Kontrol per Akun & Jenis */
+.pivot-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.nf-pivot-table tr.nf-pivot-email-start td {
+  border-top: 2px solid var(--border-strong);
+}
+.pivot-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  margin-right: 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: #FFF;
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.pivot-toggle-btn:hover {
+  background: var(--maroon);
+  color: #FFF;
+  border-color: var(--maroon);
+}

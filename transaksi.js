@@ -184,7 +184,7 @@
                 const isPiutang = KookieApp.isPiutangMethod(t.metode_bayar);
                 const badgeCls = katLow === 'order' || katLow === 'renewal' || katLow === 'jualan ibu intan' || katLow === 'refund supplier'
                   ? 'sage'
-                  : (katLow === 'settlement qris' ? 'butter' : (katLow === 'stock' || katLow === 'hutang ibu intan' || katLow === 'refund customer' ? 'terracotta' : ''));
+                  : (katLow === 'settlement qris' || katLow === 'pindah kantong jago' ? 'butter' : (katLow === 'stock' || katLow === 'hutang ibu intan' || katLow === 'refund customer' ? 'terracotta' : ''));
                 const akunDetail = t.email_akun
                   ? `<div class="muted sensitive-value" style="font-size:0.72rem;">${esc(t.email_akun)}${t.profile && t.profile !== '-' ? ' &bull; ' + esc(t.profile) : ''}</div>`
                   : '';
