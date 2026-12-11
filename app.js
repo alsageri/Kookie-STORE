@@ -550,15 +550,26 @@ window.KookieApp = {
 
     // 1. Kumpulkan riwayat belanja Stock per (email_akun + nama_produk) untuk Dual-Expiry Non-Netflix
     const stockByEmailProd = {};
+    // 2. Kumpulkan riwayat Replace per (customer + produk) agar kita tahu apakah akun lama digantikan akun baru
+    const replacesByCustProd = {};
+
     txs.forEach(t => {
-      if (String(t.kategori_transaksi || '').toLowerCase() !== 'stock') return;
-      if (String(t.nama_produk || '').toUpperCase() === 'NETFLIX') return;
+      const katLow = String(t.kategori_transaksi || '').toLowerCase();
       const em = String(t.email_akun || '').trim().toLowerCase();
       const pr = String(t.nama_produk || '').trim().toLowerCase();
-      if (!em) return;
-      const skey = `${em}|${pr}`;
-      if (!stockByEmailProd[skey]) stockByEmailProd[skey] = [];
-      stockByEmailProd[skey].push(t);
+      const cust = String(t.nama_pihak || '').trim().toLowerCase();
+
+      if (katLow === 'stock' && pr !== 'netflix' && em) {
+        const skey = `${em}|${pr}`;
+        if (!stockByEmailProd[skey]) stockByEmailProd[skey] = [];
+        stockByEmailProd[skey].push(t);
+      }
+
+      if (katLow === 'replace' && cust) {
+        const rkey = `${cust}|${pr}`;
+        if (!replacesByCustProd[rkey]) replacesByCustProd[rkey] = [];
+        replacesByCustProd[rkey].push(t);
+      }
     });
 
     const shiftISODays = (iso, days) => {
@@ -569,24 +580,53 @@ window.KookieApp = {
       return this.toISODate(d);
     };
 
-    // 2. Ambil transaksi langganan terakhir (txs sudah urut terbaru di atas)
+    // 3. Ambil transaksi langganan terakhir (txs sudah urut terbaru di atas)
     const latestMap = {};
     txs.forEach(t => {
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
       if (katLow !== 'order' && katLow !== 'renewal' && katLow !== 'replace') return;
       if (!t.email_akun && !t.tgl_expired) return;
 
-      const key = [
-        String(t.email_akun || '').trim().toLowerCase(),
-        String(t.profile || '-').trim().toLowerCase(),
-        String(t.nama_pihak || '').trim().toLowerCase(),
-        String(t.nama_produk || '').trim().toLowerCase()
-      ].join('|');
+      const isNetflix = String(t.nama_produk || '').toUpperCase() === 'NETFLIX';
+      const cust = String(t.nama_pihak || '').trim().toLowerCase();
+      const pr = String(t.nama_produk || '').trim().toLowerCase();
+      const em = String(t.email_akun || '').trim().toLowerCase();
+      const prof = String(t.profile || '-').trim().toLowerCase();
+
+      // Untuk Replace: catat sebagai penggantian akun untuk customer & produk tersebut
+      if (katLow === 'replace') {
+        const rkey = `${cust}|${pr}`;
+        if (!replacesByCustProd[rkey]) replacesByCustProd[rkey] = [];
+        if (!replacesByCustProd[rkey].some(x => Number(x.id) === Number(t.id))) {
+          replacesByCustProd[rkey].push(t);
+        }
+      }
+
+      // Kunci unik slot: untuk Netflix pakai email+profil+pihak+produk, untuk Non-Netflix pakai email+pihak+produk
+      const key = isNetflix
+        ? `${em}|${prof}|${cust}|${pr}`
+        : `${em}|${cust}|${pr}`;
 
       if (!latestMap[key]) {
+        // Cek apakah ada transaksi Replace setelah transaksi ini untuk customer & produk yang sama
+        const custReps = replacesByCustProd[`${cust}|${pr}`] || [];
+        const newerReplace = custReps.find(rep => {
+          const sameOrNewerDate = String(rep.tanggal || '') > String(t.tanggal || '') ||
+            (String(rep.tanggal || '') === String(t.tanggal || '') && Number(rep.id) > Number(t.id));
+          const differentAccount = String(rep.email_akun || '').trim().toLowerCase() !== em ||
+            (isNetflix && String(rep.profile || '-').trim().toLowerCase() !== prof);
+          return sameOrNewerDate && differentAccount;
+        });
+
         let sisaHari = -999;
         let status = 'Kedaluwarsa';
-        if (t.tgl_expired) {
+        let wasReplaced = false;
+
+        if (newerReplace && katLow !== 'replace') {
+          // Akun lama sudah digantikan ke akun baru -> tandai Terganti/Nonaktif agar tidak menumpuk sebagai slot aktif ganda
+          wasReplaced = true;
+          status = 'Kedaluwarsa';
+        } else if (t.tgl_expired) {
           const exp = new Date(t.tgl_expired + 'T00:00:00');
           if (!isNaN(exp.getTime())) {
             sisaHari = Math.round((exp.getTime() - today.getTime()) / 86400000);
@@ -597,7 +637,6 @@ window.KookieApp = {
         }
 
         // Hitung Dual-Expiry Supplier untuk produk Non-Netflix
-        const isNetflix = String(t.nama_produk || '').toUpperCase() === 'NETFLIX';
         let supplierExp = '';
         let supplierSisaHari = -999;
         let supplierLastName = '';
@@ -610,11 +649,7 @@ window.KookieApp = {
         let isPartialSupplier = false;
 
         if (!isNetflix) {
-          const em = String(t.email_akun || '').trim().toLowerCase();
-          const pr = String(t.nama_produk || '').trim().toLowerCase();
           const allStocks = em ? (stockByEmailProd[`${em}|${pr}`] || []) : [];
-
-          // Fokuskan stok pada siklus order ini (mulai H-7 tanggal order), fallback ke semua stok email tsb
           const cutoff = shiftISODays(t.tanggal, -7);
           const cycleStocks = cutoff ? allStocks.filter(st => !st.tanggal || st.tanggal >= cutoff) : allStocks;
           const usedStocks = cycleStocks.length > 0 ? cycleStocks : allStocks;
@@ -639,7 +674,7 @@ window.KookieApp = {
           }
 
           if (status === 'Kedaluwarsa') {
-            supplierStatus = supplierStockCount > 0 ? 'Selesai' : '-';
+            supplierStatus = wasReplaced ? 'Digantikan Akun Baru' : (supplierStockCount > 0 ? 'Selesai' : '-');
             supplierBadge = '';
           } else if (!em) {
             supplierStatus = 'Tanpa Email';
@@ -655,7 +690,6 @@ window.KookieApp = {
             supplierStatus = 'Terpenuhi Penuh';
             supplierBadge = 'sage';
           } else {
-            // Exp Supplier lebih cepat dari Exp Customer (pembelian bertahap 3/6 bulan)
             isPartialSupplier = true;
             if (supplierSisaHari < 0) {
               supplierStatus = `Stok Supp Habis (${Math.abs(supplierSisaHari)}h)!`;
@@ -676,6 +710,9 @@ window.KookieApp = {
           ...t,
           sisaHari,
           status,
+          wasReplaced,
+          replacedByEmail: newerReplace ? (newerReplace.email_akun || '') : '',
+          replacedByProfile: newerReplace ? (newerReplace.profile || '') : '',
           supplierExp,
           supplierSisaHari,
           supplierLastName,

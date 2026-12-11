@@ -146,6 +146,23 @@
           metode_bayar: 'Bank Jago',
           catatan: `Stok lanjutan ${tx.nama_pihak || ''} (Exp Cust: ${tx.tgl_expired || '-'})`
         });
+      } else if (act === 'replace-acc') {
+        const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
+        if (!tx) return;
+        const oldRef = `${tx.email_akun || '-'}${tx.profile && tx.profile !== '-' ? ' (' + tx.profile + ')' : ''}`;
+        window.KookieTx && window.KookieTx.openCreate({
+          kategori_transaksi: 'Replace',
+          nama_pihak: tx.nama_pihak,
+          no_wa: tx.no_wa,
+          nama_produk: tx.nama_produk || 'NETFLIX',
+          jenis_akun: tx.jenis_akun || 'Sharing Copper',
+          durasi: tx.durasi && tx.durasi !== '-' ? tx.durasi : '1 Bulan',
+          tgl_expired: tx.tgl_expired || '',
+          nominal: 0,
+          arus_kas: 'Keluar',
+          metode_bayar: 'Bank Jago',
+          catatan: `Ganti akun dari ${oldRef} (${tx.kode})`
+        });
       } else if (act === 'remind' || act === 'renew') {
         const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
         if (!tx) return;
@@ -286,6 +303,7 @@
                 <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
                 <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
                 <td class="num" style="white-space:nowrap;">
+                  <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti ke akun Netflix lain (Replace)"><i data-lucide="repeat"></i> Ganti Akun</button>
                   <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
                   ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
                   <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
@@ -309,6 +327,7 @@
             <td><span class="badge-pill ${stCls}">Sisa ${u.sisaHari}h</span></td>
             <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
             <td class="num">
+              <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti ke akun Netflix lain (Replace)"><i data-lucide="repeat"></i> Ganti Akun</button>
               <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}"><i data-lucide="bell-ring"></i></button>
               <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
             </td>

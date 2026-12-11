@@ -18,13 +18,14 @@
     kategori: 'ALL',
     produk: 'ALL',
     metode: 'ALL',
+    sortBy: 'tanggal_desc',
     search: '',
     page: 1,
     pageSize: 50
   };
 
   function getFilteredTransactions() {
-    return (KookieApp.store.transaksi || []).filter(t => {
+    const list = (KookieApp.store.transaksi || []).filter(t => {
       const tgl = String(t.tanggal || '');
       const y = tgl.length >= 4 ? Number(tgl.slice(0, 4)) : 0;
       const m = tgl.length >= 7 ? Number(tgl.slice(5, 7)) : 0;
@@ -40,6 +41,42 @@
       }
       return true;
     });
+
+    const cmpStr = (a, b) => String(a || '').localeCompare(String(b || ''), 'id', { sensitivity: 'base' });
+    const cmpDateAsc = (a, b) => {
+      const d = String(a.tanggal || '').localeCompare(String(b.tanggal || ''));
+      return d !== 0 ? d : (Number(a.id) - Number(b.id));
+    };
+
+    list.sort((a, b) => {
+      switch (txState.sortBy) {
+        case 'tanggal_asc':
+          return cmpDateAsc(a, b);
+        case 'expired_asc': {
+          const ea = a.tgl_expired || '9999-12-31';
+          const eb = b.tgl_expired || '9999-12-31';
+          return ea !== eb ? ea.localeCompare(eb) : -cmpDateAsc(a, b);
+        }
+        case 'expired_desc': {
+          const ea = a.tgl_expired || '0000-01-01';
+          const eb = b.tgl_expired || '0000-01-01';
+          return ea !== eb ? eb.localeCompare(ea) : -cmpDateAsc(a, b);
+        }
+        case 'nominal_desc':
+          return (Number(b.nominal) || 0) - (Number(a.nominal) || 0) || -cmpDateAsc(a, b);
+        case 'nominal_asc':
+          return (Number(a.nominal) || 0) - (Number(b.nominal) || 0) || -cmpDateAsc(a, b);
+        case 'nama_asc':
+          return cmpStr(a.nama_pihak, b.nama_pihak) || -cmpDateAsc(a, b);
+        case 'produk_asc':
+          return cmpStr(a.nama_produk, b.nama_produk) || -cmpDateAsc(a, b);
+        case 'tanggal_desc':
+        default:
+          return -cmpDateAsc(a, b);
+      }
+    });
+
+    return list;
   }
 
   function renderTransaksi() {
@@ -97,6 +134,16 @@
           <select id="txKat" class="clay-select">${optBuilder(dd.kategori || [], txState.kategori, 'Semua Kategori')}</select>
           <select id="txProd" class="clay-select">${optBuilder(dd.produk || [], txState.produk, 'Semua Produk')}</select>
           <select id="txMetode" class="clay-select">${optBuilder(dd.metode_bayar || [], txState.metode, 'Semua Metode')}</select>
+          <select id="txSort" class="clay-select" aria-label="Urutkan Transaksi">
+            <option value="tanggal_desc" ${txState.sortBy === 'tanggal_desc' ? 'selected' : ''}>Urut: Terbaru Dulu</option>
+            <option value="tanggal_asc" ${txState.sortBy === 'tanggal_asc' ? 'selected' : ''}>Urut: Terlama Dulu</option>
+            <option value="expired_asc" ${txState.sortBy === 'expired_asc' ? 'selected' : ''}>Urut: Expired Terdekat</option>
+            <option value="expired_desc" ${txState.sortBy === 'expired_desc' ? 'selected' : ''}>Urut: Expired Terjauh</option>
+            <option value="nominal_desc" ${txState.sortBy === 'nominal_desc' ? 'selected' : ''}>Urut: Nominal Tertinggi</option>
+            <option value="nominal_asc" ${txState.sortBy === 'nominal_asc' ? 'selected' : ''}>Urut: Nominal Terendah</option>
+            <option value="nama_asc" ${txState.sortBy === 'nama_asc' ? 'selected' : ''}>Urut: Nama A–Z</option>
+            <option value="produk_asc" ${txState.sortBy === 'produk_asc' ? 'selected' : ''}>Urut: Produk A–Z</option>
+          </select>
         </div>
 
         <div class="table-scroll">
@@ -191,6 +238,7 @@
     document.getElementById('txKat').addEventListener('change', (e) => { txState.kategori = e.target.value; txState.page = 1; renderTransaksi(); });
     document.getElementById('txProd').addEventListener('change', (e) => { txState.produk = e.target.value; txState.page = 1; renderTransaksi(); });
     document.getElementById('txMetode').addEventListener('change', (e) => { txState.metode = e.target.value; txState.page = 1; renderTransaksi(); });
+    document.getElementById('txSort').addEventListener('change', (e) => { txState.sortBy = e.target.value; txState.page = 1; renderTransaksi(); });
 
     document.getElementById('txPrev').addEventListener('click', () => { if (txState.page > 1) { txState.page--; renderTransaksi(); } });
     document.getElementById('txNext').addEventListener('click', () => { if (txState.page < totalPages) { txState.page++; renderTransaksi(); } });
@@ -487,7 +535,9 @@
         fArus.value = dm.arus;
         if ([...fMetode.options].some(o => o.value === dm.metode)) fMetode.value = dm.metode;
         if (isIbu && [...fProd.options].some(o => o.value === 'Naskun')) fProd.value = 'Naskun';
-        if (katLow === 'replace' && !fNom.value) fNom.value = 0;
+        if (katLow === 'replace') {
+          fNom.value = 0;
+        }
       }
 
       // Label pihak & tampil/sembunyi WA
@@ -568,8 +618,14 @@
         fExp.value = '';
         return;
       }
+      // Jika Replace dan sudah ada tanggal expired bawaan dari akun lama (prefill), pertahankan dulu kecuali user mengubah Durasi/Tanggal
+      if (katLow === 'replace' && prefill && prefill.tgl_expired && !fExp.dataset.userEdited) {
+        fExp.value = prefill.tgl_expired;
+        return;
+      }
       fExp.value = KookieApp.calcExpiredDate(fTgl.value, fDurasi.value);
     };
+    fExp.addEventListener('input', () => { fExp.dataset.userEdited = '1'; });
 
     fKat.addEventListener('change', () => applyDynamicMode(true));
     fProd.addEventListener('change', () => applyDynamicMode(false));
