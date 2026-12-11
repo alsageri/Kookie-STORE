@@ -1,8 +1,8 @@
 /**
- * KOOKIE STORE HUB v3.0 — MANAJEMEN KAS TERPISAH:
- * 1. Kas Kookie Store (Bank Jago + QRIS Kookies Store Transit + BCA/BSI Geri/Seabank)
- * 2. Kas Ibu / Nasi Kuning (BSI Intan + QRIS Nasi Kuning Transit + Tunai Ibu)
- * Dilengkapi Modal Cairkan QRIS (Settlement) 1-Klik dengan catat otomatis Biaya MDR.
+ * KOOKIE STORE HUB v3.7 — MANAJEMEN KAS TERPISAH & TERPADU:
+ * 1. Kas Kookie Store (3 Kantong Bank Jago terpadu + QRIS Kookies Store Transit + BCA/BSI Geri/Seabank)
+ * 2. Kas Ibu / Nasi Kuning (BSI Intan + QRIS Nasi Kuning Transit + Tunai Ibu + Pindah Dana BSI Intan -> Bank Jago 1-Klik)
+ * Dilengkapi Modal Cairkan QRIS (Settlement), Filter Anti-Piutang, Pencarian Anti-Blur, dan Pagination Mutasi.
  */
 
 (function () {
@@ -15,15 +15,37 @@
     tahun: new Date().getFullYear(),
     bulan: new Date().getMonth() + 1,
     rekening: 'ALL',
-    search: ''
+    search: '',
+    page: 1,
+    pageSize: 50,
+    showAll: false
   };
 
   const ibuState = {
     tahun: new Date().getFullYear(),
     bulan: new Date().getMonth() + 1,
     rekening: 'ALL',
-    search: ''
+    search: '',
+    page: 1,
+    pageSize: 50,
+    showAll: false
   };
+
+  function badgeClassForKategori(kat) {
+    const low = String(kat || '').toLowerCase();
+    if (low === 'order' || low === 'renewal' || low === 'jualan ibu intan' || low === 'refund supplier') return 'sage';
+    if (low === 'settlement qris' || low === 'pindah kantong jago' || low === 'transfer antar kas') return 'butter';
+    if (low === 'stock' || low === 'hutang ibu intan' || low === 'operasional' || low === 'refund customer') return 'terracotta';
+    return '';
+  }
+
+  function jagoPocketBadge(rek) {
+    const low = String(rek || '').toLowerCase();
+    if (low === 'bank jago') return ' <span class="badge-pill maroon">Kantong Utama</span>';
+    if (low === 'jago - kantong kookies store') return ' <span class="badge-pill sage">Modal Putar</span>';
+    if (low === 'jago - kantong tabungan') return ' <span class="badge-pill butter">Tabungan</span>';
+    return '';
+  }
 
   // ==================== 1. MODUL KAS KOOKIE STORE ====================
 
@@ -36,24 +58,37 @@
     const fmt = KookieApp.formatRupiah;
 
     const transitSaldo = d.highlights.saldoTransitKookie;
-    const bankJagoSaldo = d.highlights.saldoBankJago;
+    const jp = d.jagoPockets || {
+      utama: d.highlights.saldoBankJago || 0,
+      modal: d.highlights.saldoJagoModal || 0,
+      tabungan: d.highlights.saldoJagoTabungan || 0,
+      total: d.highlights.saldoJagoTotal || d.highlights.saldoBankJago || 0
+    };
     const totalNonTransit = d.kasKookie.filter(r => !r.isTransit).reduce((s, r) => s + r.saldoAkhir, 0);
 
-    // Filter mutasi khusus rekening Kookie Store
+    // Filter mutasi khusus rekening Kookie Store (tidak mencampur rekening Ibu & tidak memasukkan Piutang Belum Bayar)
+    const qSearch = String(kookieState.search || '').trim().toLowerCase();
     const kookieTxs = (KookieApp.store.transaksi || []).filter(t => {
       if (KookieApp.isIbuAccount(t.metode_bayar)) return false;
+      if (KookieApp.isPiutangMethod(t.metode_bayar)) return false;
+      if (!t.metode_bayar || t.metode_bayar === '-') return false;
       const tgl = String(t.tanggal || '');
       const y = tgl.length >= 4 ? Number(tgl.slice(0, 4)) : 0;
       const m = tgl.length >= 7 ? Number(tgl.slice(5, 7)) : 0;
       if (kookieState.tahun !== 'ALL' && y !== Number(kookieState.tahun)) return false;
       if (kookieState.bulan !== 'ALL' && m !== Number(kookieState.bulan)) return false;
       if (kookieState.rekening !== 'ALL' && String(t.metode_bayar || '').toLowerCase() !== kookieState.rekening.toLowerCase()) return false;
-      if (kookieState.search) {
+      if (qSearch) {
         const hay = `${t.kode} ${t.nama_pihak} ${t.nama_produk} ${t.kategori_transaksi} ${t.metode_bayar} ${t.catatan}`.toLowerCase();
-        if (!hay.includes(kookieState.search.toLowerCase())) return false;
+        if (!hay.includes(qSearch)) return false;
       }
       return true;
     });
+
+    const totalPages = Math.max(1, Math.ceil(kookieTxs.length / kookieState.pageSize));
+    if (kookieState.page > totalPages) kookieState.page = totalPages;
+    const startIdx = kookieState.showAll ? 0 : (kookieState.page - 1) * kookieState.pageSize;
+    const visibleTxs = kookieState.showAll ? kookieTxs : kookieTxs.slice(startIdx, startIdx + kookieState.pageSize);
 
     const bulanOpts = `<option value="ALL" ${kookieState.bulan === 'ALL' ? 'selected' : ''}>Semua Bulan</option>` +
       NAMA_BULAN.slice(1).map((n, i) => `<option value="${i + 1}" ${Number(kookieState.bulan) === i + 1 ? 'selected' : ''}>${n}</option>`).join('');
@@ -66,7 +101,7 @@
       <div class="section-bar">
         <div>
           <div class="dash-greeting">Kas Kookie Store</div>
-          <p class="dash-meta">Rekening utama: <b>Bank Jago</b> &bull; QRIS GoPay Merchant: <b>"Kookies Store"</b></p>
+          <p class="dash-meta">Rekening utama: <b>Bank Jago (3 Kantong)</b> &bull; QRIS GoPay Merchant: <b>"Kookies Store"</b></p>
         </div>
         <div class="controls-row">
           <button type="button" id="btnKookieAddOrder" class="btn-primary sm">
@@ -99,17 +134,65 @@
         </div>
       </div>
 
-      <!-- 3 KPI RINGKAS KOOKIE -->
-      <div class="kpi-grid-3">
-        <div class="kpi-card maroon">
-          <div class="kpi-top"><span class="kpi-label">Saldo Bank Jago (Real)</span><span class="badge-pill maroon">Utama</span></div>
-          <div class="kpi-num sensitive-value">${fmt(bankJagoSaldo)}</div>
-          <div class="kpi-sub">Rekening operasional &amp; tujuan cair QRIS</div>
+      <!-- PANEL TERPADU: MANAJEMEN 3 KANTONG BANK JAGO -->
+      <div id="jagoKantongPanel" class="clay-card jago-pocket-card" style="margin-bottom:14px;">
+        <div class="section-head">
+          <div>
+            <h3 class="section-title">Manajemen 3 Kantong Bank Jago</h3>
+            <p class="section-sub">
+              Total Gabungan Bank Jago: <b class="text-maroon sensitive-value">${fmt(jp.total)}</b>
+              &bull; Pencairan QRIS masuk ke <b>Kantong Utama</b>, akhir bulan dibagi ke <b>Kookies Store</b> &amp; <b>Tabungan</b>
+            </p>
+          </div>
+          <div class="controls-row">
+            <button type="button" id="btnJagoTutupBuku" class="btn-primary sm">
+              <i data-lucide="split"></i><span>Tutup Buku Akhir Bulan</span>
+            </button>
+            <button type="button" id="btnJagoPindah" class="btn-pill">
+              <i data-lucide="arrow-right-left"></i><span>Pindah Kantong</span>
+            </button>
+            <button type="button" id="btnJagoSaldoAwal" class="btn-pill">
+              <i data-lucide="sliders-horizontal"></i><span>Saldo Awal</span>
+            </button>
+          </div>
         </div>
+
+        <div class="kpi-grid-3" style="margin-bottom:0;">
+          <div class="kpi-card maroon" style="margin-bottom:0;">
+            <div class="kpi-top">
+              <span class="kpi-label">1. Kantong Utama (Bank Jago)</span>
+              <span class="badge-pill maroon">Pintu Masuk</span>
+            </div>
+            <div class="kpi-num sensitive-value">${fmt(jp.utama)}</div>
+            <div class="kpi-sub">Pencairan QRIS &amp; hasil penjualan berjalan</div>
+          </div>
+
+          <div class="kpi-card sage" style="margin-bottom:0;">
+            <div class="kpi-top">
+              <span class="kpi-label">2. Kantong Kookies Store</span>
+              <span class="badge-pill sage">Modal Putar</span>
+            </div>
+            <div class="kpi-num sensitive-value">${fmt(jp.modal)}</div>
+            <div class="kpi-sub">Modal awal bulan untuk belanja stok &amp; induk</div>
+          </div>
+
+          <div class="kpi-card butter" style="margin-bottom:0;">
+            <div class="kpi-top">
+              <span class="kpi-label">3. Kantong Tabungan</span>
+              <span class="badge-pill butter">Saving</span>
+            </div>
+            <div class="kpi-num sensitive-value">${fmt(jp.tabungan)}</div>
+            <div class="kpi-sub">Sisa hasil penjualan setelah sisihkan modal</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2 KPI RINGKAS KAS CAIR & BCA (TANPA DUPLIKASI KARTU BANK JAGO) -->
+      <div class="global-grid-2">
         <div class="kpi-card sage">
           <div class="kpi-top"><span class="kpi-label">Total Kas Kookie (Di Bank/Tunai)</span><span class="badge-pill sage">Cair</span></div>
           <div class="kpi-num sensitive-value">${fmt(totalNonTransit)}</div>
-          <div class="kpi-sub">Di luar Transit QRIS (${fmt(transitSaldo)})</div>
+          <div class="kpi-sub">Gabungan 3 Kantong Jago + BCA + BSI Geri + Seabank + Tunai (di luar Transit QRIS ${fmt(transitSaldo)})</div>
         </div>
         <div class="kpi-card butter">
           <div class="kpi-top"><span class="kpi-label">BCA — Dana Bebas</span><span class="badge-pill butter">Terkunci</span></div>
@@ -139,10 +222,11 @@
             </thead>
             <tbody>
               ${d.kasKookie.map(r => `
-                <tr>
+                <tr class="${r.rekening.toLowerCase() === 'bca' ? 'highlight-bca' : ''}">
                   <td class="font-bold">
                     ${esc(r.rekening)}
                     ${r.isTransit ? ' <span class="badge-pill butter">Transit</span>' : ''}
+                    ${jagoPocketBadge(r.rekening)}
                   </td>
                   <td class="num sensitive-value">${fmt(r.saldoAwal)}</td>
                   <td class="num text-sage sensitive-value">${r.masukPeriode ? '+' + fmt(r.masukPeriode) : '-'}</td>
@@ -159,8 +243,8 @@
       <div class="clay-card">
         <div class="section-head">
           <div>
-            <h3 class="section-title">Mutasi Kas Kookie Store (${kookieTxs.length} baris)</h3>
-            <p class="section-sub">Riwayat uang masuk, belanja stok, operasional, dan pencairan QRIS</p>
+            <h3 class="section-title">Mutasi Kas Kookie Store (${kookieTxs.length.toLocaleString('id-ID')} baris)</h3>
+            <p class="section-sub">Riwayat uang masuk, belanja stok, operasional, pindah kantong &amp; pencairan QRIS (tanpa Piutang belum bayar)</p>
           </div>
         </div>
         <div class="filter-bar">
@@ -188,12 +272,12 @@
               </tr>
             </thead>
             <tbody>
-              ${kookieTxs.slice(0, 150).map(t => `
+              ${visibleTxs.map(t => `
                 <tr>
                   <td>${esc(t.tanggal)}</td>
                   <td class="font-bold">${esc(t.kode)}</td>
-                  <td><span class="badge-pill ${t.kategori_transaksi === 'Settlement QRIS' ? 'butter' : ''}">${esc(t.kategori_transaksi)}</span></td>
-                  <td>${esc(t.nama_pihak || '-')}${t.nama_produk ? ` <small class="muted">(${esc(t.nama_produk)})</small>` : ''}</td>
+                  <td><span class="badge-pill ${badgeClassForKategori(t.kategori_transaksi)}">${esc(t.kategori_transaksi)}</span></td>
+                  <td>${esc(t.nama_pihak || '-')}${t.nama_produk && t.nama_produk !== '-' ? ` <small class="muted">(${esc(t.nama_produk)})</small>` : ''}</td>
                   <td>${esc(t.metode_bayar)}</td>
                   <td class="num text-sage font-bold sensitive-value">${t.arus_kas === 'Masuk' ? fmt(t.nominal) : '-'}</td>
                   <td class="num text-terracotta font-bold sensitive-value">${t.arus_kas === 'Keluar' ? fmt(t.nominal) : '-'}</td>
@@ -203,6 +287,25 @@
             </tbody>
           </table>
         </div>
+
+        ${kookieTxs.length > kookieState.pageSize ? `
+          <div class="pagination-bar">
+            <span class="muted">
+              ${kookieState.showAll
+                ? `Menampilkan seluruh <b>${kookieTxs.length.toLocaleString('id-ID')}</b> baris`
+                : `Halaman <b>${kookieState.page}</b> dari <b>${totalPages}</b> (Baris ${startIdx + 1}–${startIdx + visibleTxs.length} dari ${kookieTxs.length.toLocaleString('id-ID')})`}
+            </span>
+            <div class="controls-row">
+              ${!kookieState.showAll ? `
+                <button type="button" class="btn-pill" id="kkPrev" ${kookieState.page <= 1 ? 'disabled' : ''}>&larr; Sebelumnya</button>
+                <button type="button" class="btn-pill" id="kkNext" ${kookieState.page >= totalPages ? 'disabled' : ''}>Berikutnya &rarr;</button>
+              ` : ''}
+              <button type="button" class="btn-pill" id="kkToggleAll">
+                ${kookieState.showAll ? 'Mode Per Halaman (50)' : `Tampilkan Semua (${kookieTxs.length.toLocaleString('id-ID')})`}
+              </button>
+            </div>
+          </div>
+        ` : ''}
       </div>
     `;
 
@@ -211,7 +314,7 @@
       window.KookieTx && window.KookieTx.openCreate({ kategori_transaksi: 'Order', metode_bayar: 'QRIS Kookies Store (Transit)' });
     });
     document.getElementById('btnKookieAddStock').addEventListener('click', () => {
-      window.KookieTx && window.KookieTx.openCreate({ kategori_transaksi: 'Stock', metode_bayar: 'Bank Jago' });
+      window.KookieTx && window.KookieTx.openCreate({ kategori_transaksi: 'Stock', metode_bayar: 'Jago - Kantong Kookies Store' });
     });
     document.getElementById('btnKookieExport').addEventListener('click', () => {
       KookieApp.downloadCsv(
@@ -221,14 +324,39 @@
       );
     });
 
-    document.getElementById('kkBulan').addEventListener('change', (e) => { kookieState.bulan = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); renderKasKookie(); });
-    document.getElementById('kkTahun').addEventListener('change', (e) => { kookieState.tahun = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); renderKasKookie(); });
-    document.getElementById('kkRek').addEventListener('change', (e) => { kookieState.rekening = e.target.value; renderKasKookie(); });
+    // Tombol 3 Kantong Bank Jago (terhubung ke modal di jago-kantong.js)
+    const btnTutup = document.getElementById('btnJagoTutupBuku');
+    const btnPindah = document.getElementById('btnJagoPindah');
+    const btnSaldo = document.getElementById('btnJagoSaldoAwal');
+    if (btnTutup) btnTutup.addEventListener('click', () => window.KookieJago && window.KookieJago.openTutupBukuModal());
+    if (btnPindah) btnPindah.addEventListener('click', () => window.KookieJago && window.KookieJago.openTransferModal());
+    if (btnSaldo) btnSaldo.addEventListener('click', () => window.KookieJago && window.KookieJago.openSaldoAwalJagoModal());
+
+    document.getElementById('kkBulan').addEventListener('change', (e) => { kookieState.bulan = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); kookieState.page = 1; renderKasKookie(); });
+    document.getElementById('kkTahun').addEventListener('change', (e) => { kookieState.tahun = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); kookieState.page = 1; renderKasKookie(); });
+    document.getElementById('kkRek').addEventListener('change', (e) => { kookieState.rekening = e.target.value; kookieState.page = 1; renderKasKookie(); });
+
     let tmr;
     document.getElementById('kkSearch').addEventListener('input', (e) => {
       clearTimeout(tmr);
-      tmr = setTimeout(() => { kookieState.search = e.target.value.trim(); renderKasKookie(); }, 250);
+      const val = e.target.value;
+      tmr = setTimeout(() => {
+        kookieState.search = val;
+        kookieState.page = 1;
+        if (typeof KookieApp.preserveFocusRender === 'function') {
+          KookieApp.preserveFocusRender('kkSearch', renderKasKookie);
+        } else {
+          renderKasKookie();
+        }
+      }, 220);
     });
+
+    const kkPrev = document.getElementById('kkPrev');
+    const kkNext = document.getElementById('kkNext');
+    const kkToggleAll = document.getElementById('kkToggleAll');
+    if (kkPrev) kkPrev.addEventListener('click', () => { if (kookieState.page > 1) { kookieState.page--; renderKasKookie(); } });
+    if (kkNext) kkNext.addEventListener('click', () => { if (kookieState.page < totalPages) { kookieState.page++; renderKasKookie(); } });
+    if (kkToggleAll) kkToggleAll.addEventListener('click', () => { kookieState.showAll = !kookieState.showAll; kookieState.page = 1; renderKasKookie(); });
 
     if (window.lucide) lucide.createIcons();
   }
@@ -247,7 +375,9 @@
     const transitIbu = d.highlights.saldoTransitIbu;
     const bsiIntan = d.highlights.saldoBsiIntan;
 
+    const qSearch = String(ibuState.search || '').trim().toLowerCase();
     const ibuTxs = (KookieApp.store.transaksi || []).filter(t => {
+      if (KookieApp.isPiutangMethod(t.metode_bayar)) return false;
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
       const isIbuTx = katLow.includes('ibu') || KookieApp.isIbuAccount(t.metode_bayar);
       if (!isIbuTx) return false;
@@ -257,12 +387,17 @@
       if (ibuState.tahun !== 'ALL' && y !== Number(ibuState.tahun)) return false;
       if (ibuState.bulan !== 'ALL' && m !== Number(ibuState.bulan)) return false;
       if (ibuState.rekening !== 'ALL' && String(t.metode_bayar || '').toLowerCase() !== ibuState.rekening.toLowerCase()) return false;
-      if (ibuState.search) {
+      if (qSearch) {
         const hay = `${t.kode} ${t.nama_pihak} ${t.nama_produk} ${t.kategori_transaksi} ${t.metode_bayar} ${t.catatan}`.toLowerCase();
-        if (!hay.includes(ibuState.search.toLowerCase())) return false;
+        if (!hay.includes(qSearch)) return false;
       }
       return true;
     });
+
+    const totalPages = Math.max(1, Math.ceil(ibuTxs.length / ibuState.pageSize));
+    if (ibuState.page > totalPages) ibuState.page = totalPages;
+    const startIdx = ibuState.showAll ? 0 : (ibuState.page - 1) * ibuState.pageSize;
+    const visibleTxs = ibuState.showAll ? ibuTxs : ibuTxs.slice(startIdx, startIdx + ibuState.pageSize);
 
     const bulanOpts = `<option value="ALL" ${ibuState.bulan === 'ALL' ? 'selected' : ''}>Semua Bulan</option>` +
       NAMA_BULAN.slice(1).map((n, i) => `<option value="${i + 1}" ${Number(ibuState.bulan) === i + 1 ? 'selected' : ''}>${n}</option>`).join('');
@@ -270,6 +405,8 @@
       d.periode.daftarTahun.map(y => `<option value="${y}" ${Number(ibuState.tahun) === y ? 'selected' : ''}>${y}</option>`).join('');
     const rekOpts = `<option value="ALL">Semua Kantong Ibu</option>` +
       d.kasIbu.map(r => `<option value="${esc(r.rekening)}" ${ibuState.rekening === r.rekening ? 'selected' : ''}>${esc(r.rekening)}</option>`).join('');
+
+    const hasSelisihPositif = ibu.selisihUangKookieDiBsi > 0;
 
     container.innerHTML = `
       <div class="section-bar">
@@ -334,6 +471,10 @@
             <h3 class="section-title">Rekonsiliasi Rekening BSI Intan &amp; Kantong Ibu</h3>
             <p class="section-sub">Memisahkan transparan antara Hak Kuliner Ibu Intan dan sisa dana Kookie Store (jika ada)</p>
           </div>
+          <button type="button" id="btnMoveBsiToJago" class="btn-chip ${hasSelisihPositif ? 'maroon' : 'butter'}">
+            <i data-lucide="arrow-right-left"></i>
+            <span>Pindah Dana BSI Intan &rarr; Bank Jago</span>
+          </button>
         </div>
         <div class="table-scroll">
           <table class="clay-table dense">
@@ -369,9 +510,13 @@
                 <td colspan="3" class="muted">Saldo Awal Ibu + Semua Jualan Ibu &minus; Semua Pengeluaran/Hutang/MDR Ibu</td>
                 <td class="num font-bold text-sage sensitive-value">${fmt(ibu.hakBersihIbu)}</td>
               </tr>
-              <tr>
+              <tr style="${hasSelisihPositif ? 'background:#FDF4F6;' : ''}">
                 <td class="font-bold text-maroon">Selisih (Dana Kookie Store di BSI Intan / Belum Dipindah)</td>
-                <td colspan="3" class="muted">Jika positif, dana milik Kookie Store masih berada di rekening BSI Intan</td>
+                <td colspan="3" class="muted">
+                  ${hasSelisihPositif
+                    ? 'Dana milik Kookie Store masih berada di rekening BSI Intan — klik tombol <b>Pindah Dana BSI Intan &rarr; Bank Jago</b> di atas saat sudah ditransfer.'
+                    : 'Jika positif, dana milik Kookie Store masih berada di rekening BSI Intan'}
+                </td>
                 <td class="num font-bold text-maroon sensitive-value">${fmt(ibu.selisihUangKookieDiBsi)}</td>
               </tr>
             </tbody>
@@ -383,8 +528,8 @@
       <div class="clay-card">
         <div class="section-head">
           <div>
-            <h3 class="section-title">Mutasi Kas Ibu Intan (${ibuTxs.length} baris)</h3>
-            <p class="section-sub">Seluruh catatan penjualan Nasi Kuning, pengeluaran/hutang Ibu, dan pencairan QRIS</p>
+            <h3 class="section-title">Mutasi Kas Ibu Intan (${ibuTxs.length.toLocaleString('id-ID')} baris)</h3>
+            <p class="section-sub">Seluruh catatan penjualan Nasi Kuning, pengeluaran/hutang Ibu, transfer antar kas, dan pencairan QRIS</p>
           </div>
         </div>
         <div class="filter-bar">
@@ -411,11 +556,11 @@
               </tr>
             </thead>
             <tbody>
-              ${ibuTxs.slice(0, 150).map(t => `
+              ${visibleTxs.map(t => `
                 <tr>
                   <td>${esc(t.tanggal)}</td>
                   <td class="font-bold">${esc(t.kode)}</td>
-                  <td><span class="badge-pill ${t.kategori_transaksi === 'Jualan Ibu Intan' ? 'sage' : (t.kategori_transaksi === 'Settlement QRIS' ? 'butter' : 'terracotta')}">${esc(t.kategori_transaksi)}</span></td>
+                  <td><span class="badge-pill ${badgeClassForKategori(t.kategori_transaksi)}">${esc(t.kategori_transaksi)}</span></td>
                   <td>${esc(t.nama_pihak || t.nama_produk || '-')}</td>
                   <td>${esc(t.metode_bayar)}</td>
                   <td class="num text-sage font-bold sensitive-value">${t.arus_kas === 'Masuk' ? fmt(t.nominal) : '-'}</td>
@@ -426,10 +571,30 @@
             </tbody>
           </table>
         </div>
+
+        ${ibuTxs.length > ibuState.pageSize ? `
+          <div class="pagination-bar">
+            <span class="muted">
+              ${ibuState.showAll
+                ? `Menampilkan seluruh <b>${ibuTxs.length.toLocaleString('id-ID')}</b> baris`
+                : `Halaman <b>${ibuState.page}</b> dari <b>${totalPages}</b> (Baris ${startIdx + 1}–${startIdx + visibleTxs.length} dari ${ibuTxs.length.toLocaleString('id-ID')})`}
+            </span>
+            <div class="controls-row">
+              ${!ibuState.showAll ? `
+                <button type="button" class="btn-pill" id="ibPrev" ${ibuState.page <= 1 ? 'disabled' : ''}>&larr; Sebelumnya</button>
+                <button type="button" class="btn-pill" id="ibNext" ${ibuState.page >= totalPages ? 'disabled' : ''}>Berikutnya &rarr;</button>
+              ` : ''}
+              <button type="button" class="btn-pill" id="ibToggleAll">
+                ${ibuState.showAll ? 'Mode Per Halaman (50)' : `Tampilkan Semua (${ibuTxs.length.toLocaleString('id-ID')})`}
+              </button>
+            </div>
+          </div>
+        ` : ''}
       </div>
     `;
 
     document.getElementById('btnSettleIbu').addEventListener('click', () => openSettlementModal('ibu', transitIbu));
+    document.getElementById('btnMoveBsiToJago').addEventListener('click', () => openTransferBsiToJagoModal(ibu, bsiIntan));
     document.getElementById('btnIbuAddJualan').addEventListener('click', () => {
       window.KookieTx && window.KookieTx.openCreate({
         kategori_transaksi: 'Jualan Ibu Intan',
@@ -454,19 +619,197 @@
       );
     });
 
-    document.getElementById('ibBulan').addEventListener('change', (e) => { ibuState.bulan = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); renderKasIbu(); });
-    document.getElementById('ibTahun').addEventListener('change', (e) => { ibuState.tahun = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); renderKasIbu(); });
-    document.getElementById('ibRek').addEventListener('change', (e) => { ibuState.rekening = e.target.value; renderKasIbu(); });
+    document.getElementById('ibBulan').addEventListener('change', (e) => { ibuState.bulan = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); ibuState.page = 1; renderKasIbu(); });
+    document.getElementById('ibTahun').addEventListener('change', (e) => { ibuState.tahun = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); ibuState.page = 1; renderKasIbu(); });
+    document.getElementById('ibRek').addEventListener('change', (e) => { ibuState.rekening = e.target.value; ibuState.page = 1; renderKasIbu(); });
+
     let tmr;
     document.getElementById('ibSearch').addEventListener('input', (e) => {
       clearTimeout(tmr);
-      tmr = setTimeout(() => { ibuState.search = e.target.value.trim(); renderKasIbu(); }, 250);
+      const val = e.target.value;
+      tmr = setTimeout(() => {
+        ibuState.search = val;
+        ibuState.page = 1;
+        if (typeof KookieApp.preserveFocusRender === 'function') {
+          KookieApp.preserveFocusRender('ibSearch', renderKasIbu);
+        } else {
+          renderKasIbu();
+        }
+      }, 220);
+    });
+
+    const ibPrev = document.getElementById('ibPrev');
+    const ibNext = document.getElementById('ibNext');
+    const ibToggleAll = document.getElementById('ibToggleAll');
+    if (ibPrev) ibPrev.addEventListener('click', () => { if (ibuState.page > 1) { ibuState.page--; renderKasIbu(); } });
+    if (ibNext) ibNext.addEventListener('click', () => { if (ibuState.page < totalPages) { ibuState.page++; renderKasIbu(); } });
+    if (ibToggleAll) ibToggleAll.addEventListener('click', () => { ibuState.showAll = !ibuState.showAll; ibuState.page = 1; renderKasIbu(); });
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  // ==================== 3. MODAL PINDAH DANA KOOKIE: BSI INTAN -> BANK JAGO ====================
+
+  function openTransferBsiToJagoModal(ibuSummary, bsiIntanSaldo) {
+    const esc = KookieApp.escapeHtml;
+    const fmt = KookieApp.formatRupiah;
+    const selisih = Math.round(Number(ibuSummary && ibuSummary.selisihUangKookieDiBsi) || 0);
+    const defaultNom = selisih > 0 ? selisih : 0;
+
+    const tujuanList = [
+      'Bank Jago',
+      'Jago - Kantong Kookies Store',
+      'Jago - Kantong Tabungan',
+      'BSI Geri',
+      'BCA',
+      'Seabank',
+      'Tunai'
+    ];
+
+    const root = document.getElementById('modalRoot');
+    root.innerHTML = `
+      <div class="modal-backdrop" id="trfBsiBackdrop">
+        <div class="modal-card sm">
+          <div class="modal-head">
+            <h3>Pindah Dana Kookie: BSI Intan &rarr; Bank Jago</h3>
+            <button type="button" class="icon-btn" id="btnCloseTrfBsi"><i data-lucide="x"></i></button>
+          </div>
+
+          <div class="mode-banner">
+            Saldo BSI Intan saat ini: <strong class="sensitive-value">${fmt(bsiIntanSaldo)}</strong><br/>
+            Hak Bersih Ibu Intan: <strong class="text-sage sensitive-value">${fmt(ibuSummary ? ibuSummary.hakBersihIbu : 0)}</strong><br/>
+            Selisih Dana Kookie di BSI Intan: <strong class="text-maroon sensitive-value">${fmt(selisih)}</strong><br/>
+            <small>Tercatat sebagai <code>Transfer Antar Kas</code> (Keluar BSI Intan &rarr; Masuk rekening Kookie), <b>tidak mengubah Omzet, Laba, maupun Hak Bersih Ibu Intan</b>.</small>
+          </div>
+
+          <form id="formTrfBsiJago">
+            <div class="field-group" style="margin-bottom:10px;">
+              <label for="trfTgl">Tanggal Transfer</label>
+              <input id="trfTgl" type="date" value="${KookieApp.todayISO()}" required />
+            </div>
+
+            <div class="form-grid-2" style="margin-bottom:10px;">
+              <div class="field-group">
+                <label for="trfDari">Dari Rekening</label>
+                <select id="trfDari">
+                  <option value="BSI Intan" selected>BSI Intan</option>
+                  <option value="Tunai Ibu">Tunai Ibu</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="trfKe">Ke Rekening Kookie</label>
+                <select id="trfKe">
+                  ${tujuanList.map(r => `<option value="${esc(r)}" ${r === 'Bank Jago' ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="field-group" style="margin-bottom:10px;">
+              <label for="trfNom">Nominal Dipindahkan (Rp)</label>
+              <input id="trfNom" type="number" min="1" step="1" value="${defaultNom || ''}" placeholder="Masukkan nominal transfer" required />
+            </div>
+
+            <div class="field-group">
+              <label for="trfCat">Catatan</label>
+              <input id="trfCat" type="text" value="Pindah dana Kookie Store dari BSI Intan ke Bank Jago" />
+            </div>
+
+            <div class="modal-foot">
+              <button type="button" class="btn-pill" id="btnCancelTrfBsi">Batal</button>
+              <button type="submit" id="btnSubmitTrfBsi" class="btn-primary">
+                <i data-lucide="arrow-right-left"></i>
+                <span>Proses Pindah Dana</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    const close = () => { root.innerHTML = ''; };
+    document.getElementById('btnCloseTrfBsi').addEventListener('click', close);
+    document.getElementById('btnCancelTrfBsi').addEventListener('click', close);
+    document.getElementById('trfBsiBackdrop').addEventListener('click', (e) => { if (e.target.id === 'trfBsiBackdrop') close(); });
+
+    document.getElementById('formTrfBsiJago').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const tgl = document.getElementById('trfTgl').value;
+      const dari = document.getElementById('trfDari').value;
+      const ke = document.getElementById('trfKe').value;
+      const nom = Math.round(Number(document.getElementById('trfNom').value) || 0);
+      const cat = document.getElementById('trfCat').value.trim() || `Transfer dana Kookie ${dari} -> ${ke}`;
+
+      if (nom <= 0) {
+        KookieApp.showToast('Nominal transfer harus lebih dari Rp 0.');
+        return;
+      }
+
+      const btn = document.getElementById('btnSubmitTrfBsi');
+      btn.disabled = true;
+      btn.textContent = 'Memproses transfer...';
+
+      const baseKode = KookieApp.generateNextKode('Transfer Antar Kas');
+      const rows = [
+        {
+          kode: baseKode + '-OUT',
+          tanggal: tgl,
+          kategori_transaksi: 'Transfer Antar Kas',
+          nama_pihak: `Transfer dana Kookie ke ${ke}`,
+          no_wa: '',
+          nama_produk: '-',
+          jenis_akun: '-',
+          durasi: '-',
+          email_akun: '',
+          password: '',
+          profile: '-',
+          pin: '-',
+          nominal: nom,
+          arus_kas: 'Keluar',
+          metode_bayar: dari,
+          tgl_expired: null,
+          catatan: cat
+        },
+        {
+          kode: baseKode + '-IN',
+          tanggal: tgl,
+          kategori_transaksi: 'Transfer Antar Kas',
+          nama_pihak: `Terima dana Kookie dari ${dari}`,
+          no_wa: '',
+          nama_produk: '-',
+          jenis_akun: '-',
+          durasi: '-',
+          email_akun: '',
+          password: '',
+          profile: '-',
+          pin: '-',
+          nominal: nom,
+          arus_kas: 'Masuk',
+          metode_bayar: ke,
+          tgl_expired: null,
+          catatan: cat
+        }
+      ];
+
+      try {
+        KookieApp.state.pauseRealtime = true;
+        const { error } = await KookieApp.sb.from('transaksi').insert(rows);
+        if (error) throw error;
+        close();
+        KookieApp.showToast(`Berhasil! ${fmt(nom)} dipindahkan dari ${dari} ke ${ke}.`);
+        await KookieApp.syncAllData(true);
+      } catch (err) {
+        KookieApp.showToast('Gagal memindahkan dana: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = 'Proses Pindah Dana';
+      } finally {
+        KookieApp.state.pauseRealtime = false;
+      }
     });
 
     if (window.lucide) lucide.createIcons();
   }
 
-  // ==================== 3. MODAL CAIRKAN QRIS (SETTLEMENT 1-KLIK) ====================
+  // ==================== 4. MODAL CAIRKAN QRIS (SETTLEMENT 1-KLIK) ====================
 
   function openSettlementModal(unit, defaultBruto) {
     const isIbu = unit === 'ibu';
@@ -654,7 +997,7 @@
     if (window.lucide) lucide.createIcons();
   }
 
-  window.KookieKas = { openSettlementModal };
+  window.KookieKas = { openSettlementModal, openTransferBsiToJagoModal };
   KookieApp.registerModule('kas-kookie', renderKasKookie);
   KookieApp.registerModule('kas-ibu', renderKasIbu);
 })();

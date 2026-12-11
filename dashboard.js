@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.0 — DASHBOARD GLOBAL (MODE TABEL GLOBAL + MODE VISUAL KARTU)
+ * KOOKIE STORE HUB v3.7 — DASHBOARD GLOBAL (MODE TABEL GLOBAL + MODE VISUAL KARTU)
  * 0ms rendering dari memori lokal; menyimpan tampilan Visual lama lewat View Switcher.
  */
 
@@ -39,7 +39,16 @@
       ? 'Seluruh Waktu'
       : (dashState.bulan === 'ALL' ? `Tahun ${dashState.tahun}` : `${NAMA_BULAN[Number(dashState.bulan)]} ${dashState.tahun}`);
 
+    const induk = d.ringkasanInduk || { totalPerluPerhatian: 0, jatuhTempoSegera: 0, masaTenggang: 0, lewatTenggang: 0, items: [] };
     const alertParts = [];
+    if (induk.totalPerluPerhatian > 0) {
+      const dueDetails = [];
+      if (induk.lewatTenggang > 0) dueDetails.push(`${induk.lewatTenggang} lewat tenggang`);
+      if (induk.masaTenggang > 0) dueDetails.push(`${induk.masaTenggang} masa tenggang`);
+      if (induk.jatuhTempoSegera > 0) dueDetails.push(`${induk.jatuhTempoSegera} jatuh tempo &le;3h`);
+      const clsInduk = induk.lewatTenggang > 0 ? 'text-terracotta' : 'text-maroon';
+      alertParts.push(`<b class="${clsInduk}">${induk.totalPerluPerhatian} Akun Induk</b> (${dueDetails.join(', ')})`);
+    }
     if (d.ringkasanAkun.akanKedaluwarsa > 0) {
       alertParts.push(`<b>${d.ringkasanAkun.akanKedaluwarsa} slot customer</b> berakhir &le; 3 hari`);
     }
@@ -59,6 +68,12 @@
           <strong>Perhatian:</strong> Ada ${alertParts.join(' &bull; ')}.
         </div>
         <div class="controls-row">
+          ${induk.totalPerluPerhatian > 0 ? `
+            <button type="button" class="btn-chip ${induk.lewatTenggang > 0 ? 'terracotta' : 'maroon'}" id="btnJumpIndukDue">
+              <i data-lucide="calendar-clock"></i>
+              <span>Cek Induk (${induk.totalPerluPerhatian})</span>
+            </button>
+          ` : ''}
           ${d.ringkasanAkun.expiredBelumBeres > 0 ? `
             <button type="button" class="btn-chip terracotta" id="btnJumpExpiredPin">
               <i data-lucide="key-round"></i>
@@ -358,6 +373,22 @@
                   </tr>
                 </thead>
                 <tbody>
+                  ${(() => {
+                    const ind = d.ringkasanInduk || { totalPerluPerhatian: 0, lewatTenggang: 0, masaTenggang: 0, jatuhTempoSegera: 0, items: [] };
+                    const previewEmails = ind.items.slice(0, 2).map(x => `${esc(x.produk)}: ${esc(x.email_akun)} (${esc(x.due.badgeText)})`).join(' &bull; ');
+                    const badgeCls = ind.lewatTenggang > 0 ? 'terracotta' : (ind.totalPerluPerhatian > 0 ? 'butter' : 'sage');
+                    const badgeTxt = ind.lewatTenggang > 0 ? 'Lewat Tenggang!' : (ind.masaTenggang > 0 ? 'Masa Tenggang' : (ind.jatuhTempoSegera > 0 ? 'Jatuh Tempo' : 'Aman'));
+                    return `
+                      <tr style="${ind.totalPerluPerhatian > 0 ? 'background:#FFF8F2;' : ''}">
+                        <td class="font-bold">
+                          Akun Induk Jatuh Tempo / Tenggang
+                          ${previewEmails ? `<div class="muted sensitive-value" style="font-size:0.71rem;font-weight:500;">${previewEmails}${ind.items.length > 2 ? ` +${ind.items.length - 2} lainnya` : ''}</div>` : ''}
+                        </td>
+                        <td class="num font-bold ${ind.lewatTenggang > 0 ? 'text-terracotta' : ''}">${ind.totalPerluPerhatian}</td>
+                        <td class="num"><span class="badge-pill ${badgeCls}">${badgeTxt}</span></td>
+                      </tr>
+                    `;
+                  })()}
                   <tr>
                     <td class="font-bold">Aktif (&gt; 3 Hari)</td>
                     <td class="num font-bold">${d.ringkasanAkun.aktif}</td>
@@ -467,7 +498,10 @@
         <div class="kpi-card butter">
           <div class="kpi-top"><span class="kpi-label">Status Akun Digital</span><span class="badge-pill butter">${d.ringkasanAkun.akanKedaluwarsa} segera habis</span></div>
           <div class="kpi-num">${d.ringkasanAkun.aktif} Aktif</div>
-          <div class="kpi-sub">${d.ringkasanAkun.kedaluwarsa} kedaluwarsa &bull; ${d.ringkasanAkun.total} total</div>
+          <div class="kpi-sub">
+            ${d.ringkasanAkun.kedaluwarsa} kedaluwarsa &bull; ${d.ringkasanAkun.total} total
+            ${(d.ringkasanInduk && d.ringkasanInduk.totalPerluPerhatian > 0) ? ` &bull; <b class="text-terracotta">${d.ringkasanInduk.totalPerluPerhatian} Induk jatuh tempo</b>` : ''}
+          </div>
         </div>
       </div>
 
@@ -497,18 +531,40 @@
         <div class="clay-card">
           <div class="section-head">
             <div>
-              <h3 class="section-title">Ringkasan Kas Utama</h3>
+              <h3 class="section-title">Ringkasan Kas Utama (3 Kantong Jago &amp; Ibu)</h3>
               <p class="section-sub">Kookie Store (Bank Jago) vs Ibu (BSI Intan)</p>
             </div>
+            <button type="button" class="btn-chip butter" id="btnDashTutupBukuJagoVisual"><i data-lucide="wallet"></i><span>Bagi Jago</span></button>
           </div>
           <div class="table-scroll">
             <table class="clay-table dense">
               <tbody>
-                <tr><td class="font-bold">Bank Jago (Kookie Store)</td><td class="num font-bold sensitive-value">${fmt(d.highlights.saldoBankJago)}</td></tr>
+                <tr>
+                  <td class="font-bold">Bank Jago <span class="badge-pill maroon">Utama</span></td>
+                  <td class="num font-bold sensitive-value">${fmt(d.jagoPockets ? d.jagoPockets.utama : d.highlights.saldoBankJago)}</td>
+                </tr>
+                <tr>
+                  <td>Jago — Kookies Store <span class="badge-pill sage">Modal</span></td>
+                  <td class="num font-bold text-sage sensitive-value">${fmt(d.jagoPockets ? d.jagoPockets.modal : 0)}</td>
+                </tr>
+                <tr>
+                  <td>Jago — Tabungan <span class="badge-pill butter">Saving</span></td>
+                  <td class="num font-bold sensitive-value">${fmt(d.jagoPockets ? d.jagoPockets.tabungan : 0)}</td>
+                </tr>
+                <tr class="total-row">
+                  <td>Total 3 Kantong Bank Jago</td>
+                  <td class="num text-maroon sensitive-value">${fmt(d.jagoPockets ? d.jagoPockets.total : d.highlights.saldoBankJago)}</td>
+                </tr>
                 <tr><td>QRIS Kookies Store (Transit)</td><td class="num text-butter font-bold sensitive-value">${fmt(d.highlights.saldoTransitKookie)}</td></tr>
                 <tr><td class="font-bold">BSI Intan (Kas Ibu)</td><td class="num font-bold sensitive-value">${fmt(d.highlights.saldoBsiIntan)}</td></tr>
                 <tr><td>QRIS Nasi Kuning (Transit)</td><td class="num text-butter font-bold sensitive-value">${fmt(d.highlights.saldoTransitIbu)}</td></tr>
                 <tr><td class="font-bold">Hak Bersih Kuliner Ibu Intan</td><td class="num text-sage font-bold sensitive-value">${fmt(ibu.hakBersihIbu)}</td></tr>
+                ${d.piutang && d.piutang.jumlahTrx > 0 ? `
+                  <tr style="background:#FFF6F3;">
+                    <td class="font-bold text-terracotta">Piutang Belum Bayar (${d.piutang.jumlahTrx} trx)</td>
+                    <td class="num font-bold text-terracotta sensitive-value">${fmt(d.piutang.totalNominal)}</td>
+                  </tr>
+                ` : ''}
               </tbody>
             </table>
           </div>
@@ -545,7 +601,7 @@
     `;
   }
 
-  function bindDashboardEvents() {
+  function bindDashboardEvents(d) {
     const selB = document.getElementById('dashBulan');
     const selT = document.getElementById('dashTahun');
     if (selB) {
@@ -605,16 +661,30 @@
       });
     }
 
-    const btnDashJago = document.getElementById('btnDashTutupBukuJago');
-    if (btnDashJago) {
-      btnDashJago.addEventListener('click', () => {
-        if (window.KookieJago && typeof window.KookieJago.openTutupBukuModal === 'function') {
-          window.KookieJago.openTutupBukuModal();
+    const btnIndukDue = document.getElementById('btnJumpIndukDue');
+    if (btnIndukDue) {
+      btnIndukDue.addEventListener('click', () => {
+        const firstDue = d && d.ringkasanInduk && d.ringkasanInduk.items && d.ringkasanInduk.items[0];
+        if (firstDue && firstDue.type === 'lain' && window.KookieMonitor && typeof window.KookieMonitor.openAkunSendiri === 'function') {
+          window.KookieMonitor.openAkunSendiri();
         } else {
-          KookieApp.switchTab('kas-kookie');
+          KookieApp.switchTab('akun');
         }
       });
     }
+
+    ['btnDashTutupBukuJago', 'btnDashTutupBukuJagoVisual'].forEach(id => {
+      const btnDashJago = document.getElementById(id);
+      if (btnDashJago) {
+        btnDashJago.addEventListener('click', () => {
+          if (window.KookieJago && typeof window.KookieJago.openTutupBukuModal === 'function') {
+            window.KookieJago.openTutupBukuModal();
+          } else {
+            KookieApp.switchTab('kas-kookie');
+          }
+        });
+      }
+    });
 
     document.querySelectorAll('#view-dashboard [data-jump-tab]').forEach(btn => {
       btn.addEventListener('click', () => KookieApp.switchTab(btn.dataset.jumpTab));
