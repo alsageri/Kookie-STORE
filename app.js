@@ -523,13 +523,24 @@ window.KookieApp = {
 
   computeAkunSummary() {
     const slots = this.getLatestAccountSlots();
-    let aktif = 0, akanKedaluwarsa = 0, kedaluwarsa = 0;
+    let aktif = 0, akanKedaluwarsa = 0, kedaluwarsa = 0, wajibReorderSupplier = 0, bertahapSupplier = 0;
     slots.forEach(s => {
       if (s.status === 'Aktif') aktif++;
       else if (s.status === 'Akan Kedaluwarsa') akanKedaluwarsa++;
       else kedaluwarsa++;
+
+      if (s.needsReorder) wajibReorderSupplier++;
+      if (s.isPartialSupplier && s.status !== 'Kedaluwarsa') bertahapSupplier++;
     });
-    return { aktif, akanKedaluwarsa, kedaluwarsa, total: slots.length, items: slots };
+    return {
+      aktif,
+      akanKedaluwarsa,
+      kedaluwarsa,
+      wajibReorderSupplier,
+      bertahapSupplier,
+      total: slots.length,
+      items: slots
+    };
   },
 
   getLatestAccountSlots() {
@@ -537,7 +548,28 @@ window.KookieApp = {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    // Transaksi sudah urut terbaru di atas, jadi yang pertama ditemui per kunci unik adalah transaksi paling baru
+    // 1. Kumpulkan riwayat belanja Stock per (email_akun + nama_produk) untuk Dual-Expiry Non-Netflix
+    const stockByEmailProd = {};
+    txs.forEach(t => {
+      if (String(t.kategori_transaksi || '').toLowerCase() !== 'stock') return;
+      if (String(t.nama_produk || '').toUpperCase() === 'NETFLIX') return;
+      const em = String(t.email_akun || '').trim().toLowerCase();
+      const pr = String(t.nama_produk || '').trim().toLowerCase();
+      if (!em) return;
+      const skey = `${em}|${pr}`;
+      if (!stockByEmailProd[skey]) stockByEmailProd[skey] = [];
+      stockByEmailProd[skey].push(t);
+    });
+
+    const shiftISODays = (iso, days) => {
+      if (!iso) return '';
+      const d = new Date(iso + 'T00:00:00');
+      if (isNaN(d.getTime())) return '';
+      d.setDate(d.getDate() + days);
+      return this.toISODate(d);
+    };
+
+    // 2. Ambil transaksi langganan terakhir (txs sudah urut terbaru di atas)
     const latestMap = {};
     txs.forEach(t => {
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
@@ -545,10 +577,10 @@ window.KookieApp = {
       if (!t.email_akun && !t.tgl_expired) return;
 
       const key = [
-        String(t.email_akun || '').toLowerCase(),
-        String(t.profile || '-').toLowerCase(),
-        String(t.nama_pihak || '').toLowerCase(),
-        String(t.nama_produk || '').toLowerCase()
+        String(t.email_akun || '').trim().toLowerCase(),
+        String(t.profile || '-').trim().toLowerCase(),
+        String(t.nama_pihak || '').trim().toLowerCase(),
+        String(t.nama_produk || '').trim().toLowerCase()
       ].join('|');
 
       if (!latestMap[key]) {
@@ -563,12 +595,104 @@ window.KookieApp = {
             else status = 'Kedaluwarsa';
           }
         }
-        latestMap[key] = { ...t, sisaHari, status };
+
+        // Hitung Dual-Expiry Supplier untuk produk Non-Netflix
+        const isNetflix = String(t.nama_produk || '').toUpperCase() === 'NETFLIX';
+        let supplierExp = '';
+        let supplierSisaHari = -999;
+        let supplierLastName = '';
+        let supplierLastDurasi = '';
+        let supplierStockCount = 0;
+        let supplierTotalModal = 0;
+        let supplierStatus = '-';
+        let supplierBadge = '';
+        let needsReorder = false;
+        let isPartialSupplier = false;
+
+        if (!isNetflix) {
+          const em = String(t.email_akun || '').trim().toLowerCase();
+          const pr = String(t.nama_produk || '').trim().toLowerCase();
+          const allStocks = em ? (stockByEmailProd[`${em}|${pr}`] || []) : [];
+
+          // Fokuskan stok pada siklus order ini (mulai H-7 tanggal order), fallback ke semua stok email tsb
+          const cutoff = shiftISODays(t.tanggal, -7);
+          const cycleStocks = cutoff ? allStocks.filter(st => !st.tanggal || st.tanggal >= cutoff) : allStocks;
+          const usedStocks = cycleStocks.length > 0 ? cycleStocks : allStocks;
+
+          supplierStockCount = usedStocks.length;
+          usedStocks.forEach((st, idx) => {
+            supplierTotalModal += Number(st.nominal) || 0;
+            if (idx === 0) {
+              supplierLastName = st.nama_pihak || '';
+              supplierLastDurasi = st.durasi || '';
+            }
+            if (st.tgl_expired && (!supplierExp || st.tgl_expired > supplierExp)) {
+              supplierExp = st.tgl_expired;
+            }
+          });
+
+          if (supplierExp) {
+            const sExpDate = new Date(supplierExp + 'T00:00:00');
+            if (!isNaN(sExpDate.getTime())) {
+              supplierSisaHari = Math.round((sExpDate.getTime() - today.getTime()) / 86400000);
+            }
+          }
+
+          if (status === 'Kedaluwarsa') {
+            supplierStatus = supplierStockCount > 0 ? 'Selesai' : '-';
+            supplierBadge = '';
+          } else if (!em) {
+            supplierStatus = 'Tanpa Email';
+            supplierBadge = '';
+          } else if (supplierStockCount === 0) {
+            supplierStatus = 'Belum Ada Stok';
+            supplierBadge = 'terracotta';
+            needsReorder = true;
+          } else if (!supplierExp) {
+            supplierStatus = 'Stok Tanpa Exp';
+            supplierBadge = 'butter';
+          } else if (t.tgl_expired && supplierExp >= t.tgl_expired) {
+            supplierStatus = 'Terpenuhi Penuh';
+            supplierBadge = 'sage';
+          } else {
+            // Exp Supplier lebih cepat dari Exp Customer (pembelian bertahap 3/6 bulan)
+            isPartialSupplier = true;
+            if (supplierSisaHari < 0) {
+              supplierStatus = `Stok Supp Habis (${Math.abs(supplierSisaHari)}h)!`;
+              supplierBadge = 'terracotta';
+              needsReorder = true;
+            } else if (supplierSisaHari <= 3) {
+              supplierStatus = supplierSisaHari === 0 ? 'Re-order HARI INI' : `Re-order ${supplierSisaHari}h lagi`;
+              supplierBadge = 'terracotta';
+              needsReorder = true;
+            } else {
+              supplierStatus = `Bertahap (Sisa ${supplierSisaHari}h)`;
+              supplierBadge = 'butter';
+            }
+          }
+        }
+
+        latestMap[key] = {
+          ...t,
+          sisaHari,
+          status,
+          supplierExp,
+          supplierSisaHari,
+          supplierLastName,
+          supplierLastDurasi,
+          supplierStockCount,
+          supplierTotalModal,
+          supplierStatus,
+          supplierBadge,
+          needsReorder,
+          isPartialSupplier
+        };
       }
     });
 
     const rank = { 'Akan Kedaluwarsa': 1, 'Aktif': 2, 'Kedaluwarsa': 3 };
     return Object.values(latestMap).sort((a, b) => {
+      if (a.needsReorder !== b.needsReorder) return a.needsReorder ? -1 : 1;
       if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
       return a.status === 'Kedaluwarsa' ? (b.sisaHari - a.sisaHari) : (a.sisaHari - b.sisaHari);
     });

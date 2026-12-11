@@ -45,12 +45,18 @@
     const countAktif = allSlots.filter(s => s.status === 'Aktif').length;
     const countSoon = allSlots.filter(s => s.status === 'Akan Kedaluwarsa').length;
     const countExp = allSlots.filter(s => s.status === 'Kedaluwarsa').length;
+    const countReorder = nonNetflixSlots.filter(s => s.needsReorder).length;
 
     container.innerHTML = `
       <div class="section-bar">
         <div>
           <div class="dash-greeting">Monitor Akun &amp; Slot (Model Tabel)</div>
-          <p class="dash-meta">Aktif: <b>${countAktif}</b> &bull; Akan Habis (&le;3h): <b class="text-butter">${countSoon}</b> &bull; Kedaluwarsa: <b class="text-terracotta">${countExp}</b></p>
+          <p class="dash-meta">
+            Aktif: <b>${countAktif}</b> &bull;
+            Akan Habis (&le;3h): <b class="text-butter">${countSoon}</b> &bull;
+            Wajib Re-order Supplier: <b class="${countReorder > 0 ? 'text-terracotta' : 'text-sage'}">${countReorder}</b> &bull;
+            Kedaluwarsa: <b class="muted">${countExp}</b>
+          </p>
         </div>
         <div class="controls-row">
           <div class="subtab-pills">
@@ -58,7 +64,7 @@
               <i data-lucide="tv-minimal-play"></i><span>Kontrol Netflix (${masters.length} Induk)</span>
             </button>
             <button type="button" class="subtab-btn ${akunState.subTab === 'non-netflix' ? 'active' : ''}" data-ak-tab="non-netflix">
-              <i data-lucide="layers"></i><span>Non-Netflix (${nonNetflixSlots.length})</span>
+              <i data-lucide="layers"></i><span>Non-Netflix (${nonNetflixSlots.length})${countReorder > 0 ? ` &bull; ${countReorder} Re-order` : ''}</span>
             </button>
           </div>
           <button type="button" id="btnAddMasterNf" class="btn-primary sm">
@@ -70,7 +76,7 @@
       <div id="akunSubContent">
         ${akunState.subTab === 'netflix'
           ? buildNetflixBoardHtml(masters, netflixSlots, esc, fmt)
-          : buildNonNetflixTableHtml(nonNetflixSlots, esc)}
+          : buildNonNetflixTableHtml(nonNetflixSlots, esc, fmt)}
       </div>
     `;
 
@@ -98,6 +104,14 @@
       stSel.addEventListener('change', (e) => { akunState.statusFilter = e.target.value; renderMonitorAkun(); });
     }
 
+    const btnReord = document.getElementById('btnFilterOnlyReorder');
+    if (btnReord) {
+      btnReord.addEventListener('click', () => {
+        akunState.statusFilter = 'REORDER';
+        renderMonitorAkun();
+      });
+    }
+
     // Delegasi tombol aksi di dalam tabel
     document.getElementById('akunSubContent').addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-ak-act]');
@@ -118,6 +132,19 @@
           profile: btn.dataset.profile,
           pin: btn.dataset.pin,
           metode_bayar: 'QRIS Kookies Store (Transit)'
+        });
+      } else if (act === 'buy-stock') {
+        const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
+        if (!tx) return;
+        window.KookieTx && window.KookieTx.openCreate({
+          kategori_transaksi: 'Stock',
+          nama_pihak: tx.supplierLastName || '',
+          nama_produk: tx.nama_produk,
+          durasi: (tx.supplierLastDurasi && tx.supplierLastDurasi !== '-') ? tx.supplierLastDurasi : '6 Bulan',
+          email_akun: tx.email_akun || '',
+          password: tx.password || '',
+          metode_bayar: 'Bank Jago',
+          catatan: `Stok lanjutan ${tx.nama_pihak || ''} (Exp Cust: ${tx.tgl_expired || '-'})`
         });
       } else if (act === 'remind' || act === 'renew') {
         const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
@@ -351,27 +378,50 @@
     `;
   }
 
-  function buildNonNetflixTableHtml(list, esc) {
+  function buildNonNetflixTableHtml(list, esc, fmt) {
     const q = akunState.search.toLowerCase();
     const filtered = list.filter(s => {
-      if (akunState.statusFilter !== 'ALL' && s.status !== akunState.statusFilter) return false;
+      if (akunState.statusFilter === 'REORDER') {
+        if (!s.needsReorder) return false;
+      } else if (akunState.statusFilter === 'PARTIAL') {
+        if (!s.isPartialSupplier || s.status === 'Kedaluwarsa') return false;
+      } else if (akunState.statusFilter !== 'ALL' && s.status !== akunState.statusFilter) {
+        return false;
+      }
+
       if (q) {
-        const hay = `${s.nama_pihak} ${s.nama_produk} ${s.email_akun} ${s.no_wa}`.toLowerCase();
+        const hay = `${s.nama_pihak} ${s.nama_produk} ${s.email_akun} ${s.no_wa} ${s.supplierLastName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
 
+    const reorderCount = list.filter(s => s.needsReorder).length;
+    const partialCount = list.filter(s => s.isPartialSupplier && s.status !== 'Kedaluwarsa').length;
+
     return `
+      ${reorderCount > 0 ? `
+        <div class="alert-banner" style="background:var(--terracotta-soft);border-color:#E7B7A8;color:#8F321B;">
+          <div>
+            <strong>Alarm Re-order Supplier:</strong> Ada <b>${reorderCount} akun Non-Netflix</b> aktif yang stok supplier-nya habis / segera habis (&le; 3 hari) atau belum tercatat stoknya!
+          </div>
+          <button type="button" class="btn-chip terracotta" id="btnFilterOnlyReorder">
+            <i data-lucide="package-plus"></i><span>Tampilkan Wajib Re-order (${reorderCount})</span>
+          </button>
+        </div>
+      ` : ''}
+
       <div class="clay-card">
         <div class="filter-bar">
           <div class="search-wrap">
             <i data-lucide="search"></i>
-            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari produk, customer, email/no HP akun..." />
+            <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari produk, customer, supplier, email/no HP akun..." />
           </div>
           <select id="akunStatusSel" class="clay-select">
             <option value="ALL" ${akunState.statusFilter === 'ALL' ? 'selected' : ''}>Semua Status</option>
-            <option value="Akan Kedaluwarsa" ${akunState.statusFilter === 'Akan Kedaluwarsa' ? 'selected' : ''}>Akan Habis (&le; 3 Hari)</option>
+            <option value="REORDER" ${akunState.statusFilter === 'REORDER' ? 'selected' : ''}>Wajib Re-order Supplier (${reorderCount})</option>
+            <option value="PARTIAL" ${akunState.statusFilter === 'PARTIAL' ? 'selected' : ''}>Bertahap / Exp Supp &lt; Cust (${partialCount})</option>
+            <option value="Akan Kedaluwarsa" ${akunState.statusFilter === 'Akan Kedaluwarsa' ? 'selected' : ''}>Exp Customer (&le; 3 Hari)</option>
             <option value="Aktif" ${akunState.statusFilter === 'Aktif' ? 'selected' : ''}>Aktif</option>
             <option value="Kedaluwarsa" ${akunState.statusFilter === 'Kedaluwarsa' ? 'selected' : ''}>Kedaluwarsa</option>
           </select>
@@ -384,20 +434,28 @@
                 <th>Produk</th>
                 <th>Customer</th>
                 <th>Email / ID Akun &amp; Pass</th>
-                <th>Durasi</th>
-                <th>Expired</th>
-                <th>Status</th>
+                <th>Exp Customer</th>
+                <th>Exp Supplier (Dual-Expiry)</th>
+                <th>Modal Stok</th>
                 <th class="num">Aksi</th>
               </tr>
             </thead>
             <tbody>
-              ${filtered.slice(0, 200).map(a => {
+              ${filtered.slice(0, 250).map(a => {
                 const stCls = a.status === 'Aktif' ? 'sage' : (a.status === 'Akan Kedaluwarsa' ? 'butter' : 'terracotta');
                 const sisaTxt = a.sisaHari > -900 ? (a.sisaHari >= 0 ? `Sisa ${a.sisaHari}h` : `Lewat ${Math.abs(a.sisaHari)}h`) : '-';
                 const waLink = a.no_wa ? `https://wa.me/${esc(a.no_wa)}?text=${encodeURIComponent(buildReminderText(a))}` : '';
+                const showBuyStock = a.status !== 'Kedaluwarsa' && (a.needsReorder || a.isPartialSupplier || a.supplierStockCount === 0);
+                const modalInfo = a.supplierStockCount > 0
+                  ? `<div class="font-bold sensitive-value">${fmt(a.supplierTotalModal)}</div><small class="muted">${a.supplierStockCount}x beli${a.supplierLastName ? ' &bull; ' + esc(a.supplierLastName) : ''}</small>`
+                  : `<span class="muted">Rp 0 (0x)</span>`;
+
                 return `
-                  <tr>
-                    <td class="font-bold">${esc(a.nama_produk)}</td>
+                  <tr style="${a.needsReorder ? 'background:#FFF6F3;' : ''}">
+                    <td>
+                      <div class="font-bold">${esc(a.nama_produk)}</div>
+                      <small class="muted">${esc(a.durasi || '-')}</small>
+                    </td>
                     <td>
                       <div class="font-bold">${esc(a.nama_pihak || '-')}</div>
                       <small class="muted">${esc(a.no_wa || '-')}</small>
@@ -406,17 +464,26 @@
                       <div>${esc(a.email_akun || '-')}</div>
                       <small class="muted">Pass: ${esc(a.password || '-')}</small>
                     </td>
-                    <td>${esc(a.durasi || '-')}</td>
-                    <td>${esc(a.tgl_expired || '-')}</td>
-                    <td><span class="badge-pill ${stCls}">${esc(a.status)} (${sisaTxt})</span></td>
+                    <td>
+                      <div class="font-bold">${esc(a.tgl_expired || '-')}</div>
+                      <span class="badge-pill ${stCls}">${esc(a.status)} (${sisaTxt})</span>
+                    </td>
+                    <td>
+                      <div class="font-bold">${esc(a.supplierExp || '-')}</div>
+                      ${a.supplierStatus && a.supplierStatus !== '-'
+                        ? `<span class="badge-pill ${a.supplierBadge}">${esc(a.supplierStatus)}</span>`
+                        : '<span class="muted">-</span>'}
+                    </td>
+                    <td>${modalInfo}</td>
                     <td class="num" style="white-space:nowrap;">
+                      ${showBuyStock ? `<button type="button" class="btn-chip ${a.needsReorder ? 'terracotta' : 'butter'}" data-ak-act="buy-stock" data-txid="${a.id}" title="Beli Stok Lanjutan ke Supplier">+ Beli Stok</button>` : ''}
                       <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${a.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
                       ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
                       <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${a.id}">Renew</button>
                     </td>
                   </tr>
                 `;
-              }).join('') || '<tr><td colspan="7" class="empty-cell">Tidak ada akun non-Netflix yang cocok.</td></tr>'}
+              }).join('') || '<tr><td colspan="7" class="empty-cell">Tidak ada akun non-Netflix yang cocok dengan filter ini.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -868,6 +935,14 @@
       KookieApp.state.pauseRealtime = false;
     }
   }
+
+  window.KookieMonitor = {
+    openNonNetflixReorder() {
+      akunState.subTab = 'non-netflix';
+      akunState.statusFilter = 'REORDER';
+      KookieApp.switchTab('akun');
+    }
+  };
 
   KookieApp.registerModule('akun', renderMonitorAkun);
   KookieApp.registerModule('pelanggan', renderKontak);

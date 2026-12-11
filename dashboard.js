@@ -39,15 +39,31 @@
       ? 'Seluruh Waktu'
       : (dashState.bulan === 'ALL' ? `Tahun ${dashState.tahun}` : `${NAMA_BULAN[Number(dashState.bulan)]} ${dashState.tahun}`);
 
-    const alertHtml = d.ringkasanAkun.akanKedaluwarsa > 0 ? `
+    const alertParts = [];
+    if (d.ringkasanAkun.akanKedaluwarsa > 0) {
+      alertParts.push(`<b>${d.ringkasanAkun.akanKedaluwarsa} slot customer</b> berakhir &le; 3 hari`);
+    }
+    if (d.ringkasanAkun.wajibReorderSupplier > 0) {
+      alertParts.push(`<b class="text-terracotta">${d.ringkasanAkun.wajibReorderSupplier} akun Non-Netflix</b> wajib re-order stok ke supplier`);
+    }
+
+    const alertHtml = alertParts.length > 0 ? `
       <div class="alert-banner">
         <div>
-          <strong>Perhatian:</strong> Ada <b>${d.ringkasanAkun.akanKedaluwarsa} slot akun</b> yang akan berakhir dalam &le; 3 hari.
+          <strong>Perhatian:</strong> Ada ${alertParts.join(' &bull; ')}.
         </div>
-        <button type="button" class="btn-chip butter" id="btnJumpAkunSoon">
-          <i data-lucide="bell-ring"></i>
-          <span>Cek Monitor Akun</span>
-        </button>
+        <div class="controls-row">
+          ${d.ringkasanAkun.wajibReorderSupplier > 0 ? `
+            <button type="button" class="btn-chip terracotta" id="btnJumpReorder">
+              <i data-lucide="package-plus"></i>
+              <span>Cek Re-order Supplier</span>
+            </button>
+          ` : ''}
+          <button type="button" class="btn-chip butter" id="btnJumpAkunSoon">
+            <i data-lucide="bell-ring"></i>
+            <span>Monitor Akun</span>
+          </button>
+        </div>
       </div>
     ` : '';
 
@@ -315,6 +331,11 @@
                     <td class="num"><span class="badge-pill butter">Perlu Follow-up</span></td>
                   </tr>
                   <tr>
+                    <td class="font-bold">Wajib Re-order Supplier (Non-Netflix)</td>
+                    <td class="num font-bold ${d.ringkasanAkun.wajibReorderSupplier > 0 ? 'text-terracotta' : ''}">${d.ringkasanAkun.wajibReorderSupplier}</td>
+                    <td class="num"><span class="badge-pill ${d.ringkasanAkun.wajibReorderSupplier > 0 ? 'terracotta' : 'sage'}">${d.ringkasanAkun.wajibReorderSupplier > 0 ? 'Beli Stok' : 'Aman'}</span></td>
+                  </tr>
+                  <tr>
                     <td>Kedaluwarsa</td>
                     <td class="num">${d.ringkasanAkun.kedaluwarsa}</td>
                     <td class="num"><span class="badge-pill terracotta">Habis</span></td>
@@ -507,6 +528,17 @@
 
     const btnSoon = document.getElementById('btnJumpAkunSoon');
     if (btnSoon) btnSoon.addEventListener('click', () => KookieApp.switchTab('akun'));
+
+    const btnReord = document.getElementById('btnJumpReorder');
+    if (btnReord) {
+      btnReord.addEventListener('click', () => {
+        if (window.KookieMonitor && typeof window.KookieMonitor.openNonNetflixReorder === 'function') {
+          window.KookieMonitor.openNonNetflixReorder();
+        } else {
+          KookieApp.switchTab('akun');
+        }
+      });
+    }
 
     document.querySelectorAll('#view-dashboard [data-jump-tab]').forEach(btn => {
       btn.addEventListener('click', () => KookieApp.switchTab(btn.dataset.jumpTab));

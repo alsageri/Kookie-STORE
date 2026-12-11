@@ -533,15 +533,17 @@
       } else if (isStock) {
         blkProduk.classList.remove('hidden');
         wrapJenis.classList.add('hidden');
-        wrapDurasi.classList.toggle('hidden', !isNetflix);
+        wrapDurasi.classList.remove('hidden');
         blkSlotPicker.classList.add('hidden');
-        blkAkun.classList.toggle('hidden', !isNetflix);
+        blkAkun.classList.remove('hidden');
         blkProfilPin.classList.add('hidden');
-        wrapExpired.classList.toggle('hidden', !isNetflix);
-        lblEmail.textContent = 'Email Induk Netflix (Auto-update Master)';
+        wrapExpired.classList.remove('hidden');
+        lblEmail.textContent = isNetflix
+          ? 'Email Induk Netflix (Auto-update Master)'
+          : 'Email / ID Akun Customer (Kunci Dual-Expiry Supplier)';
         banner.innerHTML = isNetflix
           ? `<strong>Mode Stok Induk Netflix:</strong> Menyimpan transaksi ini otomatis memperbarui siklus &amp; modal di <code>master_netflix</code>.`
-          : `<strong>Mode Belanja Stok Supplier:</strong> Arus kas Keluar otomatis, dropdown menampilkan daftar Supplier.`;
+          : `<strong>Mode Belanja Stok Supplier (Dual-Expiry):</strong> Isi <b>Email Akun</b> &amp; <b>Durasi</b> (mis. 3/6 Bulan) agar Monitor Akun otomatis memberi alarm saat stok supplier habis sebelum masa aktif customer selesai.`;
       } else if (isIbu) {
         blkProduk.classList.add('hidden');
         blkSlotPicker.classList.add('hidden');
@@ -561,8 +563,7 @@
 
     const recalculateExpired = () => {
       const katLow = fKat.value.toLowerCase();
-      const prodUpper = String(fProd.value || '').toUpperCase();
-      const needExp = (katLow === 'order' || katLow === 'renewal' || katLow === 'replace') || (katLow === 'stock' && prodUpper === 'NETFLIX');
+      const needExp = (katLow === 'order' || katLow === 'renewal' || katLow === 'replace' || katLow === 'stock');
       if (!needExp) {
         fExp.value = '';
         return;
@@ -656,15 +657,15 @@
           no_wa: KookieApp.cleanPhone(fWa.value),
           nama_produk: prod,
           jenis_akun: isSub ? (fJenis.value || '-') : '-',
-          durasi: (isSub || (isStock && isNetflix)) ? (fDurasi.value || '-') : '-',
-          email_akun: (isSub || (isStock && isNetflix)) ? fEmail.value.trim() : '',
-          password: (isSub || (isStock && isNetflix)) ? fPass.value.trim() : '',
+          durasi: (isSub || isStock) ? (fDurasi.value || '-') : '-',
+          email_akun: (isSub || isStock) ? fEmail.value.trim() : '',
+          password: (isSub || isStock) ? fPass.value.trim() : '',
           profile: (isSub && isNetflix) ? (fProfile.value.trim() || '-') : '-',
           pin: (isSub && isNetflix) ? (fPin.value.trim() || '-') : '-',
           nominal: Math.round(Number(fNom.value) || 0),
           arus_kas: fArus.value,
           metode_bayar: fMetode.value,
-          tgl_expired: ((isSub || (isStock && isNetflix)) && fExp.value) ? fExp.value : null,
+          tgl_expired: ((isSub || isStock) && fExp.value) ? fExp.value : null,
           catatan: fCatatan.value.trim()
         };
 
