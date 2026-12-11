@@ -6,10 +6,12 @@
   --bg-cream: #FBF7F0;
   --bg-surface: #FFFFFF;
   --bg-soft: #F5EFE4;
+  --bg-subtle: #F5EFE4;
   --border: #E6DDD0;
   --border-strong: #D5C7B4;
 
   --text-main: #2D2320;
+  --ink: #2D2320;
   --text-muted: #766862;
   --text-light: #9E8F88;
 
@@ -1267,4 +1269,146 @@ body.privacy-on .sensitive-value:hover {
   background: var(--maroon);
   color: #FFF;
   border-color: var(--maroon);
+}
+
+/* ==================== v3.7: CHECKBOX ROW, NAV BADGES, RICH TOAST & PRIVACY CHART ==================== */
+.checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  user-select: none;
+}
+.checkbox-row input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--maroon);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+body.privacy-on .chart-box canvas {
+  filter: blur(8px);
+  transition: filter 0.18s ease;
+}
+body.privacy-on .chart-box:hover canvas {
+  filter: blur(2px);
+}
+
+/* Badge angka notifikasi pada navigasi Sidebar & Mobile Bottom Nav */
+.nav-item {
+  position: relative;
+}
+.nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--terracotta);
+  color: #FFF;
+  line-height: 1;
+}
+.nav-badge[data-tone="butter"] {
+  background: var(--butter);
+  color: #3D2B04;
+}
+.nav-item.active .nav-badge {
+  background: #FFF;
+  color: var(--maroon);
+}
+
+.bnav-item {
+  position: relative;
+}
+.bnav-badge {
+  position: absolute;
+  top: 2px;
+  right: calc(50% - 20px);
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--terracotta);
+  color: #FFF;
+  border: 1.5px solid var(--bg-surface);
+  line-height: 1;
+}
+.bnav-badge[data-tone="butter"] {
+  background: var(--butter);
+  color: #3D2B04;
+}
+
+/* Toast Interaktif (Kirim WA / Sekalian Catat Stok) */
+.toast.toast-rich {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+  padding: 12px 14px;
+}
+.toast-msg {
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.toast-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.toast-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFF;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+}
+.toast-btn:hover { background: rgba(255, 255, 255, 0.24); }
+.toast-btn.sage { background: var(--sage); border-color: var(--sage); }
+.toast-btn.sage:hover { background: #4B6241; }
+.toast-btn.butter { background: var(--butter); border-color: var(--butter); color: #2D2320; }
+.toast-close {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.toast-close:hover { color: #FFF; }
+
+/* Kolom Aksi menempel (Sticky) di layar HP */
+@media (max-width: 760px) {
+  .clay-table.sticky-actions th:last-child,
+  .clay-table.sticky-actions td:last-child {
+    position: sticky;
+    right: 0;
+    background: var(--bg-surface);
+    box-shadow: -4px 0 8px rgba(45, 35, 32, 0.06);
+    z-index: 2;
+  }
+  .clay-table.sticky-actions th:last-child {
+    background: var(--bg-soft);
+    z-index: 3;
+  }
 }

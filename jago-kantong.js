@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.6 — MANAJEMEN 3 KANTONG BANK JAGO
+ * KOOKIE STORE HUB v3.7 — MANAJEMEN 3 KANTONG BANK JAGO
  * Alur:
  * 1. Pencairan QRIS / Pembayaran masuk ke 'Bank Jago' (Kantong Utama)
  * 2. Akhir bulan -> Tutup Buku 1-Klik:

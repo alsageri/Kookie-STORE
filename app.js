@@ -48,7 +48,7 @@ const DEFAULT_SETTINGS = {
       'Order', 'Stock', 'Replace', 'Renewal',
       'Refund Customer', 'Refund Supplier',
       'Jualan Ibu Intan', 'Hutang Ibu Intan',
-      'Settlement QRIS', 'Pindah Kantong Jago', 'Operasional', 'Titipan BCA'
+      'Settlement QRIS', 'Pindah Kantong Jago', 'Transfer Antar Kas', 'Operasional', 'Titipan BCA'
     ],
     produk: [
       'NETFLIX', 'VIDIO', 'WE TV', 'MAXSTREAM', 'VISION+',
@@ -157,7 +157,7 @@ window.KookieApp = {
 
   // ==================== DATA LOADER (AUTO PAGINATION > 1000 BARIS) ====================
 
-  async fetchAllRows(table, orderCol = 'id', ascending = false) {
+  async fetchAllRows(table, orderCol = 'id', ascending = false, tieBreakerCol = null) {
     const batchSize = 1000;
     let all = [];
     let from = 0;
@@ -165,6 +165,9 @@ window.KookieApp = {
     while (true) {
       let query = this.sb.from(table).select('*').range(from, from + batchSize - 1);
       if (orderCol) query = query.order(orderCol, { ascending });
+      if (tieBreakerCol && tieBreakerCol !== orderCol) {
+        query = query.order(tieBreakerCol, { ascending: false });
+      }
       const { data, error } = await query;
       if (error) throw error;
       if (!data || data.length === 0) break;
@@ -183,9 +186,9 @@ window.KookieApp = {
 
     try {
       const [txRows, kontakRows, nfRows, setRows] = await Promise.all([
-        this.fetchAllRows('transaksi', 'tanggal', false),
-        this.fetchAllRows('db_kontak', 'nama', true),
-        this.fetchAllRows('master_netflix', 'email_akun', true),
+        this.fetchAllRows('transaksi', 'tanggal', false, 'id'),
+        this.fetchAllRows('db_kontak', 'nama', true, 'id'),
+        this.fetchAllRows('master_netflix', 'email_akun', true, 'id'),
         this.fetchAllRows('pengaturan', 'kunci', true)
       ]);
 
@@ -216,6 +219,7 @@ window.KookieApp = {
             ensureIn(merged.dropdowns.kategori, 'Refund Customer');
             ensureIn(merged.dropdowns.kategori, 'Refund Supplier');
             ensureIn(merged.dropdowns.kategori, 'Pindah Kantong Jago');
+            ensureIn(merged.dropdowns.kategori, 'Transfer Antar Kas');
             ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Kookies Store');
             ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Tabungan');
             ensureIn(merged.dropdowns.metode_bayar, 'Piutang (Belum Bayar)');
@@ -240,6 +244,7 @@ window.KookieApp = {
       this.state.lastSyncAt = new Date();
 
       this.setSyncBadge('live', 'Live Sync');
+      this.updateNavBadges();
       this.renderActiveTab();
     } catch (err) {
       console.error('Sync error:', err);
@@ -348,12 +353,14 @@ window.KookieApp = {
   async savePengaturanKey(kunci, nilai) {
     const { error } = await this.sb
       .from('pengaturan')
-      .upsert([{ kunci, nilai, updated_at: new Date().toISOString() }], { onConflict: 'kunci' });
+      .upsert([{ kunci, nilai }], { onConflict: 'kunci' });
     if (error) throw error;
     if (kunci === 'master_lain') this.store.masterLain = nilai;
     if (kunci === 'master_meta') this.store.masterMeta = nilai;
     if (kunci === 'pin_cleared') this.store.pinCleared = nilai;
     if (kunci === 'saldo_awal') this.store.pengaturan.saldo_awal = nilai;
+    if (kunci === 'parameter') this.store.pengaturan.parameter = nilai;
+    if (kunci === 'dropdowns') this.store.pengaturan.dropdowns = nilai;
   },
 
   findOwnedMaster(produk, email) {
@@ -606,8 +613,9 @@ window.KookieApp = {
     const saldoJagoTabungan = findSaldo('Jago - Kantong Tabungan');
     const saldoTransitKookie = findSaldo('QRIS Kookies Store (Transit)');
 
-    // Monitor akun ringkas
+    // Monitor akun & jatuh tempo akun induk ringkas
     const akunSummary = this.computeAkunSummary();
+    const indukSummary = this.computeMasterDueSummary();
 
     return {
       periode: { tahun: filterTahun, bulan: filterBulan, daftarTahun },
@@ -665,7 +673,43 @@ window.KookieApp = {
         .map(p => ({ ...p, laba: p.omzet - p.modal, margin: p.omzet > 0 ? Math.round(((p.omzet - p.modal) / p.omzet) * 1000) / 10 : 0 }))
         .sort((a, b) => b.omzet - a.omzet),
       trenHarian: Object.values(harianMap).sort((a, b) => a.tanggal.localeCompare(b.tanggal)),
-      ringkasanAkun: akunSummary
+      ringkasanAkun: akunSummary,
+      ringkasanInduk: indukSummary
+    };
+  },
+
+  computeMasterDueSummary() {
+    const items = [];
+    let jatuhTempoSegera = 0;
+    let masaTenggang = 0;
+    let lewatTenggang = 0;
+
+    const inspectMaster = (m, type, produk) => {
+      if (!m || m.status_induk === 'Nonaktif' || !m.tgl_exp_induk) return;
+      const due = this.getMasterDueInfo(m.tgl_exp_induk, 7);
+      if (due.sisaHari === null) return;
+      if (due.overdueBeyondGrace) {
+        lewatTenggang++;
+        items.push({ type, produk, email_akun: m.email_akun, tgl_exp_induk: m.tgl_exp_induk, due });
+      } else if (due.inGrace) {
+        masaTenggang++;
+        items.push({ type, produk, email_akun: m.email_akun, tgl_exp_induk: m.tgl_exp_induk, due });
+      } else if (due.sisaHari <= 3) {
+        jatuhTempoSegera++;
+        items.push({ type, produk, email_akun: m.email_akun, tgl_exp_induk: m.tgl_exp_induk, due });
+      }
+    };
+
+    (this.store.masterNetflix || []).forEach(m => inspectMaster(m, 'netflix', 'NETFLIX'));
+    (this.store.masterLain || []).forEach(m => inspectMaster(m, 'lain', m.produk || 'LAINNYA'));
+
+    items.sort((a, b) => (a.due.sisaHari ?? 999) - (b.due.sisaHari ?? 999));
+    return {
+      totalPerluPerhatian: items.length,
+      jatuhTempoSegera,
+      masaTenggang,
+      lewatTenggang,
+      items
     };
   },
 
@@ -778,6 +822,7 @@ window.KookieApp = {
         // Cek apakah ada transaksi Replace setelah transaksi ini untuk customer & produk yang sama
         const custReps = replacesByCustProd[`${cust}|${pr}`] || [];
         const newerReplace = custReps.find(rep => {
+          if (Number(rep.id) === Number(t.id)) return false;
           const sameOrNewerDate = String(rep.tanggal || '') > String(t.tanggal || '') ||
             (String(rep.tanggal || '') === String(t.tanggal || '') && Number(rep.id) > Number(t.id));
           const differentAccount = String(rep.email_akun || '').trim().toLowerCase() !== em ||
@@ -803,7 +848,7 @@ window.KookieApp = {
         if (newerRefund) {
           wasRefunded = true;
           status = 'Kedaluwarsa';
-        } else if (newerReplace && katLow !== 'replace') {
+        } else if (newerReplace) {
           // Akun lama sudah digantikan ke akun baru -> tandai Terganti/Nonaktif agar tidak menumpuk sebagai slot aktif ganda
           wasReplaced = true;
           status = 'Kedaluwarsa';
@@ -951,11 +996,12 @@ window.KookieApp = {
       'hutang ibu intan': 'HIB',
       'settlement qris': 'STL',
       'pindah kantong jago': 'JGO',
+      'transfer antar kas': 'TRF',
       'operasional': 'OPS',
       'titipan bca': 'BCA'
     };
     const prefix = prefixMap[String(kategori || '').toLowerCase()] || 'TRX';
-    const re = new RegExp('^' + prefix + '-(\\d+)$', 'i');
+    const re = new RegExp('^' + prefix + '-(\\d+)(?:-[A-Z0-9]+)?$', 'i');
     let maxNum = 0;
 
     (this.store.transaksi || []).forEach(t => {
@@ -1093,13 +1139,156 @@ window.KookieApp = {
     }[m]));
   },
 
-  showToast(message) {
+  showToast(message, options = null) {
     const el = document.getElementById('toast');
     if (!el) return;
-    el.textContent = message;
-    el.classList.remove('hidden');
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+
+    const actions = options && Array.isArray(options.actions) ? options.actions : [];
+    const duration = (options && Number(options.duration)) || (actions.length ? 8500 : 3200);
+
+    if (!actions.length) {
+      el.className = 'toast';
+      el.textContent = message;
+    } else {
+      el.className = 'toast toast-rich';
+      el.innerHTML = '';
+      const msgDiv = document.createElement('div');
+      msgDiv.className = 'toast-msg';
+      msgDiv.textContent = message;
+      el.appendChild(msgDiv);
+
+      const actWrap = document.createElement('div');
+      actWrap.className = 'toast-actions';
+      actions.forEach(act => {
+        if (act.href) {
+          const a = document.createElement('a');
+          a.href = act.href;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.className = 'toast-btn ' + (act.variant || 'sage');
+          a.textContent = act.label;
+          a.addEventListener('click', () => el.classList.add('hidden'));
+          actWrap.appendChild(a);
+        } else {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'toast-btn ' + (act.variant || '');
+          btn.textContent = act.label;
+          btn.addEventListener('click', () => {
+            el.classList.add('hidden');
+            if (typeof act.onClick === 'function') act.onClick();
+          });
+          actWrap.appendChild(btn);
+        }
+      });
+      const btnClose = document.createElement('button');
+      btnClose.type = 'button';
+      btnClose.className = 'toast-close';
+      btnClose.innerHTML = '&times;';
+      btnClose.title = 'Tutup';
+      btnClose.addEventListener('click', () => el.classList.add('hidden'));
+      actWrap.appendChild(btnClose);
+      el.appendChild(actWrap);
+    }
+
+    el.classList.remove('hidden');
+    this._toastTimer = setTimeout(() => el.classList.add('hidden'), duration);
+  },
+
+  suggestNominal(produk, jenisAkun, durasi) {
+    const pr = String(produk || '').trim().toUpperCase();
+    const jn = String(jenisAkun || '').trim().toLowerCase();
+    const dr = String(durasi || '').trim().toLowerCase();
+    if (!pr || !dr || dr === '-') return 0;
+
+    const txs = this.store.transaksi || [];
+    const exactScores = {};
+    const fallbackScores = {};
+    let exactLatest = 0;
+    let fallbackLatest = 0;
+
+    for (let i = 0; i < txs.length; i++) {
+      const t = txs[i];
+      const kl = String(t.kategori_transaksi || '').toLowerCase();
+      if (kl !== 'order' && kl !== 'renewal') continue;
+      const nom = Math.round(Number(t.nominal) || 0);
+      if (nom <= 0) continue;
+      if (String(t.nama_produk || '').trim().toUpperCase() !== pr) continue;
+      if (String(t.durasi || '').trim().toLowerCase() !== dr) continue;
+
+      const tJn = String(t.jenis_akun || '').trim().toLowerCase();
+      const recencyBonus = Math.max(1, 5 - Math.floor(i / 60));
+      if (!fallbackLatest) fallbackLatest = nom;
+      fallbackScores[nom] = (fallbackScores[nom] || 0) + recencyBonus;
+
+      if (jn && jn !== '-' && tJn === jn) {
+        if (!exactLatest) exactLatest = nom;
+        exactScores[nom] = (exactScores[nom] || 0) + recencyBonus;
+      }
+    }
+
+    const pickTop = (scores, latest) => {
+      let bestNom = latest;
+      let bestScore = -1;
+      Object.keys(scores).forEach(k => {
+        if (scores[k] > bestScore) {
+          bestScore = scores[k];
+          bestNom = Number(k);
+        }
+      });
+      return bestNom;
+    };
+
+    if (Object.keys(exactScores).length) return pickTop(exactScores, exactLatest);
+    if (Object.keys(fallbackScores).length) return pickTop(fallbackScores, fallbackLatest);
+    return 0;
+  },
+
+  preserveFocusRender(inputId, renderFn) {
+    const active = document.activeElement;
+    const shouldRestore = active && active.id === inputId;
+    const selStart = shouldRestore ? active.selectionStart : null;
+    const selEnd = shouldRestore ? active.selectionEnd : null;
+    renderFn();
+    if (shouldRestore) {
+      const next = document.getElementById(inputId);
+      if (next) {
+        next.focus();
+        try {
+          if (selStart !== null && selEnd !== null) next.setSelectionRange(selStart, selEnd);
+        } catch (_) {}
+      }
+    }
+  },
+
+  updateNavBadges() {
+    if (!this.state.isLoaded) return;
+    try {
+      const akun = this.computeAkunSummary();
+      const induk = this.computeMasterDueSummary();
+      const piutangCount = (this.store.transaksi || []).filter(t => this.isPiutangMethod(t.metode_bayar) && String(t.arus_kas || '').toLowerCase() === 'masuk').length;
+      const akunAlertCount = (akun.akanKedaluwarsa || 0) + (akun.expiredBelumBeres || 0) + (akun.wajibReorderSupplier || 0) + (induk.totalPerluPerhatian || 0);
+
+      const applyBadge = (id, count, cls) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (count > 0) {
+          el.textContent = count > 99 ? '99+' : String(count);
+          el.classList.remove('hidden');
+          if (cls) el.dataset.tone = cls;
+        } else {
+          el.textContent = '';
+          el.classList.add('hidden');
+        }
+      };
+
+      const akunTone = ((akun.expiredBelumBeres || 0) + (akun.wajibReorderSupplier || 0) + (induk.lewatTenggang || 0)) > 0 ? 'terracotta' : 'butter';
+      applyBadge('navBadgeAkun', akunAlertCount, akunTone);
+      applyBadge('bnavBadgeAkun', akunAlertCount, akunTone);
+      applyBadge('navBadgeTx', piutangCount, 'terracotta');
+      applyBadge('bnavBadgeTx', piutangCount, 'terracotta');
+    } catch (_) {}
   },
 
   downloadCsv(filename, headers, rows) {
@@ -1478,6 +1667,30 @@ function bindCoreEvents() {
 
   document.getElementById('btnLogoutDesktop').addEventListener('click', () => KookieApp.logout());
   document.getElementById('btnLogoutMobile').addEventListener('click', () => KookieApp.logout());
+
+  // Auto-reconnect Supabase Realtime & refresh saat kembali dari aplikasi lain (HP/PWA) atau jaringan pulih
+  const handleResumeConnection = () => {
+    if (!KookieApp.sb || !KookieApp.state.userEmail || KookieApp.state.pauseRealtime) return;
+    const elapsed = KookieApp.state.lastSyncAt ? (Date.now() - KookieApp.state.lastSyncAt.getTime()) : 999999;
+    const chState = KookieApp.realtimeChannel ? KookieApp.realtimeChannel.state : 'closed';
+    if (chState !== 'joined' && chState !== 'joining') {
+      KookieApp.setupRealtime();
+    }
+    if (elapsed > 15000) {
+      KookieApp.syncAllData(true);
+    }
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') handleResumeConnection();
+  });
+  window.addEventListener('online', () => {
+    KookieApp.showToast('Koneksi internet kembali aktif, menyinkronkan data...');
+    handleResumeConnection();
+  });
+  window.addEventListener('offline', () => {
+    KookieApp.setSyncBadge('offline', 'Offline');
+  });
 }
 
 async function bootstrapSupabaseSession() {

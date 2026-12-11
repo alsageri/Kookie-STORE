@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kookie Store Hub — v3.6</title>
+  <title>Kookie Store Hub — v3.7</title>
   <meta name="theme-color" content="#6E353B" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Kookie Store" />
-  <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="manifest" href="manifest.json?v=3.7.1" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=3.7.1" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=3.7.1" />
 
   <!-- Fonts: Fraunces (Editorial Serif) + Plus Jakarta Sans (Clean Tabular UI) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=3.7.1" />
 </head>
 <body>
   <!-- ==================== LAYAR LOGIN SUPABASE ==================== -->
@@ -27,7 +27,7 @@
         <div class="brand-logo">K</div>
         <div>
           <h1 class="brand-title">Kookie Store Hub</h1>
-          <p class="brand-sub">v3.6 Realtime &bull; Supabase Cloud</p>
+          <p class="brand-sub">v3.7 Realtime &bull; Supabase Cloud</p>
         </div>
       </div>
 
@@ -130,7 +130,7 @@
         <div class="brand-logo sm">K</div>
         <div>
           <div class="sidebar-title">Kookie Store</div>
-          <div class="sidebar-ver">Hub v3.6 Realtime</div>
+          <div class="sidebar-ver">Hub v3.7 Realtime</div>
         </div>
       </div>
 
@@ -143,6 +143,7 @@
         <button type="button" class="nav-item" data-tab="transaksi">
           <i data-lucide="receipt-text"></i>
           <span>Transaksi</span>
+          <span id="navBadgeTx" class="nav-badge hidden" title="Piutang belum bayar"></span>
         </button>
 
         <div class="nav-group-label">Manajemen Kas</div>
@@ -159,6 +160,7 @@
         <button type="button" class="nav-item" data-tab="akun">
           <i data-lucide="tv-minimal-play"></i>
           <span>Monitor Akun</span>
+          <span id="navBadgeAkun" class="nav-badge hidden" title="Akun perlu perhatian"></span>
         </button>
         <button type="button" class="nav-item" data-tab="pelanggan">
           <i data-lucide="users"></i>
@@ -240,6 +242,7 @@
       <button type="button" class="bnav-item" data-tab="transaksi">
         <i data-lucide="receipt-text"></i>
         <span>Transaksi</span>
+        <span id="bnavBadgeTx" class="bnav-badge hidden"></span>
       </button>
       <button type="button" class="bnav-item" data-tab="kas-kookie">
         <i data-lucide="wallet"></i>
@@ -252,6 +255,7 @@
       <button type="button" class="bnav-item" data-tab="akun">
         <i data-lucide="tv-minimal-play"></i>
         <span>Akun</span>
+        <span id="bnavBadgeAkun" class="bnav-badge hidden"></span>
       </button>
       <button type="button" id="btnMobileMore" class="bnav-item">
         <i data-lucide="menu"></i>
@@ -291,14 +295,14 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <!-- Kookie Store Hub v3.6 Modules -->
-  <script src="config.js"></script>
-  <script src="app.js"></script>
-  <script src="dashboard.js"></script>
-  <script src="kas.js"></script>
-  <script src="jago-kantong.js"></script>
-  <script src="transaksi.js"></script>
-  <script src="monitor-crm.js"></script>
-  <script src="pengaturan.js"></script>
+  <!-- Kookie Store Hub v3.7 Modules -->
+  <script src="config.js?v=3.7.1"></script>
+  <script src="app.js?v=3.7.1"></script>
+  <script src="dashboard.js?v=3.7.1"></script>
+  <script src="kas.js?v=3.7.1"></script>
+  <script src="jago-kantong.js?v=3.7.1"></script>
+  <script src="transaksi.js?v=3.7.1"></script>
+  <script src="monitor-crm.js?v=3.7.1"></script>
+  <script src="pengaturan.js?v=3.7.1"></script>
 </body>
 </html>
