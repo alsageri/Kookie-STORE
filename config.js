@@ -15,7 +15,7 @@ window.KOOKIE_CONFIG = {
     {
       id: 'kookie-main',
       label: 'Kookie Store (Database Utama)',
-      url: 'https://uayrkpvjtqbofwwbiovu.supabase.co/rest/v1/',
+      url: 'https://uayrkpvjtqbofwwbiovu.supabase.co',
       publishableKey: 'sb_publishable_GbwXxol5YvGj4ZxrQe7xFg_YaWzoMio'
     }
     // Jika nanti punya database kedua (mis. testing/cabang), tinggal tambah di sini
