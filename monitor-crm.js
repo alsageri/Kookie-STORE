@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.6 — MONITOR AKUN (MODEL TABEL + PIVOT) & DATABASE KONTAK (db_kontak + CRM)
+ * KOOKIE STORE HUB v3.7 — MONITOR AKUN (MODEL TABEL + PIVOT) & DATABASE KONTAK (db_kontak + CRM)
  * - Sub-tab 1: Kontrol Netflix (1 Akun = 1 Warna, Numbering Profil 1-5 beda warna, Pivot Email×Jenis×Profil, Cara Bayar tampil, Quick PIN, Masa Tenggang, Antrean Expired)
  * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+) + Tracking Asal Usul Nomor HP + Cara Bayar + BEP
  * - Sub-tab 3: Order Supplier (Dual-Expiry + Metode Bayar)
@@ -182,7 +182,15 @@
       let tmr;
       searchInp.addEventListener('input', (e) => {
         clearTimeout(tmr);
-        tmr = setTimeout(() => { akunState.search = e.target.value.trim(); renderMonitorAkun(); }, 220);
+        const val = e.target.value;
+        tmr = setTimeout(() => {
+          akunState.search = val;
+          if (typeof KookieApp.preserveFocusRender === 'function') {
+            KookieApp.preserveFocusRender('akunSearchInp', renderMonitorAkun);
+          } else {
+            renderMonitorAkun();
+          }
+        }, 220);
       });
     }
 
@@ -278,6 +286,7 @@
         try {
           KookieApp.state.pauseRealtime = true;
           await markExpiredIdsCleared([txId]);
+          if (typeof KookieApp.updateNavBadges === 'function') KookieApp.updateNavBadges();
           KookieApp.showToast('Ditandai selesai (keluar dari antrean ganti PIN).');
           renderMonitorAkun();
         } catch (err) {
@@ -429,7 +438,7 @@
   // ==================== SUB-TAB 1B: PIVOT KONTROL PER AKUN & JENIS ====================
 
   function buildNetflixPivotHtml(masters, netflixSlots, esc) {
-    const q = akunState.search.toLowerCase();
+    const q = String(akunState.search || '').trim().toLowerCase();
     const activeMasters = masters.filter(m => m.status_induk !== 'Nonaktif');
     const masterByEmail = {};
     const colorByEmail = {};
@@ -647,7 +656,7 @@
   // ==================== SUB-TAB 1: KONTROL NETFLIX ====================
 
   function buildNetflixBoardHtml(masters, netflixSlots, esc, fmt) {
-    const q = akunState.search.toLowerCase();
+    const q = String(akunState.search || '').trim().toLowerCase();
     const allTxs = KookieApp.store.transaksi || [];
     const activeMasters = masters.filter(m => m.status_induk !== 'Nonaktif');
     const masterEmailSet = new Set(masters.map(m => m.email_akun.toLowerCase()));
@@ -683,16 +692,20 @@
     });
     const unregisteredList = Object.values(unregisteredMap);
 
+    const colorByEmail = {};
+    activeMasters.forEach((m, idx) => {
+      colorByEmail[String(m.email_akun || '').trim().toLowerCase()] = (idx % 6) + 1;
+    });
+
     let detailTableHtml = '';
     if (akunState.nfViewMode === 'detail') {
       let rowsHtml = '';
 
-      filteredMasters.forEach((m, mIdx) => {
-        const accColor = (mIdx % 6) + 1;
+      filteredMasters.forEach((m) => {
+        const ek = String(m.email_akun || '').trim().toLowerCase();
+        const accColor = colorByEmail[ek] || 1;
         const accHeadCls = `nf-acc-head-${accColor}`;
         const accRowCls = `nf-acc-row-${accColor}`;
-
-        const ek = m.email_akun.toLowerCase();
         const allForEmail = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === ek);
         const activeForEmail = allForEmail.filter(s => s.status !== 'Kedaluwarsa');
         const expiredPendingForEmail = allForEmail.filter(isPendingExpired);
@@ -880,7 +893,7 @@
 
       detailTableHtml = `
         <div class="table-scroll">
-          <table class="clay-table dense">
+          <table class="clay-table dense sticky-actions">
             <thead>
               <tr>
                 <th>Profil &amp; PIN (Klik PIN untuk Ganti)</th>
@@ -972,7 +985,7 @@
   // ==================== SUB-TAB 2: AKUN INDUK SENDIRI (VIDIO, WE TV, MAXSTREAM, VISION+) ====================
 
   function buildOwnedOtherBoardHtml(mastersLain, allSlots, esc, fmt) {
-    const q = akunState.search.toLowerCase();
+    const q = String(akunState.search || '').trim().toLowerCase();
     const allTxs = KookieApp.store.transaksi || [];
     const activeMasters = (mastersLain || []).filter(m => m.status_induk !== 'Nonaktif');
     const regKeySet = new Set((mastersLain || []).map(m => `${String(m.produk || '').trim().toLowerCase()}|${String(m.email_akun || '').trim().toLowerCase()}`));
@@ -1004,10 +1017,17 @@
     });
     const unregList = Object.values(unregMap);
 
+    const ownedColorByKey = {};
+    activeMasters.forEach((m, i) => {
+      const key = `${String(m.produk || '').trim().toLowerCase()}|${String(m.email_akun || '').trim().toLowerCase()}`;
+      ownedColorByKey[key] = i;
+    });
+
     let rowsHtml = '';
-    filteredMasters.forEach((m, idx) => {
+    filteredMasters.forEach((m) => {
       const pk = String(m.produk || '').trim().toLowerCase();
       const ek = String(m.email_akun || '').trim().toLowerCase();
+      const stableIdx = ownedColorByKey[`${pk}|${ek}`] ?? 0;
       const allForM = allSlots.filter(s => String(s.nama_produk || '').trim().toLowerCase() === pk && String(s.email_akun || '').trim().toLowerCase() === ek);
       const activeForM = allForM.filter(s => s.status !== 'Kedaluwarsa');
       const expPendingForM = allForM.filter(isPendingExpired);
@@ -1035,7 +1055,7 @@
       const selisihBep = omzetSiklus - modal;
       const isBep = selisihBep >= 0;
       const labaCash = omzetTotal - (modalTotal || modal);
-      const accColor = (idx % 6) + 1;
+      const accColor = (stableIdx % 6) + 1;
       const accHeadCls = `nf-acc-head-${accColor}`;
       const accRowCls = `nf-acc-row-${accColor}`;
       const payLabel = String(m.cara_bayar || '').trim() || String(m.catatan || '').trim();
@@ -1046,7 +1066,7 @@
           <td colspan="6">
             <div class="nf-head-flex">
               <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-                <span class="prof-pill p-${((idx % 5) + 1)}" style="width:auto;padding:0 8px;">${esc(m.produk)}</span>
+                <span class="prof-pill p-${((stableIdx % 5) + 1)}" style="width:auto;padding:0 8px;">${esc(m.produk)}</span>
                 <strong class="sensitive-value">${esc(m.email_akun)}</strong>
                 ${m.password ? `<small class="muted sensitive-value">Pass: ${esc(m.password)}</small>` : ''}
                 <span class="badge-pill ${activeForM.length > maxCap ? 'terracotta' : 'sage'}">${activeForM.length}/${maxCap} user</span>
@@ -1173,7 +1193,7 @@
           </label>
         </div>
         <div class="table-scroll">
-          <table class="clay-table dense">
+          <table class="clay-table dense sticky-actions">
             <thead>
               <tr>
                 <th>Customer</th>
@@ -1195,7 +1215,7 @@
   // ==================== SUB-TAB 3: ORDER SUPPLIER (DUAL-EXPIRY) ====================
 
   function buildNonNetflixTableHtml(list, esc, fmt) {
-    const q = akunState.search.toLowerCase();
+    const q = String(akunState.search || '').trim().toLowerCase();
     const filtered = list.filter(s => {
       if (akunState.statusFilter === 'REORDER') {
         if (!s.needsReorder) return false;
@@ -1244,7 +1264,7 @@
         </div>
 
         <div class="table-scroll">
-          <table class="clay-table dense">
+          <table class="clay-table dense sticky-actions">
             <thead>
               <tr>
                 <th>Produk</th>
@@ -1768,25 +1788,36 @@
     const kontakList = KookieApp.store.kontak || [];
     const txs = KookieApp.store.transaksi || [];
 
-    // Hitung statistik CRM per nama/WA dari transaksi
+    // Hitung statistik CRM per nama/WA dari transaksi (Refund mengurangi nominal bersih; kategori internal diabaikan)
+    const ignoredKats = new Set([
+      'settlement qris', 'pindah kantong jago', 'transfer antar kas',
+      'titipan bca', 'operasional', 'jualan ibu intan', 'hutang ibu intan'
+    ]);
     const statsByKey = {};
     txs.forEach(t => {
       const kName = String(t.nama_pihak || '').trim().toLowerCase();
       const kWa = KookieApp.cleanPhone(t.no_wa);
       if (!kName && !kWa) return;
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
+      if (ignoredKats.has(katLow)) return;
       const nom = Number(t.nominal) || 0;
+      const isRefund = katLow === 'refund customer' || katLow === 'refund supplier';
+      const isReplace = katLow === 'replace';
 
       const touch = (key) => {
         if (!key) return;
         if (!statsByKey[key]) statsByKey[key] = { trx: 0, nominal: 0, lastDate: '', favMap: {} };
         const st = statsByKey[key];
-        st.trx += 1;
-        if (katLow !== 'replace') st.nominal += nom;
-        if (t.tanggal && t.tanggal > st.lastDate) st.lastDate = t.tanggal;
-        if (t.nama_produk && t.nama_produk !== '-') {
-          st.favMap[t.nama_produk] = (st.favMap[t.nama_produk] || 0) + 1;
+        if (isRefund) {
+          st.nominal -= nom;
+        } else if (!isReplace) {
+          st.trx += 1;
+          st.nominal += nom;
+          if (t.nama_produk && t.nama_produk !== '-') {
+            st.favMap[t.nama_produk] = (st.favMap[t.nama_produk] || 0) + 1;
+          }
         }
+        if (t.tanggal && t.tanggal > st.lastDate) st.lastDate = t.tanggal;
       };
       if (kName) touch('n:' + kName);
       if (kWa) touch('w:' + kWa);
@@ -1798,10 +1829,10 @@
       let fav = '-';
       let maxC = 0;
       Object.keys(st.favMap).forEach(p => { if (st.favMap[p] > maxC) { maxC = st.favMap[p]; fav = p; } });
-      return { ...k, totalTrx: st.trx, totalNominal: st.nominal, lastDate: st.lastDate, fav };
+      return { ...k, totalTrx: st.trx, totalNominal: Math.max(0, st.nominal), lastDate: st.lastDate, fav };
     });
 
-    const q = kontakState.search.toLowerCase();
+    const q = String(kontakState.search || '').trim().toLowerCase();
     let filtered = enriched.filter(k => {
       if (kontakState.tipe !== 'ALL' && k.tipe !== kontakState.tipe) return false;
       if (q && !(k.nama + ' ' + k.no_wa + ' ' + k.catatan + ' ' + k.fav).toLowerCase().includes(q)) return false;
@@ -1851,7 +1882,7 @@
         </div>
 
         <div class="table-scroll">
-          <table class="clay-table dense">
+          <table class="clay-table dense sticky-actions">
             <thead>
               <tr>
                 <th>Nama</th>
@@ -1865,7 +1896,7 @@
             </thead>
             <tbody id="tbodyKontak">
               ${filtered.slice(0, 300).map(k => {
-                const isVip = k.tipe === 'Customer' && (k.totalTrx >= 3 || k.totalNominal >= 100000);
+                const isVip = k.tipe === 'Customer' && k.totalNominal > 0 && (k.totalTrx >= 3 || k.totalNominal >= 100000);
                 const tipeCls = k.tipe === 'Customer' ? 'sage' : (k.tipe === 'Supplier' ? 'maroon' : 'butter');
                 const waClean = KookieApp.cleanPhone(k.no_wa);
                 return `
@@ -1901,7 +1932,15 @@
     let tmr;
     document.getElementById('knSearch').addEventListener('input', (e) => {
       clearTimeout(tmr);
-      tmr = setTimeout(() => { kontakState.search = e.target.value.trim(); renderKontak(); }, 220);
+      const val = e.target.value;
+      tmr = setTimeout(() => {
+        kontakState.search = val;
+        if (typeof KookieApp.preserveFocusRender === 'function') {
+          KookieApp.preserveFocusRender('knSearch', renderKontak);
+        } else {
+          renderKontak();
+        }
+      }, 220);
     });
     document.getElementById('knTipe').addEventListener('change', (e) => { kontakState.tipe = e.target.value; renderKontak(); });
     document.getElementById('knSort').addEventListener('change', (e) => { kontakState.sortBy = e.target.value; renderKontak(); });
@@ -2087,6 +2126,11 @@
     openExpiredPinQueue() {
       akunState.subTab = 'netflix';
       akunState.onlyNeedPin = true;
+      KookieApp.switchTab('akun');
+    },
+    openAkunSendiri() {
+      akunState.subTab = 'akun-sendiri';
+      akunState.onlyNeedPin = false;
       KookieApp.switchTab('akun');
     }
   };
