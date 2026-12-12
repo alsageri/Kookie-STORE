@@ -2411,3 +2411,257 @@ body.floral-on .topbar {
   font-size: 0.7rem;
   color: var(--text-muted);
 }
+
+/* ==========================================================================
+   KOOKIE STORE HUB v3.9.1 — HALAMAN PANDUAN PEMAKAIAN INTERAKTIF
+   ========================================================================== */
+.guide-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  background: linear-gradient(135deg, rgba(255, 250, 244, 0.96) 0%, rgba(252, 241, 236, 0.94) 100%) !important;
+  border-color: #E7CFCB !important;
+}
+.guide-hero-left {
+  flex: 1;
+  min-width: 240px;
+}
+.guide-hero-search {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 260px;
+  flex: 0 1 360px;
+}
+.guide-quick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.guide-tabs-bar {
+  margin-bottom: 14px;
+}
+.guide-progress-card {
+  margin-bottom: 14px;
+  border-left: 4px solid var(--maroon);
+}
+.guide-prog-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.guide-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--maroon-soft);
+  color: var(--maroon);
+}
+.guide-ico svg { width: 17px; height: 17px; }
+.guide-ico.sage { background: var(--sage-soft); color: var(--sage); }
+.guide-ico.butter { background: var(--butter-soft); color: #8A640E; }
+.guide-ico.terracotta { background: var(--terracotta-soft); color: var(--terracotta); }
+
+/* Ritual Checklist */
+.guide-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.guide-check-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #FFFDFB;
+  border: 1px solid var(--border);
+  transition: all 0.15s ease;
+}
+.guide-check-item:hover {
+  border-color: var(--maroon);
+  background: #FFF9F7;
+}
+.guide-check-item.is-done {
+  background: #F4F9F2;
+  border-color: #C4D8BB;
+}
+.guide-check-item.is-done .guide-check-title {
+  text-decoration: line-through;
+  color: var(--sage);
+}
+.guide-check-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1;
+  min-width: 220px;
+  cursor: pointer;
+}
+.guide-check-main input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  accent-color: var(--sage);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.guide-check-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.3;
+}
+.guide-check-desc {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+/* Visual Workflow Cards */
+.guide-flow-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.guide-wf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 4px solid var(--maroon);
+}
+.guide-wf-card.tone-sage { border-top-color: var(--sage); }
+.guide-wf-card.tone-butter { border-top-color: var(--butter); }
+.guide-wf-card.tone-terracotta { border-top-color: var(--terracotta); }
+.guide-steps-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0;
+  margin: 0;
+}
+.guide-steps-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-main);
+  line-height: 1.38;
+}
+.guide-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--maroon);
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.guide-tip-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--bg-soft);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.guide-tip-box svg {
+  width: 14px;
+  height: 14px;
+  color: var(--butter);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.guide-wf-foot {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Bento Feature Map */
+.guide-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.guide-bento-card {
+  display: flex;
+  flex-direction: column;
+}
+.guide-bento-desc {
+  font-size: 0.79rem;
+  color: var(--text-muted);
+  line-height: 1.48;
+}
+
+/* FAQ Accordion */
+.guide-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.guide-faq-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #FFFDFB;
+}
+.guide-faq-item.open {
+  border-color: #DEC1C4;
+  background: #FFF;
+}
+.guide-faq-q {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.guide-faq-q:hover { color: var(--maroon); }
+.guide-faq-q svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--maroon); }
+.guide-faq-a {
+  padding: 0 12px 11px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  border-top: 1px dashed var(--border);
+  padding-top: 9px;
+}
+
+@media (max-width: 960px) {
+  .guide-flow-grid,
+  .guide-bento-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -8,16 +8,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Kookie Store" />
-  <link rel="manifest" href="manifest.json?v=3.9.0" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg?v=3.9.0" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=3.9.0" />
+  <link rel="manifest" href="manifest.json?v=3.9.1" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=3.9.1" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=3.9.1" />
 
   <!-- Fonts: Fraunces (Editorial Serif) + Plus Jakarta Sans (Clean Tabular UI) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=3.9.0" />
+  <link rel="stylesheet" href="styles.css?v=3.9.1" />
 </head>
 <body>
   <!-- ==================== LAYAR LOGIN SUPABASE ==================== -->
@@ -170,6 +170,10 @@
           <i data-lucide="sliders-horizontal"></i>
           <span>Pengaturan</span>
         </button>
+        <button type="button" class="nav-item" data-tab="panduan">
+          <i data-lucide="book-open"></i>
+          <span>Panduan</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -239,6 +243,7 @@
         <section id="view-akun" class="view-section"></section>
         <section id="view-pelanggan" class="view-section"></section>
         <section id="view-pengaturan" class="view-section"></section>
+        <section id="view-panduan" class="view-section"></section>
       </main>
     </div>
 
@@ -289,6 +294,10 @@
           <i data-lucide="sliders-horizontal"></i>
           <span>Pengaturan &amp; Impor CSV</span>
         </button>
+        <button type="button" class="sheet-btn" data-tab-jump="panduan">
+          <i data-lucide="book-open"></i>
+          <span>Panduan Pemakaian Interaktif</span>
+        </button>
       </div>
     </div>
   </div>
@@ -307,14 +316,15 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Kookie Store Hub v3.9 Modules -->
-  <script src="config.js?v=3.9.0"></script>
-  <script src="app.js?v=3.9.0"></script>
-  <script src="dashboard.js?v=3.9.0"></script>
-  <script src="kas.js?v=3.9.0"></script>
-  <script src="jago-kantong.js?v=3.9.0"></script>
-  <script src="transaksi.js?v=3.9.0"></script>
-  <script src="rundown-flow.js?v=3.9.0"></script>
-  <script src="monitor-crm.js?v=3.9.0"></script>
-  <script src="pengaturan.js?v=3.9.0"></script>
+  <script src="config.js?v=3.9.1"></script>
+  <script src="app.js?v=3.9.1"></script>
+  <script src="dashboard.js?v=3.9.1"></script>
+  <script src="kas.js?v=3.9.1"></script>
+  <script src="jago-kantong.js?v=3.9.1"></script>
+  <script src="transaksi.js?v=3.9.1"></script>
+  <script src="rundown-flow.js?v=3.9.1"></script>
+  <script src="monitor-crm.js?v=3.9.1"></script>
+  <script src="pengaturan.js?v=3.9.1"></script>
+  <script src="panduan.js?v=3.9.1"></script>
 </body>
 </html>

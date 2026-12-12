@@ -18,7 +18,8 @@ const TAB_TITLES = {
   'kas-ibu': 'Kas Ibu (Nasi Kuning)',
   akun: 'Monitor Akun & Slot',
   pelanggan: 'Kontak (Cust & Supp)',
-  pengaturan: 'Pengaturan & Migrasi'
+  pengaturan: 'Pengaturan & Migrasi',
+  panduan: 'Panduan Pemakaian'
 };
 
 const DEFAULT_SETTINGS = {

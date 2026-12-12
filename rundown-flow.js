@@ -1278,7 +1278,8 @@
       { id: 'act-jago-mv', label: 'Pindah Antar Kantong Bank Jago', sub: 'Transfer bebas antar 3 kantong Jago', icon: 'wallet', run: () => window.KookieJago && window.KookieJago.openTransferModal() },
       { id: 'act-bsi-mv', label: `Pindah Dana BSI Intan → Bank Jago (${fmt(dNow.ibuIntan.selisihUangKookieDiBsi)})`, sub: 'Transfer dana Kookie di BSI Intan tanpa ubah P&L', icon: 'repeat', run: () => window.KookieKas && window.KookieKas.openTransferBsiToJagoModal(dNow.ibuIntan, dNow.highlights.saldoBsiIntan) },
       { id: 'act-alur', label: 'Buka Alur & Jejak (Replace / Renewal)', sub: 'Lihat semua pelanggan berantai', icon: 'git-branch', run: () => window.KookieTx && window.KookieTx.openAlurView('CHAINED') },
-      { id: 'act-piutang', label: `Cek Piutang Belum Bayar (${dNow.piutang.jumlahTrx})`, sub: 'Daftar tagihan customer belum transfer', icon: 'clock', run: () => window.KookieTx && window.KookieTx.openPiutangList() }
+      { id: 'act-piutang', label: `Cek Piutang Belum Bayar (${dNow.piutang.jumlahTrx})`, sub: 'Daftar tagihan customer belum transfer', icon: 'clock', run: () => window.KookieTx && window.KookieTx.openPiutangList() },
+      { id: 'act-panduan', label: 'Buka Panduan Pemakaian Interaktif', sub: 'Checklist harian, 6 alur kerja, peta fitur & FAQ', icon: 'book-open', run: () => KookieApp.switchTab('panduan') }
     ];
 
     const resEl = document.getElementById('cmdResults');
