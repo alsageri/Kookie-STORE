@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.7 — MANAJEMEN KAS TERPISAH & TERPADU:
+ * KOOKIE STORE HUB v3.9 — MANAJEMEN KAS TERPISAH & TERPADU (SORTABLE + CROSS-LINKED):
  * 1. Kas Kookie Store (3 Kantong Bank Jago terpadu + QRIS Kookies Store Transit + BCA/BSI Geri/Seabank)
  * 2. Kas Ibu / Nasi Kuning (BSI Intan + QRIS Nasi Kuning Transit + Tunai Ibu + Pindah Dana BSI Intan -> Bank Jago 1-Klik)
  * Dilengkapi Modal Cairkan QRIS (Settlement), Filter Anti-Piutang, Pencarian Anti-Blur, dan Pagination Mutasi.
@@ -16,6 +16,8 @@
     bulan: new Date().getMonth() + 1,
     rekening: 'ALL',
     search: '',
+    sortCol: 'tanggal',
+    sortDir: 'desc',
     page: 1,
     pageSize: 50,
     showAll: false
@@ -26,10 +28,43 @@
     bulan: new Date().getMonth() + 1,
     rekening: 'ALL',
     search: '',
+    sortCol: 'tanggal',
+    sortDir: 'desc',
     page: 1,
     pageSize: 50,
     showAll: false
   };
+
+  function sortKasList(list, col, dir) {
+    const mult = dir === 'asc' ? 1 : -1;
+    const cmpStr = (a, b) => String(a || '').localeCompare(String(b || ''), 'id', { sensitivity: 'base' });
+    const cmpDate = (a, b) => {
+      const c = String(a.tanggal || '').localeCompare(String(b.tanggal || ''));
+      return c !== 0 ? c : (Number(a.id) - Number(b.id));
+    };
+    list.sort((a, b) => {
+      switch (col) {
+        case 'kode': return cmpStr(a.kode, b.kode) * mult;
+        case 'kategori': return (cmpStr(a.kategori_transaksi, b.kategori_transaksi) * mult) || -cmpDate(a, b);
+        case 'pihak': return (cmpStr(a.nama_pihak || a.nama_produk, b.nama_pihak || b.nama_produk) * mult) || -cmpDate(a, b);
+        case 'rekening': return (cmpStr(a.metode_bayar, b.metode_bayar) * mult) || -cmpDate(a, b);
+        case 'masuk': {
+          const va = a.arus_kas === 'Masuk' ? (Number(a.nominal) || 0) : -1;
+          const vb = b.arus_kas === 'Masuk' ? (Number(b.nominal) || 0) : -1;
+          return ((va - vb) * mult) || -cmpDate(a, b);
+        }
+        case 'keluar': {
+          const va = a.arus_kas === 'Keluar' ? (Number(a.nominal) || 0) : -1;
+          const vb = b.arus_kas === 'Keluar' ? (Number(b.nominal) || 0) : -1;
+          return ((va - vb) * mult) || -cmpDate(a, b);
+        }
+        case 'nominal': return (((Number(a.nominal) || 0) - (Number(b.nominal) || 0)) * mult) || -cmpDate(a, b);
+        case 'tanggal':
+        default:
+          return cmpDate(a, b) * mult;
+      }
+    });
+  }
 
   function badgeClassForKategori(kat) {
     const low = String(kat || '').toLowerCase();
@@ -85,6 +120,7 @@
       return true;
     });
 
+    sortKasList(kookieTxs, kookieState.sortCol, kookieState.sortDir);
     const totalPages = Math.max(1, Math.ceil(kookieTxs.length / kookieState.pageSize));
     if (kookieState.page > totalPages) kookieState.page = totalPages;
     const startIdx = kookieState.showAll ? 0 : (kookieState.page - 1) * kookieState.pageSize;
@@ -220,9 +256,9 @@
                 <th class="num">Saldo Akhir</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="kkSaldoBody">
               ${d.kasKookie.map(r => `
-                <tr class="${r.rekening.toLowerCase() === 'bca' ? 'highlight-bca' : ''}">
+                <tr class="tx-clickable ${r.rekening.toLowerCase() === 'bca' ? 'highlight-bca' : ''} ${kookieState.rekening.toLowerCase() === r.rekening.toLowerCase() ? 'row-selected' : ''}" data-kk-pick-rek="${esc(r.rekening)}" title="Klik untuk filter mutasi ke rekening ini">
                   <td class="font-bold">
                     ${esc(r.rekening)}
                     ${r.isTransit ? ' <span class="badge-pill butter">Transit</span>' : ''}
@@ -255,19 +291,30 @@
           <select id="kkBulan" class="clay-select">${bulanOpts}</select>
           <select id="kkTahun" class="clay-select">${tahunOpts}</select>
           <select id="kkRek" class="clay-select">${rekOpts}</select>
+          <select id="kkSort" class="clay-select" aria-label="Urutkan Mutasi Kookie">
+            <option value="tanggal_desc" ${kookieState.sortCol === 'tanggal' && kookieState.sortDir === 'desc' ? 'selected' : ''}>Urut: Terbaru</option>
+            <option value="tanggal_asc" ${kookieState.sortCol === 'tanggal' && kookieState.sortDir === 'asc' ? 'selected' : ''}>Urut: Terlama</option>
+            <option value="nominal_desc" ${kookieState.sortCol === 'nominal' && kookieState.sortDir === 'desc' ? 'selected' : ''}>Urut: Nominal Tertinggi</option>
+            <option value="nominal_asc" ${kookieState.sortCol === 'nominal' && kookieState.sortDir === 'asc' ? 'selected' : ''}>Urut: Nominal Terendah</option>
+            <option value="kategori_asc" ${kookieState.sortCol === 'kategori' ? 'selected' : ''}>Urut: Kategori A–Z</option>
+            <option value="rekening_asc" ${kookieState.sortCol === 'rekening' ? 'selected' : ''}>Urut: Rekening A–Z</option>
+          </select>
+          ${(kookieState.rekening !== 'ALL' || qSearch || kookieState.sortCol !== 'tanggal' || kookieState.sortDir !== 'desc')
+            ? `<button type="button" id="kkReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>`
+            : ''}
         </div>
 
         <div class="table-scroll">
-          <table class="clay-table dense">
+          <table class="clay-table dense" id="kkMutasiTable">
             <thead>
               <tr>
-                <th>Tanggal</th>
-                <th>Kode</th>
-                <th>Kategori</th>
-                <th>Pihak / Produk</th>
-                <th>Rekening / QRIS</th>
-                <th class="num">Masuk</th>
-                <th class="num">Keluar</th>
+                ${KookieApp.sortTh('Tanggal', 'tanggal', kookieState.sortCol, kookieState.sortDir)}
+                ${KookieApp.sortTh('Kode', 'kode', kookieState.sortCol, kookieState.sortDir)}
+                ${KookieApp.sortTh('Kategori', 'kategori', kookieState.sortCol, kookieState.sortDir)}
+                ${KookieApp.sortTh('Pihak / Produk', 'pihak', kookieState.sortCol, kookieState.sortDir)}
+                ${KookieApp.sortTh('Rekening / QRIS', 'rekening', kookieState.sortCol, kookieState.sortDir)}
+                ${KookieApp.sortTh('Masuk', 'masuk', kookieState.sortCol, kookieState.sortDir, 'num')}
+                ${KookieApp.sortTh('Keluar', 'keluar', kookieState.sortCol, kookieState.sortDir, 'num')}
                 <th>Catatan</th>
               </tr>
             </thead>
@@ -277,7 +324,7 @@
                   <td>${esc(t.tanggal)}</td>
                   <td class="font-bold">${esc(t.kode)}</td>
                   <td><span class="badge-pill ${badgeClassForKategori(t.kategori_transaksi)}">${esc(t.kategori_transaksi)}</span></td>
-                  <td>${esc(t.nama_pihak || '-')}${t.nama_produk && t.nama_produk !== '-' ? ` <small class="muted">(${esc(t.nama_produk)})</small>` : ''}</td>
+                  <td>${t.nama_pihak ? `<button type="button" class="entity-link" data-kas-contact="${esc(t.nama_pihak)}" data-kas-wa="${esc(t.no_wa || '')}">${esc(t.nama_pihak)}</button>` : '-'}${t.nama_produk && t.nama_produk !== '-' ? ` <small class="muted">(${esc(t.nama_produk)})</small>` : ''}</td>
                   <td>${esc(t.metode_bayar)}</td>
                   <td class="num text-sage font-bold sensitive-value">${t.arus_kas === 'Masuk' ? fmt(t.nominal) : '-'}</td>
                   <td class="num text-terracotta font-bold sensitive-value">${t.arus_kas === 'Keluar' ? fmt(t.nominal) : '-'}</td>
@@ -358,9 +405,60 @@
     if (kkNext) kkNext.addEventListener('click', () => { if (kookieState.page < totalPages) { kookieState.page++; renderKasKookie(); } });
     if (kkToggleAll) kkToggleAll.addEventListener('click', () => { kookieState.showAll = !kookieState.showAll; kookieState.page = 1; renderKasKookie(); });
 
+    const kkSaldoBody = document.getElementById('kkSaldoBody');
+    if (kkSaldoBody) {
+      kkSaldoBody.addEventListener('click', (e) => {
+        const tr = e.target.closest('tr[data-kk-pick-rek]');
+        if (!tr) return;
+        const picked = tr.dataset.kkPickRek;
+        kookieState.rekening = kookieState.rekening.toLowerCase() === picked.toLowerCase() ? 'ALL' : picked;
+        kookieState.page = 1;
+        renderKasKookie();
+      });
+    }
+
+    const kkSortSel = document.getElementById('kkSort');
+    if (kkSortSel) {
+      kkSortSel.addEventListener('change', (e) => {
+        const [c, dir] = e.target.value.split('_');
+        kookieState.sortCol = c;
+        kookieState.sortDir = dir;
+        kookieState.page = 1;
+        renderKasKookie();
+      });
+    }
+    const kkResetBtn = document.getElementById('kkReset');
+    if (kkResetBtn) {
+      kkResetBtn.addEventListener('click', () => {
+        kookieState.rekening = 'ALL';
+        kookieState.search = '';
+        kookieState.sortCol = 'tanggal';
+        kookieState.sortDir = 'desc';
+        kookieState.page = 1;
+        renderKasKookie();
+      });
+    }
+    const kkTbl = document.getElementById('kkMutasiTable');
+    if (kkTbl) {
+      kkTbl.querySelector('thead').addEventListener('click', (e) => {
+        const th = e.target.closest('th[data-sort-col]');
+        if (!th) return;
+        const col = th.dataset.sortCol;
+        KookieApp.toggleSort(kookieState, col, (col === 'tanggal' || col === 'masuk' || col === 'keluar') ? 'desc' : 'asc');
+        kookieState.page = 1;
+        renderKasKookie();
+      });
+    }
+
     const kkBody = document.getElementById('kkMutasiBody');
     if (kkBody) {
       kkBody.addEventListener('click', (e) => {
+        const cBtn = e.target.closest('[data-kas-contact]');
+        if (cBtn) {
+          e.stopPropagation();
+          window.KookieFlow && window.KookieFlow.openContactDrawer({ nama: cBtn.dataset.kasContact, no_wa: cBtn.dataset.kasWa || '' });
+          return;
+        }
         if (e.target.closest('button, a')) return;
         const tr = e.target.closest('tr[data-open-rd]');
         if (tr && window.KookieFlow) window.KookieFlow.openRundownDrawer(Number(tr.dataset.openRd));
@@ -403,6 +501,7 @@
       return true;
     });
 
+    sortKasList(ibuTxs, ibuState.sortCol, ibuState.sortDir);
     const totalPages = Math.max(1, Math.ceil(ibuTxs.length / ibuState.pageSize));
     if (ibuState.page > totalPages) ibuState.page = totalPages;
     const startIdx = ibuState.showAll ? 0 : (ibuState.page - 1) * ibuState.pageSize;
@@ -496,9 +595,9 @@
                 <th class="num">Saldo Akhir</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="ibSaldoBody">
               ${d.kasIbu.map(r => `
-                <tr>
+                <tr class="tx-clickable ${ibuState.rekening.toLowerCase() === r.rekening.toLowerCase() ? 'row-selected' : ''}" data-ib-pick-rek="${esc(r.rekening)}" title="Klik untuk filter mutasi ke kantong ini">
                   <td class="font-bold">
                     ${esc(r.rekening)}
                     ${r.isTransit ? ' <span class="badge-pill butter">Transit</span>' : ''}
@@ -549,18 +648,29 @@
           <select id="ibBulan" class="clay-select">${bulanOpts}</select>
           <select id="ibTahun" class="clay-select">${tahunOpts}</select>
           <select id="ibRek" class="clay-select">${rekOpts}</select>
+          <select id="ibSort" class="clay-select" aria-label="Urutkan Mutasi Ibu">
+            <option value="tanggal_desc" ${ibuState.sortCol === 'tanggal' && ibuState.sortDir === 'desc' ? 'selected' : ''}>Urut: Terbaru</option>
+            <option value="tanggal_asc" ${ibuState.sortCol === 'tanggal' && ibuState.sortDir === 'asc' ? 'selected' : ''}>Urut: Terlama</option>
+            <option value="nominal_desc" ${ibuState.sortCol === 'nominal' && ibuState.sortDir === 'desc' ? 'selected' : ''}>Urut: Nominal Tertinggi</option>
+            <option value="nominal_asc" ${ibuState.sortCol === 'nominal' && ibuState.sortDir === 'asc' ? 'selected' : ''}>Urut: Nominal Terendah</option>
+            <option value="kategori_asc" ${ibuState.sortCol === 'kategori' ? 'selected' : ''}>Urut: Kategori A–Z</option>
+            <option value="rekening_asc" ${ibuState.sortCol === 'rekening' ? 'selected' : ''}>Urut: Kantong A–Z</option>
+          </select>
+          ${(ibuState.rekening !== 'ALL' || qSearch || ibuState.sortCol !== 'tanggal' || ibuState.sortDir !== 'desc')
+            ? `<button type="button" id="ibReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>`
+            : ''}
         </div>
         <div class="table-scroll">
-          <table class="clay-table dense">
+          <table class="clay-table dense" id="ibMutasiTable">
             <thead>
               <tr>
-                <th>Tanggal</th>
-                <th>Kode</th>
-                <th>Kategori</th>
-                <th>Uraian / Pihak</th>
-                <th>Rekening / QRIS</th>
-                <th class="num">Masuk</th>
-                <th class="num">Keluar</th>
+                ${KookieApp.sortTh('Tanggal', 'tanggal', ibuState.sortCol, ibuState.sortDir)}
+                ${KookieApp.sortTh('Kode', 'kode', ibuState.sortCol, ibuState.sortDir)}
+                ${KookieApp.sortTh('Kategori', 'kategori', ibuState.sortCol, ibuState.sortDir)}
+                ${KookieApp.sortTh('Uraian / Pihak', 'pihak', ibuState.sortCol, ibuState.sortDir)}
+                ${KookieApp.sortTh('Rekening / QRIS', 'rekening', ibuState.sortCol, ibuState.sortDir)}
+                ${KookieApp.sortTh('Masuk', 'masuk', ibuState.sortCol, ibuState.sortDir, 'num')}
+                ${KookieApp.sortTh('Keluar', 'keluar', ibuState.sortCol, ibuState.sortDir, 'num')}
                 <th>Catatan</th>
               </tr>
             </thead>
@@ -653,6 +763,51 @@
     if (ibPrev) ibPrev.addEventListener('click', () => { if (ibuState.page > 1) { ibuState.page--; renderKasIbu(); } });
     if (ibNext) ibNext.addEventListener('click', () => { if (ibuState.page < totalPages) { ibuState.page++; renderKasIbu(); } });
     if (ibToggleAll) ibToggleAll.addEventListener('click', () => { ibuState.showAll = !ibuState.showAll; ibuState.page = 1; renderKasIbu(); });
+
+    const ibSaldoBody = document.getElementById('ibSaldoBody');
+    if (ibSaldoBody) {
+      ibSaldoBody.addEventListener('click', (e) => {
+        const tr = e.target.closest('tr[data-ib-pick-rek]');
+        if (!tr) return;
+        const picked = tr.dataset.ibPickRek;
+        ibuState.rekening = ibuState.rekening.toLowerCase() === picked.toLowerCase() ? 'ALL' : picked;
+        ibuState.page = 1;
+        renderKasIbu();
+      });
+    }
+
+    const ibSortSel = document.getElementById('ibSort');
+    if (ibSortSel) {
+      ibSortSel.addEventListener('change', (e) => {
+        const [c, dir] = e.target.value.split('_');
+        ibuState.sortCol = c;
+        ibuState.sortDir = dir;
+        ibuState.page = 1;
+        renderKasIbu();
+      });
+    }
+    const ibResetBtn = document.getElementById('ibReset');
+    if (ibResetBtn) {
+      ibResetBtn.addEventListener('click', () => {
+        ibuState.rekening = 'ALL';
+        ibuState.search = '';
+        ibuState.sortCol = 'tanggal';
+        ibuState.sortDir = 'desc';
+        ibuState.page = 1;
+        renderKasIbu();
+      });
+    }
+    const ibTbl = document.getElementById('ibMutasiTable');
+    if (ibTbl) {
+      ibTbl.querySelector('thead').addEventListener('click', (e) => {
+        const th = e.target.closest('th[data-sort-col]');
+        if (!th) return;
+        const col = th.dataset.sortCol;
+        KookieApp.toggleSort(ibuState, col, (col === 'tanggal' || col === 'masuk' || col === 'keluar') ? 'desc' : 'asc');
+        ibuState.page = 1;
+        renderKasIbu();
+      });
+    }
 
     const ibBody = document.getElementById('ibMutasiBody');
     if (ibBody) {
@@ -1016,7 +1171,26 @@
     if (window.lucide) lucide.createIcons();
   }
 
-  window.KookieKas = { openSettlementModal, openTransferBsiToJagoModal };
+  window.KookieKas = {
+    openSettlementModal,
+    openTransferBsiToJagoModal,
+    openKookieFiltered(opts = {}) {
+      if (opts.tahun !== undefined) kookieState.tahun = opts.tahun;
+      if (opts.bulan !== undefined) kookieState.bulan = opts.bulan;
+      kookieState.rekening = opts.rekening || 'ALL';
+      kookieState.search = opts.search || '';
+      kookieState.page = 1;
+      KookieApp.switchTab('kas-kookie');
+    },
+    openIbuFiltered(opts = {}) {
+      if (opts.tahun !== undefined) ibuState.tahun = opts.tahun;
+      if (opts.bulan !== undefined) ibuState.bulan = opts.bulan;
+      ibuState.rekening = opts.rekening || 'ALL';
+      ibuState.search = opts.search || '';
+      ibuState.page = 1;
+      KookieApp.switchTab('kas-ibu');
+    }
+  };
   KookieApp.registerModule('kas-kookie', renderKasKookie);
   KookieApp.registerModule('kas-ibu', renderKasIbu);
 })();

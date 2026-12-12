@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.8 — BUKU TRANSAKSI, VISUAL SLOT PICKER 1A & ALUR JEJAK
+ * KOOKIE STORE HUB v3.9 — BUKU TRANSAKSI (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -54,6 +54,22 @@
       switch (txState.sortBy) {
         case 'tanggal_asc':
           return cmpDateAsc(a, b);
+        case 'kategori_asc':
+          return cmpStr(a.kategori_transaksi, b.kategori_transaksi) || -cmpDateAsc(a, b);
+        case 'kategori_desc':
+          return cmpStr(b.kategori_transaksi, a.kategori_transaksi) || -cmpDateAsc(a, b);
+        case 'nama_asc':
+          return cmpStr(a.nama_pihak, b.nama_pihak) || -cmpDateAsc(a, b);
+        case 'nama_desc':
+          return cmpStr(b.nama_pihak, a.nama_pihak) || -cmpDateAsc(a, b);
+        case 'produk_asc':
+          return cmpStr(a.nama_produk, b.nama_produk) || -cmpDateAsc(a, b);
+        case 'produk_desc':
+          return cmpStr(b.nama_produk, a.nama_produk) || -cmpDateAsc(a, b);
+        case 'metode_asc':
+          return cmpStr(a.metode_bayar, b.metode_bayar) || -cmpDateAsc(a, b);
+        case 'metode_desc':
+          return cmpStr(b.metode_bayar, a.metode_bayar) || -cmpDateAsc(a, b);
         case 'expired_asc': {
           const ea = a.tgl_expired || '9999-12-31';
           const eb = b.tgl_expired || '9999-12-31';
@@ -68,10 +84,6 @@
           return (Number(b.nominal) || 0) - (Number(a.nominal) || 0) || -cmpDateAsc(a, b);
         case 'nominal_asc':
           return (Number(a.nominal) || 0) - (Number(b.nominal) || 0) || -cmpDateAsc(a, b);
-        case 'nama_asc':
-          return cmpStr(a.nama_pihak, b.nama_pihak) || -cmpDateAsc(a, b);
-        case 'produk_asc':
-          return cmpStr(a.nama_produk, b.nama_produk) || -cmpDateAsc(a, b);
         case 'tanggal_desc':
         default:
           return -cmpDateAsc(a, b);
@@ -176,22 +188,33 @@
             <option value="nominal_desc" ${txState.sortBy === 'nominal_desc' ? 'selected' : ''}>Urut: Nominal Tertinggi</option>
             <option value="nominal_asc" ${txState.sortBy === 'nominal_asc' ? 'selected' : ''}>Urut: Nominal Terendah</option>
             <option value="nama_asc" ${txState.sortBy === 'nama_asc' ? 'selected' : ''}>Urut: Nama A–Z</option>
+            <option value="nama_desc" ${txState.sortBy === 'nama_desc' ? 'selected' : ''}>Urut: Nama Z–A</option>
             <option value="produk_asc" ${txState.sortBy === 'produk_asc' ? 'selected' : ''}>Urut: Produk A–Z</option>
+            <option value="kategori_asc" ${txState.sortBy === 'kategori_asc' ? 'selected' : ''}>Urut: Kategori A–Z</option>
+            <option value="metode_asc" ${txState.sortBy === 'metode_asc' ? 'selected' : ''}>Urut: Metode A–Z</option>
           </select>
+          ${(txState.tahun !== 'ALL' || txState.bulan !== 'ALL' || txState.kategori !== 'ALL' || txState.produk !== 'ALL' || txState.metode !== 'ALL' || String(txState.search || '').trim() !== '' || txState.sortBy !== 'tanggal_desc')
+            ? `<button type="button" id="btnTxResetFilter" class="btn-chip terracotta" title="Reset semua filter & urutan"><i data-lucide="rotate-ccw"></i> Reset</button>`
+            : ''}
         </div>
 
         <div class="table-scroll">
-          <table class="clay-table dense sticky-actions">
+          <table class="clay-table dense sticky-actions" id="txMainTable">
             <thead>
               <tr>
-                <th>Kode &amp; Tgl</th>
-                <th>Kategori</th>
-                <th>Pihak &amp; WA</th>
-                <th>Produk &amp; Akun</th>
-                <th>Expired</th>
-                <th>Metode</th>
-                <th class="num">Nominal</th>
-                <th class="num">Aksi</th>
+                ${(() => {
+                  const [sCol, sDir] = String(txState.sortBy || 'tanggal_desc').split('_');
+                  return [
+                    KookieApp.sortTh('Kode & Tgl', 'tanggal', sCol, sDir),
+                    KookieApp.sortTh('Kategori', 'kategori', sCol, sDir),
+                    KookieApp.sortTh('Pihak & WA', 'nama', sCol, sDir),
+                    KookieApp.sortTh('Produk & Akun', 'produk', sCol, sDir),
+                    KookieApp.sortTh('Expired', 'expired', sCol, sDir),
+                    KookieApp.sortTh('Metode', 'metode', sCol, sDir),
+                    KookieApp.sortTh('Nominal', 'nominal', sCol, sDir, 'num'),
+                    '<th class="num">Aksi</th>'
+                  ].join('');
+                })()}
               </tr>
             </thead>
             <tbody id="txTableBody">
@@ -203,8 +226,11 @@
                 const badgeCls = katLow === 'order' || katLow === 'renewal' || katLow === 'jualan ibu intan' || katLow === 'refund supplier'
                   ? 'sage'
                   : (katLow === 'settlement qris' || katLow === 'pindah kantong jago' || katLow === 'transfer antar kas' ? 'butter' : (katLow === 'stock' || katLow === 'hutang ibu intan' || katLow === 'refund customer' ? 'terracotta' : ''));
+                const hasMaster = t.email_akun ? KookieApp.findOwnedMaster(t.nama_produk, t.email_akun) : null;
                 const akunDetail = t.email_akun
-                  ? `<div class="muted sensitive-value" style="font-size:0.72rem;">${esc(t.email_akun)}${t.profile && t.profile !== '-' ? ' &bull; ' + esc(t.profile) : ''}</div>`
+                  ? `<div class="muted sensitive-value" style="font-size:0.72rem;">${hasMaster
+                      ? `<button type="button" class="entity-link" data-tx-master-prod="${esc(t.nama_produk)}" data-tx-master-email="${esc(t.email_akun)}" title="Buka Detail Akun Induk">${esc(t.email_akun)}</button>`
+                      : esc(t.email_akun)}${t.profile && t.profile !== '-' ? ' &bull; ' + esc(t.profile) : ''}</div>`
                   : '';
 
                 return `
@@ -215,7 +241,9 @@
                     </td>
                     <td><span class="badge-pill ${badgeCls}">${esc(t.kategori_transaksi)}</span></td>
                     <td>
-                      <div class="font-bold">${esc(t.nama_pihak || '-')}</div>
+                      <div class="font-bold">${t.nama_pihak
+                        ? `<button type="button" class="entity-link" data-tx-contact="${esc(t.nama_pihak)}" data-tx-wa="${esc(t.no_wa || '')}" title="Buka Profil Kontak">${esc(t.nama_pihak)}</button>`
+                        : '-'}</div>
                       ${t.no_wa ? `<div class="muted" style="font-size:0.72rem;">${esc(t.no_wa)}</div>` : ''}
                     </td>
                     <td>
@@ -309,7 +337,49 @@
     document.getElementById('txPrev').addEventListener('click', () => { if (txState.page > 1) { txState.page--; renderTransaksi(); } });
     document.getElementById('txNext').addEventListener('click', () => { if (txState.page < totalPages) { txState.page++; renderTransaksi(); } });
 
+    const btnTxReset = document.getElementById('btnTxResetFilter');
+    if (btnTxReset) {
+      btnTxReset.addEventListener('click', () => {
+        txState.tahun = 'ALL';
+        txState.bulan = 'ALL';
+        txState.kategori = 'ALL';
+        txState.produk = 'ALL';
+        txState.metode = 'ALL';
+        txState.search = '';
+        txState.sortBy = 'tanggal_desc';
+        txState.page = 1;
+        renderTransaksi();
+      });
+    }
+
+    const txMainTbl = document.getElementById('txMainTable');
+    if (txMainTbl) {
+      txMainTbl.querySelector('thead').addEventListener('click', (e) => {
+        const th = e.target.closest('th[data-sort-col]');
+        if (!th) return;
+        const col = th.dataset.sortCol;
+        const [curCol, curDir] = String(txState.sortBy || 'tanggal_desc').split('_');
+        const defaultDesc = (col === 'tanggal' || col === 'nominal');
+        const nextDir = curCol === col ? (curDir === 'asc' ? 'desc' : 'asc') : (defaultDesc ? 'desc' : 'asc');
+        txState.sortBy = `${col}_${nextDir}`;
+        txState.page = 1;
+        renderTransaksi();
+      });
+    }
+
     document.getElementById('txTableBody').addEventListener('click', (e) => {
+      const cBtn = e.target.closest('[data-tx-contact]');
+      if (cBtn) {
+        e.stopPropagation();
+        window.KookieFlow && window.KookieFlow.openContactDrawer({ nama: cBtn.dataset.txContact, no_wa: cBtn.dataset.txWa || '' });
+        return;
+      }
+      const mBtn = e.target.closest('[data-tx-master-email]');
+      if (mBtn) {
+        e.stopPropagation();
+        window.KookieFlow && window.KookieFlow.openMasterDrawer(mBtn.dataset.txMasterProd, mBtn.dataset.txMasterEmail);
+        return;
+      }
       const btn = e.target.closest('button[data-tx-act]');
       if (btn) {
         const id = Number(btn.dataset.id);
@@ -386,73 +456,6 @@
   }
 
   // ==================== FORM MODAL INPUT CERDAS ====================
-
-  function getNetflixSlotSuggestions() {
-    const masters = (KookieApp.store.masterNetflix || []).filter(m => m.status_induk !== 'Nonaktif');
-    const activeSlots = KookieApp.getLatestAccountSlots().filter(s => s.status !== 'Kedaluwarsa' && String(s.nama_produk || '').toUpperCase() === 'NETFLIX');
-    const allTxs = KookieApp.store.transaksi || [];
-
-    const options = [];
-    masters.forEach(m => {
-      const ek = String(m.email_akun || '').trim().toLowerCase();
-      const emailUsers = activeSlots.filter(s => String(s.email_akun || '').trim().toLowerCase() === ek);
-      const hasPrivate = emailUsers.some(s => String(s.jenis_akun || '').toLowerCase() === 'private');
-      const soonCount = emailUsers.filter(s => s.status === 'Akan Kedaluwarsa').length;
-      const bebanEfektif = Math.max(0, emailUsers.length - soonCount);
-      const maxCap = hasPrivate ? 6 : 10;
-      const isOverCap = bebanEfektif >= maxCap;
-
-      // Hitung BEP siklus berjalan untuk email induk ini
-      const modal = Number(m.modal_siklus) || 186000;
-      let omzetSiklus = 0;
-      allTxs.forEach(t => {
-        if (String(t.email_akun || '').trim().toLowerCase() !== ek) return;
-        if (m.tgl_mulai_siklus && String(t.tanggal || '') < String(m.tgl_mulai_siklus)) return;
-        const k = String(t.kategori_transaksi || '').toLowerCase();
-        const nom = Number(t.nominal) || 0;
-        if (k === 'order' || k === 'renewal') omzetSiklus += nom;
-        else if (k === 'refund customer') omzetSiklus -= nom;
-      });
-      const isBep = omzetSiklus >= modal;
-      const kurangBep = Math.max(0, modal - omzetSiklus);
-      const modeTag = hasPrivate ? `Private ${bebanEfektif}/${maxCap}` : `Normal ${bebanEfektif}/${maxCap}`;
-      const bepTag = isBep ? 'Sudah BEP' : `Belum BEP (-${Math.round(kurangBep / 1000)}rb)`;
-
-      for (let i = 1; i <= 5; i++) {
-        const pName = String(m['profil_' + i] || '').trim();
-        const pPin = String(m['pin_' + i] || '').trim();
-        if (!pName) continue;
-        const profUsers = emailUsers.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
-        const cnt = profUsers.length;
-        const isPrivateLocked = profUsers.some(u => String(u.jenis_akun || '').toLowerCase() === 'private');
-        const slotTag = isPrivateLocked ? '[PRIVATE PENUH]' : (cnt === 0 ? '[KOSONG]' : `[${cnt} user]`);
-        const capWarn = isOverCap ? ' ⚠Penuh' : '';
-
-        options.push({
-          email: m.email_akun,
-          password: m.password || '',
-          profile: pName,
-          pin: pPin || '-',
-          occupiedCount: cnt,
-          isPrivateLocked,
-          isOverCap,
-          isBep,
-          bebanEfektif,
-          label: `${slotTag} ${m.email_akun} → ${pName} (PIN ${pPin || '-'}) • ${modeTag}${capWarn} • ${bepTag}`
-        });
-      }
-    });
-
-    // Urutan cerdas: hindari profil terkunci Private -> hindari akun penuh -> slot kosong -> Belum BEP dulu -> beban paling ringan
-    options.sort((a, b) => {
-      if (a.isPrivateLocked !== b.isPrivateLocked) return a.isPrivateLocked ? 1 : -1;
-      if (a.isOverCap !== b.isOverCap) return a.isOverCap ? 1 : -1;
-      if (a.occupiedCount !== b.occupiedCount) return a.occupiedCount - b.occupiedCount;
-      if (a.isBep !== b.isBep) return a.isBep ? 1 : -1;
-      return a.bebanEfektif - b.bebanEfektif;
-    });
-    return options;
-  }
 
   function getNetflixAccountsForPicker() {
     const masters = (KookieApp.store.masterNetflix || []).filter(m => m.status_induk !== 'Nonaktif');
@@ -1583,6 +1586,18 @@
     openCreate: (prefill = {}) => openTxModal(null, prefill),
     openEdit: (txObj) => openTxModal(txObj, {}),
     openLunasi: (txObj) => openLunasiPiutangModal(txObj),
+    copyFormatWA: (txObj) => copyFormatWA(txObj),
+    openFiltered: (opts = {}) => {
+      txState.viewMode = 'table';
+      txState.tahun = opts.tahun !== undefined ? opts.tahun : 'ALL';
+      txState.bulan = opts.bulan !== undefined ? opts.bulan : 'ALL';
+      txState.kategori = opts.kategori !== undefined ? opts.kategori : 'ALL';
+      txState.produk = opts.produk !== undefined ? opts.produk : 'ALL';
+      txState.metode = opts.metode !== undefined ? opts.metode : 'ALL';
+      txState.search = opts.search !== undefined ? opts.search : '';
+      txState.page = 1;
+      KookieApp.switchTab('transaksi');
+    },
     openAlurView: (filter = 'CHAINED') => {
       txState.viewMode = 'alur';
       if (window.KookieFlow && typeof window.KookieFlow.setFilter === 'function') {

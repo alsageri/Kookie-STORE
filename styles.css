@@ -1099,30 +1099,7 @@ body.privacy-on .sensitive-value:hover {
   justify-content: center;
 }
 
-/* ==================== v3.4: WARNA BERBEDA PER PROFIL NETFLIX (1-5) ==================== */
-.clay-table tr.nf-prof-1 td { background: #FDF2F4; }
-.clay-table tr.nf-prof-1:hover td { background: #FAE5E9; }
-.clay-table tr.nf-prof-1 td:first-child { border-left: 4px solid #B55460; }
-
-.clay-table tr.nf-prof-2 td { background: #F1F7EE; }
-.clay-table tr.nf-prof-2:hover td { background: #E4F0DF; }
-.clay-table tr.nf-prof-2 td:first-child { border-left: 4px solid #5E7852; }
-
-.clay-table tr.nf-prof-3 td { background: #FEF8E8; }
-.clay-table tr.nf-prof-3:hover td { background: #FCEFD0; }
-.clay-table tr.nf-prof-3 td:first-child { border-left: 4px solid #D19A21; }
-
-.clay-table tr.nf-prof-4 td { background: #EFF6FC; }
-.clay-table tr.nf-prof-4:hover td { background: #DFEEFA; }
-.clay-table tr.nf-prof-4 td:first-child { border-left: 4px solid #4A7FB5; }
-
-.clay-table tr.nf-prof-5 td { background: #F6F0FC; }
-.clay-table tr.nf-prof-5:hover td { background: #EBE0F8; }
-.clay-table tr.nf-prof-5 td:first-child { border-left: 4px solid #825BB3; }
-
-.clay-table tr.nf-prof-other td { background: #FDF3EE; }
-.clay-table tr.nf-prof-other td:first-child { border-left: 4px solid #C2654A; }
-
+/* ==================== v3.4+: NUMBERING PILL PROFIL NETFLIX (1-5) ==================== */
 .clay-table tr.nf-prof-start td { border-top: 1.5px solid var(--border-strong); }
 .clay-table tr.nf-slot-empty td { opacity: 0.92; }
 
@@ -1430,11 +1407,11 @@ body.privacy-on .chart-box:hover canvas {
 }
 
 body.floral-on {
+  --svg-daisy-tr: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20viewBox%3D'0%200%20280%20280'%20width%3D'280'%20height%3D'280'%3E%20%3Cg%20fill%3D'none'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%20%3Cpath%20d%3D'M275%2018%20C230%2034%20195%2062%20162%20108'%20stroke%3D'%239CAF93'%20stroke-width%3D'2.2'%20opacity%3D'0.55'/%3E%20%3Cpath%20d%3D'M255%2072%20C226%2088%20206%20112%20194%20146'%20stroke%3D'%239CAF93'%20stroke-width%3D'1.8'%20opacity%3D'0.45'/%3E%20%3C%21--%20Soft%20sage%20leaves%20--%3E%20%3Cellipse%20cx%3D'192'%20cy%3D'72'%20rx%3D'18'%20ry%3D'7.5'%20transform%3D'rotate(-32%20192%2072)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.48'/%3E%20%3Cellipse%20cx%3D'226'%20cy%3D'116'%20rx%3D'16'%20ry%3D'7'%20transform%3D'rotate(28%20226%20116)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.42'/%3E%20%3Cellipse%20cx%3D'152'%20cy%3D'112'%20rx%3D'14'%20ry%3D'6'%20transform%3D'rotate(-52%20152%20112)'%20fill%3D'%23C4D6BA'%20opacity%3D'0.45'/%3E%20%3C%21--%20Main%20Pastel%20Camellia%20(Blush/Peach)%20--%3E%20%3Cg%20transform%3D'translate(224%2058)'%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'-16'%20r%3D'13'%20fill%3D'%23F6C9C4'%20opacity%3D'0.65'/%3E%20%3Ccircle%20cx%3D'15'%20cy%3D'-5'%20r%3D'13'%20fill%3D'%23F4C0BA'%20opacity%3D'0.62'/%3E%20%3Ccircle%20cx%3D'10'%20cy%3D'13'%20r%3D'13'%20fill%3D'%23F7D1CC'%20opacity%3D'0.62'/%3E%20%3Ccircle%20cx%3D'-10'%20cy%3D'13'%20r%3D'13'%20fill%3D'%23F4C0BA'%20opacity%3D'0.62'/%3E%20%3Ccircle%20cx%3D'-15'%20cy%3D'-5'%20r%3D'13'%20fill%3D'%23F6C9C4'%20opacity%3D'0.65'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'9'%20fill%3D'%23F6D887'%20opacity%3D'0.82'/%3E%20%3Ccircle%20cx%3D'-2'%20cy%3D'-2'%20r%3D'1.8'%20fill%3D'%23C98A2B'%20opacity%3D'0.7'/%3E%20%3Ccircle%20cx%3D'3'%20cy%3D'2'%20r%3D'1.8'%20fill%3D'%23C98A2B'%20opacity%3D'0.7'/%3E%20%3Ccircle%20cx%3D'2'%20cy%3D'-3'%20r%3D'1.5'%20fill%3D'%23C98A2B'%20opacity%3D'0.6'/%3E%20%3C/g%3E%20%3C%21--%20Cute%20Seoul%20Daisy%20(Cream%20White%20%2B%20Warm%20Yuzu%20Center)%20--%3E%20%3Cg%20transform%3D'translate(168%20102)%20scale(0.88)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%2011%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%20-11%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%20-11%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%2011%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'7.5'%20fill%3D'%23F2C964'/%3E%20%3C/g%3E%20%3C%21--%20Tiny%20floating%20daisy%20--%3E%20%3Cg%20transform%3D'translate(242%20142)%20scale(0.58)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-13'%20rx%3D'5'%20ry%3D'9.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'13'%20rx%3D'5'%20ry%3D'9.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Cellipse%20cx%3D'-13'%20cy%3D'0'%20rx%3D'9.5'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Cellipse%20cx%3D'13'%20cy%3D'0'%20rx%3D'9.5'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'6.5'%20fill%3D'%23F2C964'/%3E%20%3C/g%3E%20%3C%21--%20Soft%20dots%20--%3E%20%3Ccircle%20cx%3D'126'%20cy%3D'46'%20r%3D'3.5'%20fill%3D'%23E8C164'%20opacity%3D'0.45'/%3E%20%3Ccircle%20cx%3D'144'%20cy%3D'72'%20r%3D'2.5'%20fill%3D'%23ECC6C1'%20opacity%3D'0.6'/%3E%20%3Ccircle%20cx%3D'206'%20cy%3D'156'%20r%3D'3'%20fill%3D'%23ECC6C1'%20opacity%3D'0.5'/%3E%20%3C/g%3E%20%3C/svg%3E");
+  --svg-daisy-bl: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20viewBox%3D'0%200%20260%20260'%20width%3D'260'%20height%3D'260'%3E%20%3Cg%20fill%3D'none'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%20%3Cpath%20d%3D'M12%20248%20C56%20226%2092%20198%20124%20156'%20stroke%3D'%239CAF93'%20stroke-width%3D'2.1'%20opacity%3D'0.5'/%3E%20%3Cellipse%20cx%3D'82'%20cy%3D'198'%20rx%3D'17'%20ry%3D'7'%20transform%3D'rotate(-38%2082%20198)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.45'/%3E%20%3Cellipse%20cx%3D'46'%20cy%3D'168'%20rx%3D'14'%20ry%3D'6.5'%20transform%3D'rotate(24%2046%20168)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.4'/%3E%20%3C%21--%20Main%20Seoul%20Daisy%20--%3E%20%3Cg%20transform%3D'translate(54%20204)%20scale(1.05)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%2011%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%20-11%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%20-11%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%2011%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'7.5'%20fill%3D'%23F2C964'/%3E%20%3C/g%3E%20%3C%21--%20Soft%20Blush%20Camellia%20--%3E%20%3Cg%20transform%3D'translate(116%20218)%20scale(0.75)'%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'-15'%20r%3D'12'%20fill%3D'%23F6C9C4'%20opacity%3D'0.6'/%3E%20%3Ccircle%20cx%3D'14'%20cy%3D'-4'%20r%3D'12'%20fill%3D'%23F4C0BA'%20opacity%3D'0.58'/%3E%20%3Ccircle%20cx%3D'9'%20cy%3D'12'%20r%3D'12'%20fill%3D'%23F7D1CC'%20opacity%3D'0.58'/%3E%20%3Ccircle%20cx%3D'-9'%20cy%3D'12'%20r%3D'12'%20fill%3D'%23F4C0BA'%20opacity%3D'0.58'/%3E%20%3Ccircle%20cx%3D'-14'%20cy%3D'-4'%20r%3D'12'%20fill%3D'%23F6C9C4'%20opacity%3D'0.6'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'8'%20fill%3D'%23F6D887'%20opacity%3D'0.8'/%3E%20%3C/g%3E%20%3Ccircle%20cx%3D'146'%20cy%3D'176'%20r%3D'3.2'%20fill%3D'%23E8C164'%20opacity%3D'0.45'/%3E%20%3Ccircle%20cx%3D'34'%20cy%3D'132'%20r%3D'2.8'%20fill%3D'%23ECC6C1'%20opacity%3D'0.55'/%3E%20%3C/g%3E%20%3C/svg%3E");
+  --svg-daisy-tile: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20viewBox%3D'0%200%20180%20180'%20width%3D'180'%20height%3D'180'%3E%20%3Cg%20opacity%3D'0.28'%20fill%3D'none'%3E%20%3Cg%20transform%3D'translate(44%2046)%20scale(0.45)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-14'%20rx%3D'5'%20ry%3D'10'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'14'%20rx%3D'5'%20ry%3D'10'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Cellipse%20cx%3D'-14'%20cy%3D'0'%20rx%3D'10'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Cellipse%20cx%3D'14'%20cy%3D'0'%20rx%3D'10'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'6.5'%20fill%3D'%23EFC969'/%3E%20%3C/g%3E%20%3Cg%20transform%3D'translate(136%20128)%20scale(0.42)'%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'-12'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'11'%20cy%3D'-3'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'7'%20cy%3D'10'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'-7'%20cy%3D'10'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'-11'%20cy%3D'-3'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'6'%20fill%3D'%23F3CF72'/%3E%20%3C/g%3E%20%3Ccircle%20cx%3D'132'%20cy%3D'40'%20r%3D'2.2'%20fill%3D'%23A8BA9F'/%3E%20%3Ccircle%20cx%3D'42'%20cy%3D'138'%20r%3D'2'%20fill%3D'%23E8C164'/%3E%20%3C/g%3E%20%3C/svg%3E");
   background-color: #FBF7F0;
-  background-image:
-    url("data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20viewBox%3D'0%200%20280%20280'%20width%3D'280'%20height%3D'280'%3E%20%3Cg%20fill%3D'none'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%20%3Cpath%20d%3D'M275%2018%20C230%2034%20195%2062%20162%20108'%20stroke%3D'%239CAF93'%20stroke-width%3D'2.2'%20opacity%3D'0.55'/%3E%20%3Cpath%20d%3D'M255%2072%20C226%2088%20206%20112%20194%20146'%20stroke%3D'%239CAF93'%20stroke-width%3D'1.8'%20opacity%3D'0.45'/%3E%20%3C%21--%20Soft%20sage%20leaves%20--%3E%20%3Cellipse%20cx%3D'192'%20cy%3D'72'%20rx%3D'18'%20ry%3D'7.5'%20transform%3D'rotate(-32%20192%2072)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.48'/%3E%20%3Cellipse%20cx%3D'226'%20cy%3D'116'%20rx%3D'16'%20ry%3D'7'%20transform%3D'rotate(28%20226%20116)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.42'/%3E%20%3Cellipse%20cx%3D'152'%20cy%3D'112'%20rx%3D'14'%20ry%3D'6'%20transform%3D'rotate(-52%20152%20112)'%20fill%3D'%23C4D6BA'%20opacity%3D'0.45'/%3E%20%3C%21--%20Main%20Pastel%20Camellia%20(Blush/Peach)%20--%3E%20%3Cg%20transform%3D'translate(224%2058)'%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'-16'%20r%3D'13'%20fill%3D'%23F6C9C4'%20opacity%3D'0.65'/%3E%20%3Ccircle%20cx%3D'15'%20cy%3D'-5'%20r%3D'13'%20fill%3D'%23F4C0BA'%20opacity%3D'0.62'/%3E%20%3Ccircle%20cx%3D'10'%20cy%3D'13'%20r%3D'13'%20fill%3D'%23F7D1CC'%20opacity%3D'0.62'/%3E%20%3Ccircle%20cx%3D'-10'%20cy%3D'13'%20r%3D'13'%20fill%3D'%23F4C0BA'%20opacity%3D'0.62'/%3E%20%3Ccircle%20cx%3D'-15'%20cy%3D'-5'%20r%3D'13'%20fill%3D'%23F6C9C4'%20opacity%3D'0.65'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'9'%20fill%3D'%23F6D887'%20opacity%3D'0.82'/%3E%20%3Ccircle%20cx%3D'-2'%20cy%3D'-2'%20r%3D'1.8'%20fill%3D'%23C98A2B'%20opacity%3D'0.7'/%3E%20%3Ccircle%20cx%3D'3'%20cy%3D'2'%20r%3D'1.8'%20fill%3D'%23C98A2B'%20opacity%3D'0.7'/%3E%20%3Ccircle%20cx%3D'2'%20cy%3D'-3'%20r%3D'1.5'%20fill%3D'%23C98A2B'%20opacity%3D'0.6'/%3E%20%3C/g%3E%20%3C%21--%20Cute%20Seoul%20Daisy%20(Cream%20White%20%2B%20Warm%20Yuzu%20Center)%20--%3E%20%3Cg%20transform%3D'translate(168%20102)%20scale(0.88)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%2011%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%20-11%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%20-11%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%2011%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'7.5'%20fill%3D'%23F2C964'/%3E%20%3C/g%3E%20%3C%21--%20Tiny%20floating%20daisy%20--%3E%20%3Cg%20transform%3D'translate(242%20142)%20scale(0.58)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-13'%20rx%3D'5'%20ry%3D'9.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'13'%20rx%3D'5'%20ry%3D'9.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Cellipse%20cx%3D'-13'%20cy%3D'0'%20rx%3D'9.5'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Cellipse%20cx%3D'13'%20cy%3D'0'%20rx%3D'9.5'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'6.5'%20fill%3D'%23F2C964'/%3E%20%3C/g%3E%20%3C%21--%20Soft%20dots%20--%3E%20%3Ccircle%20cx%3D'126'%20cy%3D'46'%20r%3D'3.5'%20fill%3D'%23E8C164'%20opacity%3D'0.45'/%3E%20%3Ccircle%20cx%3D'144'%20cy%3D'72'%20r%3D'2.5'%20fill%3D'%23ECC6C1'%20opacity%3D'0.6'/%3E%20%3Ccircle%20cx%3D'206'%20cy%3D'156'%20r%3D'3'%20fill%3D'%23ECC6C1'%20opacity%3D'0.5'/%3E%20%3C/g%3E%20%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20viewBox%3D'0%200%20260%20260'%20width%3D'260'%20height%3D'260'%3E%20%3Cg%20fill%3D'none'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%20%3Cpath%20d%3D'M12%20248%20C56%20226%2092%20198%20124%20156'%20stroke%3D'%239CAF93'%20stroke-width%3D'2.1'%20opacity%3D'0.5'/%3E%20%3Cellipse%20cx%3D'82'%20cy%3D'198'%20rx%3D'17'%20ry%3D'7'%20transform%3D'rotate(-38%2082%20198)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.45'/%3E%20%3Cellipse%20cx%3D'46'%20cy%3D'168'%20rx%3D'14'%20ry%3D'6.5'%20transform%3D'rotate(24%2046%20168)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.4'/%3E%20%3C%21--%20Main%20Seoul%20Daisy%20--%3E%20%3Cg%20transform%3D'translate(54%20204)%20scale(1.05)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%2011%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%20-11%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%20-11%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%2011%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'7.5'%20fill%3D'%23F2C964'/%3E%20%3C/g%3E%20%3C%21--%20Soft%20Blush%20Camellia%20--%3E%20%3Cg%20transform%3D'translate(116%20218)%20scale(0.75)'%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'-15'%20r%3D'12'%20fill%3D'%23F6C9C4'%20opacity%3D'0.6'/%3E%20%3Ccircle%20cx%3D'14'%20cy%3D'-4'%20r%3D'12'%20fill%3D'%23F4C0BA'%20opacity%3D'0.58'/%3E%20%3Ccircle%20cx%3D'9'%20cy%3D'12'%20r%3D'12'%20fill%3D'%23F7D1CC'%20opacity%3D'0.58'/%3E%20%3Ccircle%20cx%3D'-9'%20cy%3D'12'%20r%3D'12'%20fill%3D'%23F4C0BA'%20opacity%3D'0.58'/%3E%20%3Ccircle%20cx%3D'-14'%20cy%3D'-4'%20r%3D'12'%20fill%3D'%23F6C9C4'%20opacity%3D'0.6'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'8'%20fill%3D'%23F6D887'%20opacity%3D'0.8'/%3E%20%3C/g%3E%20%3Ccircle%20cx%3D'146'%20cy%3D'176'%20r%3D'3.2'%20fill%3D'%23E8C164'%20opacity%3D'0.45'/%3E%20%3Ccircle%20cx%3D'34'%20cy%3D'132'%20r%3D'2.8'%20fill%3D'%23ECC6C1'%20opacity%3D'0.55'/%3E%20%3C/g%3E%20%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20viewBox%3D'0%200%20180%20180'%20width%3D'180'%20height%3D'180'%3E%20%3Cg%20opacity%3D'0.28'%20fill%3D'none'%3E%20%3Cg%20transform%3D'translate(44%2046)%20scale(0.45)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-14'%20rx%3D'5'%20ry%3D'10'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'14'%20rx%3D'5'%20ry%3D'10'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Cellipse%20cx%3D'-14'%20cy%3D'0'%20rx%3D'10'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Cellipse%20cx%3D'14'%20cy%3D'0'%20rx%3D'10'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'6.5'%20fill%3D'%23EFC969'/%3E%20%3C/g%3E%20%3Cg%20transform%3D'translate(136%20128)%20scale(0.42)'%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'-12'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'11'%20cy%3D'-3'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'7'%20cy%3D'10'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'-7'%20cy%3D'10'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'-11'%20cy%3D'-3'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'6'%20fill%3D'%23F3CF72'/%3E%20%3C/g%3E%20%3Ccircle%20cx%3D'132'%20cy%3D'40'%20r%3D'2.2'%20fill%3D'%23A8BA9F'/%3E%20%3Ccircle%20cx%3D'42'%20cy%3D'138'%20r%3D'2'%20fill%3D'%23E8C164'/%3E%20%3C/g%3E%20%3C/svg%3E");
+  background-image: var(--svg-daisy-tr), var(--svg-daisy-bl), var(--svg-daisy-tile);
   background-repeat: no-repeat, no-repeat, repeat;
   background-position: top right, bottom left, 0 0;
   background-size: 260px 260px, 230px 230px, 180px 180px;
@@ -1444,10 +1421,10 @@ body.floral-on {
 body.floral-on .login-screen {
   background-color: #FBF7F0;
   background-image:
-    url("data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20viewBox%3D'0%200%20280%20280'%20width%3D'280'%20height%3D'280'%3E%20%3Cg%20fill%3D'none'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%20%3Cpath%20d%3D'M275%2018%20C230%2034%20195%2062%20162%20108'%20stroke%3D'%239CAF93'%20stroke-width%3D'2.2'%20opacity%3D'0.55'/%3E%20%3Cpath%20d%3D'M255%2072%20C226%2088%20206%20112%20194%20146'%20stroke%3D'%239CAF93'%20stroke-width%3D'1.8'%20opacity%3D'0.45'/%3E%20%3C%21--%20Soft%20sage%20leaves%20--%3E%20%3Cellipse%20cx%3D'192'%20cy%3D'72'%20rx%3D'18'%20ry%3D'7.5'%20transform%3D'rotate(-32%20192%2072)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.48'/%3E%20%3Cellipse%20cx%3D'226'%20cy%3D'116'%20rx%3D'16'%20ry%3D'7'%20transform%3D'rotate(28%20226%20116)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.42'/%3E%20%3Cellipse%20cx%3D'152'%20cy%3D'112'%20rx%3D'14'%20ry%3D'6'%20transform%3D'rotate(-52%20152%20112)'%20fill%3D'%23C4D6BA'%20opacity%3D'0.45'/%3E%20%3C%21--%20Main%20Pastel%20Camellia%20(Blush/Peach)%20--%3E%20%3Cg%20transform%3D'translate(224%2058)'%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'-16'%20r%3D'13'%20fill%3D'%23F6C9C4'%20opacity%3D'0.65'/%3E%20%3Ccircle%20cx%3D'15'%20cy%3D'-5'%20r%3D'13'%20fill%3D'%23F4C0BA'%20opacity%3D'0.62'/%3E%20%3Ccircle%20cx%3D'10'%20cy%3D'13'%20r%3D'13'%20fill%3D'%23F7D1CC'%20opacity%3D'0.62'/%3E%20%3Ccircle%20cx%3D'-10'%20cy%3D'13'%20r%3D'13'%20fill%3D'%23F4C0BA'%20opacity%3D'0.62'/%3E%20%3Ccircle%20cx%3D'-15'%20cy%3D'-5'%20r%3D'13'%20fill%3D'%23F6C9C4'%20opacity%3D'0.65'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'9'%20fill%3D'%23F6D887'%20opacity%3D'0.82'/%3E%20%3Ccircle%20cx%3D'-2'%20cy%3D'-2'%20r%3D'1.8'%20fill%3D'%23C98A2B'%20opacity%3D'0.7'/%3E%20%3Ccircle%20cx%3D'3'%20cy%3D'2'%20r%3D'1.8'%20fill%3D'%23C98A2B'%20opacity%3D'0.7'/%3E%20%3Ccircle%20cx%3D'2'%20cy%3D'-3'%20r%3D'1.5'%20fill%3D'%23C98A2B'%20opacity%3D'0.6'/%3E%20%3C/g%3E%20%3C%21--%20Cute%20Seoul%20Daisy%20(Cream%20White%20%2B%20Warm%20Yuzu%20Center)%20--%3E%20%3Cg%20transform%3D'translate(168%20102)%20scale(0.88)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%2011%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%20-11%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%20-11%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%2011%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'7.5'%20fill%3D'%23F2C964'/%3E%20%3C/g%3E%20%3C%21--%20Tiny%20floating%20daisy%20--%3E%20%3Cg%20transform%3D'translate(242%20142)%20scale(0.58)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-13'%20rx%3D'5'%20ry%3D'9.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'13'%20rx%3D'5'%20ry%3D'9.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Cellipse%20cx%3D'-13'%20cy%3D'0'%20rx%3D'9.5'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Cellipse%20cx%3D'13'%20cy%3D'0'%20rx%3D'9.5'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.2'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'6.5'%20fill%3D'%23F2C964'/%3E%20%3C/g%3E%20%3C%21--%20Soft%20dots%20--%3E%20%3Ccircle%20cx%3D'126'%20cy%3D'46'%20r%3D'3.5'%20fill%3D'%23E8C164'%20opacity%3D'0.45'/%3E%20%3Ccircle%20cx%3D'144'%20cy%3D'72'%20r%3D'2.5'%20fill%3D'%23ECC6C1'%20opacity%3D'0.6'/%3E%20%3Ccircle%20cx%3D'206'%20cy%3D'156'%20r%3D'3'%20fill%3D'%23ECC6C1'%20opacity%3D'0.5'/%3E%20%3C/g%3E%20%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20viewBox%3D'0%200%20260%20260'%20width%3D'260'%20height%3D'260'%3E%20%3Cg%20fill%3D'none'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%20%3Cpath%20d%3D'M12%20248%20C56%20226%2092%20198%20124%20156'%20stroke%3D'%239CAF93'%20stroke-width%3D'2.1'%20opacity%3D'0.5'/%3E%20%3Cellipse%20cx%3D'82'%20cy%3D'198'%20rx%3D'17'%20ry%3D'7'%20transform%3D'rotate(-38%2082%20198)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.45'/%3E%20%3Cellipse%20cx%3D'46'%20cy%3D'168'%20rx%3D'14'%20ry%3D'6.5'%20transform%3D'rotate(24%2046%20168)'%20fill%3D'%23B8CEAE'%20opacity%3D'0.4'/%3E%20%3C%21--%20Main%20Seoul%20Daisy%20--%3E%20%3Cg%20transform%3D'translate(54%20204)%20scale(1.05)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'15'%20rx%3D'5.5'%20ry%3D'11'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'15'%20cy%3D'0'%20rx%3D'11'%20ry%3D'5.5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%2011%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(45%20-11%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'-11'%20cy%3D'-11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%20-11%20-11)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Cellipse%20cx%3D'11'%20cy%3D'11'%20rx%3D'5.5'%20ry%3D'10'%20transform%3D'rotate(-45%2011%2011)'%20fill%3D'%23FFFDF8'%20stroke%3D'%23E4D5C4'%20stroke-width%3D'1.1'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'7.5'%20fill%3D'%23F2C964'/%3E%20%3C/g%3E%20%3C%21--%20Soft%20Blush%20Camellia%20--%3E%20%3Cg%20transform%3D'translate(116%20218)%20scale(0.75)'%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'-15'%20r%3D'12'%20fill%3D'%23F6C9C4'%20opacity%3D'0.6'/%3E%20%3Ccircle%20cx%3D'14'%20cy%3D'-4'%20r%3D'12'%20fill%3D'%23F4C0BA'%20opacity%3D'0.58'/%3E%20%3Ccircle%20cx%3D'9'%20cy%3D'12'%20r%3D'12'%20fill%3D'%23F7D1CC'%20opacity%3D'0.58'/%3E%20%3Ccircle%20cx%3D'-9'%20cy%3D'12'%20r%3D'12'%20fill%3D'%23F4C0BA'%20opacity%3D'0.58'/%3E%20%3Ccircle%20cx%3D'-14'%20cy%3D'-4'%20r%3D'12'%20fill%3D'%23F6C9C4'%20opacity%3D'0.6'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'8'%20fill%3D'%23F6D887'%20opacity%3D'0.8'/%3E%20%3C/g%3E%20%3Ccircle%20cx%3D'146'%20cy%3D'176'%20r%3D'3.2'%20fill%3D'%23E8C164'%20opacity%3D'0.45'/%3E%20%3Ccircle%20cx%3D'34'%20cy%3D'132'%20r%3D'2.8'%20fill%3D'%23ECC6C1'%20opacity%3D'0.55'/%3E%20%3C/g%3E%20%3C/svg%3E"),
+    var(--svg-daisy-tr),
+    var(--svg-daisy-bl),
     radial-gradient(circle at top right, rgba(246, 201, 196, 0.22) 0%, transparent 55%),
-    url("data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20viewBox%3D'0%200%20180%20180'%20width%3D'180'%20height%3D'180'%3E%20%3Cg%20opacity%3D'0.28'%20fill%3D'none'%3E%20%3Cg%20transform%3D'translate(44%2046)%20scale(0.45)'%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'-14'%20rx%3D'5'%20ry%3D'10'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Cellipse%20cx%3D'0'%20cy%3D'14'%20rx%3D'5'%20ry%3D'10'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Cellipse%20cx%3D'-14'%20cy%3D'0'%20rx%3D'10'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Cellipse%20cx%3D'14'%20cy%3D'0'%20rx%3D'10'%20ry%3D'5'%20fill%3D'%23FFFDF8'%20stroke%3D'%23DECBB7'%20stroke-width%3D'1.4'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'6.5'%20fill%3D'%23EFC969'/%3E%20%3C/g%3E%20%3Cg%20transform%3D'translate(136%20128)%20scale(0.42)'%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'-12'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'11'%20cy%3D'-3'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'7'%20cy%3D'10'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'-7'%20cy%3D'10'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'-11'%20cy%3D'-3'%20r%3D'9'%20fill%3D'%23F4C2BC'/%3E%20%3Ccircle%20cx%3D'0'%20cy%3D'0'%20r%3D'6'%20fill%3D'%23F3CF72'/%3E%20%3C/g%3E%20%3Ccircle%20cx%3D'132'%20cy%3D'40'%20r%3D'2.2'%20fill%3D'%23A8BA9F'/%3E%20%3Ccircle%20cx%3D'42'%20cy%3D'138'%20r%3D'2'%20fill%3D'%23E8C164'/%3E%20%3C/g%3E%20%3C/svg%3E");
+    var(--svg-daisy-tile);
   background-repeat: no-repeat, no-repeat, no-repeat, repeat;
   background-position: top right, bottom left, center, 0 0;
   background-size: 260px 260px, 230px 230px, cover, 180px 180px;
@@ -2148,4 +2125,289 @@ body.floral-on .topbar {
     from { transform: translateY(45px); opacity: 0; }
     to { transform: translateY(0); opacity: 1; }
   }
+}
+
+/* ==========================================================================
+   KOOKIE STORE HUB v3.9 — UNIVERSAL SORT HEADERS, CROSS-LINK ENTITIES,
+   EXECUTIVE POLISH & GLOBAL COMMAND PALETTE (CTRL+K)
+   ========================================================================== */
+
+/* Sortable Table Column Headers */
+.clay-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.clay-table th.sortable:hover {
+  background: #ECE3D6;
+  color: var(--maroon);
+}
+.clay-table th.sortable .sort-ind {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 0.65rem;
+  opacity: 0.4;
+  vertical-align: middle;
+}
+.clay-table th.sortable.sorted-asc,
+.clay-table th.sortable.sorted-desc {
+  color: var(--maroon);
+  background: #F4E9E6;
+}
+.clay-table th.sortable.sorted-asc .sort-ind,
+.clay-table th.sortable.sorted-desc .sort-ind {
+  opacity: 1;
+  color: var(--maroon);
+}
+
+/* Selected rekening row highlight in Kas */
+.clay-table tr.row-selected td {
+  background: #F8ECEE !important;
+  box-shadow: inset 0 1px 0 #DFBFC4, inset 0 -1px 0 #DFBFC4;
+}
+
+/* Clickable Cross-Link Entity Buttons (Nama Kontak / Email Akun Induk) */
+.entity-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--maroon);
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: rgba(110, 53, 59, 0.28);
+  text-underline-offset: 2px;
+  transition: color 0.13s ease, text-decoration-color 0.13s ease;
+}
+.entity-link:hover {
+  color: var(--maroon-dark);
+  text-decoration-color: var(--maroon);
+}
+
+.drawer-title-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+.drawer-title-link svg {
+  width: 15px;
+  height: 15px;
+  opacity: 0.55;
+}
+.drawer-title-link:hover {
+  text-decoration: underline;
+}
+.drawer-title-link:hover svg {
+  opacity: 1;
+}
+
+/* Mini Cards inside Contact & Master Drawers */
+.mini-cards-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mini-entity-card {
+  background: #FFF;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mini-ec-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+}
+.mini-ec-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+}
+.mini-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: var(--bg-cream);
+  font-size: 0.76rem;
+}
+.mini-user-row.is-exp {
+  background: #FFF1EC;
+  border: 1px solid #F0C4B5;
+}
+.mini-tx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #FFF;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.13s ease, background 0.13s ease;
+}
+.mini-tx-row:hover {
+  border-color: var(--maroon);
+  background: #FFF9F8;
+}
+
+/* Topbar Command Search Trigger & Keyboard Hint */
+.cmd-trigger {
+  background: #FFFDF9;
+  border-color: var(--border-strong);
+}
+.kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border-strong);
+  font-family: inherit;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+/* Global Command Palette Modal (Ctrl+K) */
+.cmd-backdrop {
+  align-items: flex-start !important;
+  padding-top: 10vh !important;
+}
+.cmd-card {
+  width: 100%;
+  max-width: 560px;
+  background: #FFFDF9;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: 0 22px 50px rgba(45, 35, 32, 0.22);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 76vh;
+  animation: kookieFadeSlide 0.16s ease;
+}
+.cmd-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 15px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-cream);
+}
+.cmd-input-wrap svg {
+  width: 18px;
+  height: 18px;
+  color: var(--maroon);
+  flex-shrink: 0;
+}
+.cmd-input-wrap input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--text-main);
+}
+.cmd-results {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cmd-group-title {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-light);
+  padding: 8px 8px 3px;
+}
+.cmd-item {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.cmd-item:hover {
+  background: var(--maroon-soft);
+  border-color: #E5C8CC;
+}
+.cmd-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--bg-soft);
+  color: var(--maroon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.cmd-ico.sage { background: var(--sage-soft); color: var(--sage); }
+.cmd-ico.maroon { background: var(--maroon-soft); color: var(--maroon); }
+.cmd-ico.butter { background: var(--butter-soft); color: #8A640E; }
+.cmd-ico svg { width: 15px; height: 15px; }
+.cmd-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.cmd-text b {
+  font-size: 0.82rem;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmd-text small {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmd-foot {
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-cream);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: var(--text-muted);
 }

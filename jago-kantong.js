@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.7 — MANAJEMEN 3 KANTONG BANK JAGO
+ * KOOKIE STORE HUB v3.9 — MANAJEMEN 3 KANTONG BANK JAGO
  * Alur:
  * 1. Pencairan QRIS / Pembayaran masuk ke 'Bank Jago' (Kantong Utama)
  * 2. Akhir bulan -> Tutup Buku 1-Klik:
@@ -14,12 +14,6 @@
     { key: 'Jago - Kantong Kookies Store', label: 'Kantong Kookies Store', desc: 'Modal putar awal bulan & belanja stok', badge: 'sage', tag: 'Modal Putar' },
     { key: 'Jago - Kantong Tabungan', label: 'Kantong Tabungan', desc: 'Sisa profit akhir bulan (Saving)', badge: 'butter', tag: 'Tabungan' }
   ];
-
-  // Panel 3 Kantong Bank Jago kini dirender langsung secara natif oleh kas.js (tanpa MutationObserver / bebas kedip).
-  // enhanceKasKookieView() dipertahankan sebagai no-op aman agar kompatibel dengan app.js.
-  function enhanceKasKookieView() {
-    // Native rendering handled by kas.js
-  }
 
   // ==================== MODAL 1: TUTUP BUKU AKHIR BULAN (1-KLIK BAGI 2 KANTONG) ====================
 
@@ -378,7 +372,6 @@
   }
 
   window.KookieJago = {
-    enhanceKasKookieView,
     openTutupBukuModal,
     openTransferModal,
     openSaldoAwalJagoModal

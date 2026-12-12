@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.7 — MONITOR AKUN (MODEL TABEL + PIVOT) & DATABASE KONTAK (db_kontak + CRM)
+ * KOOKIE STORE HUB v3.9 — MONITOR AKUN & CRM KONTAK (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
  * - Sub-tab 1: Kontrol Netflix (1 Akun = 1 Warna, Numbering Profil 1-5 beda warna, Pivot Email×Jenis×Profil, Cara Bayar tampil, Quick PIN, Masa Tenggang, Antrean Expired)
  * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+) + Tracking Asal Usul Nomor HP + Cara Bayar + BEP
  * - Sub-tab 3: Order Supplier (Dual-Expiry + Metode Bayar)
@@ -24,6 +24,10 @@
     subTab: 'netflix', // 'netflix' | 'akun-sendiri' | 'non-netflix'
     nfViewMode: 'detail', // 'detail' | 'pivot'
     statusFilter: 'ALL',
+    nfSortBy: 'default', // 'default' | 'exp_asc' | 'bep_asc' | 'load_asc' | 'empty_desc' | 'email_asc'
+    ownedSortBy: 'default', // 'default' | 'exp_asc' | 'bep_asc' | 'prod_asc' | 'users_desc'
+    suppSortCol: 'priority', // 'priority' | 'produk' | 'customer' | 'exp_cust' | 'exp_supp' | 'modal'
+    suppSortDir: 'asc',
     onlyNeedPin: false,
     showOldExpired: false,
     collapsedPivotEmails: {},
@@ -33,7 +37,8 @@
 
   const kontakState = {
     tipe: 'ALL',
-    sortBy: 'nama', // 'nama' | 'belanja' | 'transaksi'
+    sortCol: 'nama', // 'nama' | 'tipe' | 'transaksi' | 'belanja' | 'terakhir'
+    sortDir: 'asc',
     search: ''
   };
 
@@ -229,6 +234,53 @@
       });
     }
 
+    const nfSortEl = document.getElementById('nfSortSel');
+    if (nfSortEl) {
+      nfSortEl.addEventListener('change', (e) => { akunState.nfSortBy = e.target.value; renderMonitorAkun(); });
+    }
+    const ownedSortEl = document.getElementById('ownedSortSel');
+    if (ownedSortEl) {
+      ownedSortEl.addEventListener('change', (e) => { akunState.ownedSortBy = e.target.value; renderMonitorAkun(); });
+    }
+    const suppSortEl = document.getElementById('suppSortSel');
+    if (suppSortEl) {
+      suppSortEl.addEventListener('change', (e) => {
+        const [c, d] = e.target.value.split(':');
+        akunState.suppSortCol = c;
+        akunState.suppSortDir = d || 'asc';
+        renderMonitorAkun();
+      });
+    }
+    const btnAkReset = document.getElementById('btnAkunReset');
+    if (btnAkReset) {
+      btnAkReset.addEventListener('click', () => {
+        akunState.search = '';
+        akunState.statusFilter = 'ALL';
+        akunState.onlyNeedPin = false;
+        akunState.nfSortBy = 'default';
+        akunState.ownedSortBy = 'default';
+        akunState.suppSortCol = 'priority';
+        akunState.suppSortDir = 'asc';
+        renderMonitorAkun();
+      });
+    }
+
+    const suppTbl = document.getElementById('suppMainTable');
+    if (suppTbl) {
+      suppTbl.querySelector('thead').addEventListener('click', (e) => {
+        const th = e.target.closest('th[data-sort-col]');
+        if (!th) return;
+        const col = th.dataset.sortCol;
+        if (akunState.suppSortCol === col) {
+          akunState.suppSortDir = akunState.suppSortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          akunState.suppSortCol = col;
+          akunState.suppSortDir = (col === 'modal') ? 'desc' : 'asc';
+        }
+        renderMonitorAkun();
+      });
+    }
+
     const btnReord = document.getElementById('btnFilterOnlyReorder');
     if (btnReord) {
       btnReord.addEventListener('click', () => {
@@ -237,8 +289,20 @@
       });
     }
 
-    // Delegasi tombol aksi di dalam tabel
+    // Delegasi tombol aksi & cross-link di dalam tabel
     document.getElementById('akunSubContent').addEventListener('click', async (e) => {
+      const cLink = e.target.closest('[data-ak-contact]');
+      if (cLink) {
+        e.stopPropagation();
+        window.KookieFlow && window.KookieFlow.openContactDrawer({ nama: cLink.dataset.akContact, no_wa: cLink.dataset.akWa || '' });
+        return;
+      }
+      const mLink = e.target.closest('[data-ak-master-email]');
+      if (mLink) {
+        e.stopPropagation();
+        window.KookieFlow && window.KookieFlow.openMasterDrawer(mLink.dataset.akMasterProd, mLink.dataset.akMasterEmail);
+        return;
+      }
       const btn = e.target.closest('button[data-ak-act]');
       if (!btn) return;
       const act = btn.dataset.akAct;
@@ -376,6 +440,9 @@
         });
       } else if (act === 'open-rundown') {
         if (window.KookieFlow) window.KookieFlow.openRundownDrawer(Number(btn.dataset.txid));
+      } else if (act === 'lunasi-slot') {
+        const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
+        if (tx && window.KookieTx && window.KookieTx.openLunasi) window.KookieTx.openLunasi(tx);
       } else if (act === 'refund-cust') {
         const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
         if (!tx) return;
@@ -714,7 +781,38 @@
     if (akunState.nfViewMode === 'detail') {
       let rowsHtml = '';
 
-      filteredMasters.forEach((m) => {
+      const nfMetaByEmail = {};
+      filteredMasters.forEach(m => {
+        const ek = String(m.email_akun || '').trim().toLowerCase();
+        const actFor = netflixSlots.filter(s => String(s.email_akun || '').toLowerCase() === ek && s.status !== 'Kedaluwarsa');
+        const soonCnt = actFor.filter(s => s.status === 'Akan Kedaluwarsa').length;
+        const loadEff = Math.max(0, actFor.length - soonCnt);
+        let emptyProfs = 0;
+        for (let i = 1; i <= 5; i++) {
+          const pn = String(m['profil_' + i] || `Profil ${i}`).trim().toLowerCase();
+          if (!actFor.some(s => String(s.profile || '').trim().toLowerCase() === pn)) emptyProfs++;
+        }
+        const modal = Number(m.modal_siklus) || 186000;
+        let omz = 0;
+        allTxs.forEach(t => {
+          if (String(t.email_akun || '').toLowerCase() !== ek) return;
+          if (m.tgl_mulai_siklus && String(t.tanggal || '') < String(m.tgl_mulai_siklus)) return;
+          const k = String(t.kategori_transaksi || '').toLowerCase();
+          const nom = Number(t.nominal) || 0;
+          if (k === 'order' || k === 'renewal') omz += nom;
+          else if (k === 'refund customer') omz -= nom;
+        });
+        nfMetaByEmail[ek] = { loadEff, emptyProfs, bepPct: modal > 0 ? (omz / modal) : 1, exp: m.tgl_exp_induk || '9999-12-31' };
+      });
+
+      const sortedNfMasters = [...filteredMasters];
+      if (akunState.nfSortBy === 'exp_asc') sortedNfMasters.sort((a, b) => nfMetaByEmail[a.email_akun.toLowerCase()].exp.localeCompare(nfMetaByEmail[b.email_akun.toLowerCase()].exp));
+      else if (akunState.nfSortBy === 'bep_asc') sortedNfMasters.sort((a, b) => nfMetaByEmail[a.email_akun.toLowerCase()].bepPct - nfMetaByEmail[b.email_akun.toLowerCase()].bepPct);
+      else if (akunState.nfSortBy === 'load_asc') sortedNfMasters.sort((a, b) => nfMetaByEmail[a.email_akun.toLowerCase()].loadEff - nfMetaByEmail[b.email_akun.toLowerCase()].loadEff);
+      else if (akunState.nfSortBy === 'empty_desc') sortedNfMasters.sort((a, b) => nfMetaByEmail[b.email_akun.toLowerCase()].emptyProfs - nfMetaByEmail[a.email_akun.toLowerCase()].emptyProfs);
+      else if (akunState.nfSortBy === 'email_asc') sortedNfMasters.sort((a, b) => a.email_akun.localeCompare(b.email_akun));
+
+      sortedNfMasters.forEach((m) => {
         const ek = String(m.email_akun || '').trim().toLowerCase();
         const accColor = colorByEmail[ek] || 1;
         const accHeadCls = `nf-acc-head-${accColor}`;
@@ -759,7 +857,7 @@
             <td colspan="7">
               <div class="nf-head-flex">
                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-                  <strong class="sensitive-value">${esc(m.email_akun)}</strong>
+                  <button type="button" class="entity-link sensitive-value" style="font-weight:700;" data-ak-master-prod="NETFLIX" data-ak-master-email="${esc(m.email_akun)}" title="Buka Detail Akun Induk">${esc(m.email_akun)}</button>
                   ${m.password ? `<small class="muted sensitive-value">Pass Admin: ${esc(m.password)}</small>` : `<small class="muted">Mode OTP</small>`}
                   <span class="badge-pill ${hasPrivate ? 'maroon' : 'sage'}">${hasPrivate ? 'Mode Private' : 'Mode Normal'}</span>
                   <span class="badge-pill ${bebanEfektif > maxCap ? 'terracotta' : 'butter'}">${activeForEmail.length} user (Efektif ${bebanEfektif}/${maxCap})</span>
@@ -848,8 +946,8 @@
                 <tr class="${accRowCls}${uIdx === 0 && usersExpired.length === 0 ? ' nf-prof-start' : ''}">
                   <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> ${pinBtnHtml}</td>
                   <td class="font-bold">
-                    ${esc(u.nama_pihak || '-')}
-                    ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+                    <button type="button" class="entity-link" data-ak-contact="${esc(u.nama_pihak || '')}" data-ak-wa="${esc(u.no_wa || '')}" title="Buka Profil Kontak">${esc(u.nama_pihak || '-')}</button>
+                    ${u.isUnpaid ? ` <button type="button" class="btn-chip sage" style="margin-left:4px;padding:1px 6px;font-size:0.68rem;" data-ak-act="lunasi-slot" data-txid="${u.id}" title="Lunasi Piutang Langsung">Belum Bayar • Lunasi</button>` : ''}
                   </td>
                   <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
                   <td>${esc(u.tgl_expired || '-')}</td>
@@ -980,6 +1078,14 @@
             <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari email, jenis, profil, customer, atau cara bayar..." />
           </div>
           ${akunState.nfViewMode === 'detail' ? `
+            <select id="nfSortSel" class="clay-select" aria-label="Urutkan Akun Induk Netflix">
+              <option value="default" ${akunState.nfSortBy === 'default' ? 'selected' : ''}>Urut: Default Master</option>
+              <option value="exp_asc" ${akunState.nfSortBy === 'exp_asc' ? 'selected' : ''}>Urut: Exp Induk Terdekat</option>
+              <option value="bep_asc" ${akunState.nfSortBy === 'bep_asc' ? 'selected' : ''}>Urut: BEP Terendah</option>
+              <option value="empty_desc" ${akunState.nfSortBy === 'empty_desc' ? 'selected' : ''}>Urut: Kosong Terbanyak</option>
+              <option value="load_asc" ${akunState.nfSortBy === 'load_asc' ? 'selected' : ''}>Urut: Beban Teringan</option>
+              <option value="email_asc" ${akunState.nfSortBy === 'email_asc' ? 'selected' : ''}>Urut: Email A–Z</option>
+            </select>
             <label class="checkbox-row" style="font-size:0.78rem;white-space:nowrap;">
               <input id="chkOnlyNeedPin" type="checkbox" ${akunState.onlyNeedPin ? 'checked' : ''} />
               <span>Belum Ganti PIN</span>
@@ -989,6 +1095,7 @@
               <span>Exp &gt;14h</span>
             </label>
           ` : ''}
+          ${(q || akunState.onlyNeedPin || akunState.nfSortBy !== 'default') ? `<button type="button" id="btnAkunReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>` : ''}
         </div>
         ${akunState.nfViewMode === 'pivot' ? buildNetflixPivotHtml(masters, netflixSlots, esc) : detailTableHtml}
       </div>
@@ -1037,8 +1144,18 @@
       ownedColorByKey[key] = i;
     });
 
+    const sortedOwned = [...filteredMasters];
+    if (akunState.ownedSortBy === 'exp_asc') {
+      sortedOwned.sort((a, b) => String(a.tgl_exp_induk || '9999-12-31').localeCompare(String(b.tgl_exp_induk || '9999-12-31')));
+    } else if (akunState.ownedSortBy === 'prod_asc') {
+      sortedOwned.sort((a, b) => String(a.produk || '').localeCompare(String(b.produk || '')) || String(a.email_akun || '').localeCompare(String(b.email_akun || '')));
+    } else if (akunState.ownedSortBy === 'users_desc') {
+      const cntFor = (m) => allSlots.filter(s => s.status !== 'Kedaluwarsa' && String(s.nama_produk || '').trim().toLowerCase() === String(m.produk || '').trim().toLowerCase() && String(s.email_akun || '').trim().toLowerCase() === String(m.email_akun || '').trim().toLowerCase()).length;
+      sortedOwned.sort((a, b) => cntFor(b) - cntFor(a));
+    }
+
     let rowsHtml = '';
-    filteredMasters.forEach((m) => {
+    sortedOwned.forEach((m) => {
       const pk = String(m.produk || '').trim().toLowerCase();
       const ek = String(m.email_akun || '').trim().toLowerCase();
       const stableIdx = ownedColorByKey[`${pk}|${ek}`] ?? 0;
@@ -1142,8 +1259,8 @@
           rowsHtml += `
             <tr class="${accRowCls}">
               <td class="font-bold">
-                ${esc(u.nama_pihak || '-')}
-                ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+                <button type="button" class="entity-link" data-ak-contact="${esc(u.nama_pihak || '')}" data-ak-wa="${esc(u.no_wa || '')}" title="Buka Profil Kontak">${esc(u.nama_pihak || '-')}</button>
+                ${u.isUnpaid ? ` <button type="button" class="btn-chip sage" style="margin-left:4px;padding:1px 6px;font-size:0.68rem;" data-ak-act="lunasi-slot" data-txid="${u.id}">Belum Bayar • Lunasi</button>` : ''}
               </td>
               <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
               <td>${esc(u.tgl_expired || '-')}</td>
@@ -1202,10 +1319,17 @@
             <i data-lucide="search"></i>
             <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari produk, email, asal nomor HP, sumber nomor, cara bayar, atau customer..." />
           </div>
+          <select id="ownedSortSel" class="clay-select" aria-label="Urutkan Akun Sendiri">
+            <option value="default" ${akunState.ownedSortBy === 'default' ? 'selected' : ''}>Urut: Default</option>
+            <option value="exp_asc" ${akunState.ownedSortBy === 'exp_asc' ? 'selected' : ''}>Urut: Exp Induk Terdekat</option>
+            <option value="prod_asc" ${akunState.ownedSortBy === 'prod_asc' ? 'selected' : ''}>Urut: Produk A–Z</option>
+            <option value="users_desc" ${akunState.ownedSortBy === 'users_desc' ? 'selected' : ''}>Urut: User Terbanyak</option>
+          </select>
           <label class="checkbox-row" style="font-size:0.78rem;white-space:nowrap;">
             <input id="chkShowOldExpired" type="checkbox" ${akunState.showOldExpired ? 'checked' : ''} />
             <span>Sertakan Expired &gt;14h</span>
           </label>
+          ${(q || akunState.ownedSortBy !== 'default') ? `<button type="button" id="btnAkunReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>` : ''}
         </div>
         <div class="table-scroll">
           <table class="clay-table dense sticky-actions">
@@ -1247,6 +1371,21 @@
       return true;
     });
 
+    if (akunState.suppSortCol !== 'priority') {
+      const m = akunState.suppSortDir === 'asc' ? 1 : -1;
+      const cmpS = (a, b) => String(a || '').localeCompare(String(b || ''), 'id', { sensitivity: 'base' });
+      filtered.sort((a, b) => {
+        switch (akunState.suppSortCol) {
+          case 'produk': return cmpS(a.nama_produk, b.nama_produk) * m;
+          case 'customer': return cmpS(a.nama_pihak, b.nama_pihak) * m;
+          case 'exp_cust': return String(a.tgl_expired || '9999-12-31').localeCompare(String(b.tgl_expired || '9999-12-31')) * m;
+          case 'exp_supp': return String(a.supplierExp || '9999-12-31').localeCompare(String(b.supplierExp || '9999-12-31')) * m;
+          case 'modal': return ((Number(a.supplierTotalModal) || 0) - (Number(b.supplierTotalModal) || 0)) * m;
+          default: return 0;
+        }
+      });
+    }
+
     const reorderCount = list.filter(s => s.needsReorder).length;
     const partialCount = list.filter(s => s.isPartialSupplier && s.status !== 'Kedaluwarsa').length;
 
@@ -1276,18 +1415,27 @@
             <option value="Aktif" ${akunState.statusFilter === 'Aktif' ? 'selected' : ''}>Aktif</option>
             <option value="Kedaluwarsa" ${akunState.statusFilter === 'Kedaluwarsa' ? 'selected' : ''}>Kedaluwarsa</option>
           </select>
+          <select id="suppSortSel" class="clay-select" aria-label="Urutkan Akun Supplier">
+            <option value="priority:asc" ${akunState.suppSortCol === 'priority' ? 'selected' : ''}>Urut: Prioritas Re-order</option>
+            <option value="exp_cust:asc" ${akunState.suppSortCol === 'exp_cust' && akunState.suppSortDir === 'asc' ? 'selected' : ''}>Urut: Exp Cust Terdekat</option>
+            <option value="exp_supp:asc" ${akunState.suppSortCol === 'exp_supp' && akunState.suppSortDir === 'asc' ? 'selected' : ''}>Urut: Exp Supp Terdekat</option>
+            <option value="produk:asc" ${akunState.suppSortCol === 'produk' ? 'selected' : ''}>Urut: Produk A–Z</option>
+            <option value="customer:asc" ${akunState.suppSortCol === 'customer' ? 'selected' : ''}>Urut: Customer A–Z</option>
+            <option value="modal:desc" ${akunState.suppSortCol === 'modal' && akunState.suppSortDir === 'desc' ? 'selected' : ''}>Urut: Modal Tertinggi</option>
+          </select>
+          ${(q || akunState.statusFilter !== 'ALL' || akunState.suppSortCol !== 'priority') ? `<button type="button" id="btnAkunReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>` : ''}
         </div>
 
         <div class="table-scroll">
-          <table class="clay-table dense sticky-actions">
+          <table class="clay-table dense sticky-actions" id="suppMainTable">
             <thead>
               <tr>
-                <th>Produk</th>
-                <th>Customer</th>
+                ${KookieApp.sortTh('Produk', 'produk', akunState.suppSortCol, akunState.suppSortDir)}
+                ${KookieApp.sortTh('Customer', 'customer', akunState.suppSortCol, akunState.suppSortDir)}
                 <th>Email / ID Akun &amp; Pass</th>
-                <th>Exp Customer &amp; Bayar</th>
-                <th>Exp Supplier (Dual-Expiry)</th>
-                <th>Modal Stok</th>
+                ${KookieApp.sortTh('Exp Customer', 'exp_cust', akunState.suppSortCol, akunState.suppSortDir)}
+                ${KookieApp.sortTh('Exp Supplier', 'exp_supp', akunState.suppSortCol, akunState.suppSortDir)}
+                ${KookieApp.sortTh('Modal Stok', 'modal', akunState.suppSortCol, akunState.suppSortDir)}
                 <th class="num">Aksi</th>
               </tr>
             </thead>
@@ -1309,8 +1457,8 @@
                     </td>
                     <td>
                       <div class="font-bold">
-                        ${esc(a.nama_pihak || '-')}
-                        ${a.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
+                        <button type="button" class="entity-link" data-ak-contact="${esc(a.nama_pihak || '')}" data-ak-wa="${esc(a.no_wa || '')}" title="Buka Profil Kontak">${esc(a.nama_pihak || '-')}</button>
+                        ${a.isUnpaid ? ` <button type="button" class="btn-chip sage" style="margin-left:4px;padding:1px 6px;font-size:0.68rem;" data-ak-act="lunasi-slot" data-txid="${a.id}">Belum Bayar • Lunasi</button>` : ''}
                       </div>
                       <small class="muted">${esc(a.no_wa || '-')}</small>
                     </td>
@@ -1855,9 +2003,18 @@
       return true;
     });
 
-    if (kontakState.sortBy === 'belanja') filtered.sort((a, b) => b.totalNominal - a.totalNominal);
-    else if (kontakState.sortBy === 'transaksi') filtered.sort((a, b) => b.totalTrx - a.totalTrx);
-    else filtered.sort((a, b) => a.nama.localeCompare(b.nama));
+    const knMult = kontakState.sortDir === 'asc' ? 1 : -1;
+    filtered.sort((a, b) => {
+      switch (kontakState.sortCol) {
+        case 'tipe': return String(a.tipe || '').localeCompare(String(b.tipe || '')) * knMult || a.nama.localeCompare(b.nama);
+        case 'transaksi': return ((a.totalTrx - b.totalTrx) * knMult) || a.nama.localeCompare(b.nama);
+        case 'belanja': return ((a.totalNominal - b.totalNominal) * knMult) || a.nama.localeCompare(b.nama);
+        case 'terakhir': return String(a.lastDate || '0000-00-00').localeCompare(String(b.lastDate || '0000-00-00')) * knMult;
+        case 'nama':
+        default:
+          return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' }) * knMult;
+      }
+    });
 
     const custCount = kontakList.filter(k => k.tipe === 'Customer').length;
     const suppCount = kontakList.filter(k => k.tipe === 'Supplier').length;
@@ -1890,23 +2047,28 @@
             <option value="Supplier" ${kontakState.tipe === 'Supplier' ? 'selected' : ''}>Supplier</option>
             <option value="Internal" ${kontakState.tipe === 'Internal' ? 'selected' : ''}>Internal</option>
           </select>
-          <select id="knSort" class="clay-select">
-            <option value="nama" ${kontakState.sortBy === 'nama' ? 'selected' : ''}>Urut: Nama A–Z</option>
-            <option value="belanja" ${kontakState.sortBy === 'belanja' ? 'selected' : ''}>Urut: Total Nominal</option>
-            <option value="transaksi" ${kontakState.sortBy === 'transaksi' ? 'selected' : ''}>Urut: Transaksi Terbanyak</option>
+          <select id="knSort" class="clay-select" aria-label="Urutkan Kontak">
+            <option value="nama:asc" ${kontakState.sortCol === 'nama' && kontakState.sortDir === 'asc' ? 'selected' : ''}>Urut: Nama A–Z</option>
+            <option value="nama:desc" ${kontakState.sortCol === 'nama' && kontakState.sortDir === 'desc' ? 'selected' : ''}>Urut: Nama Z–A</option>
+            <option value="belanja:desc" ${kontakState.sortCol === 'belanja' && kontakState.sortDir === 'desc' ? 'selected' : ''}>Urut: Total Nominal Tertinggi</option>
+            <option value="transaksi:desc" ${kontakState.sortCol === 'transaksi' && kontakState.sortDir === 'desc' ? 'selected' : ''}>Urut: Transaksi Terbanyak</option>
+            <option value="terakhir:desc" ${kontakState.sortCol === 'terakhir' && kontakState.sortDir === 'desc' ? 'selected' : ''}>Urut: Terbaru Transaksi</option>
           </select>
+          ${(kontakState.tipe !== 'ALL' || q || kontakState.sortCol !== 'nama' || kontakState.sortDir !== 'asc')
+            ? `<button type="button" id="knReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>`
+            : ''}
         </div>
 
         <div class="table-scroll">
-          <table class="clay-table dense sticky-actions">
+          <table class="clay-table dense sticky-actions" id="kontakMainTable">
             <thead>
               <tr>
-                <th>Nama</th>
-                <th>Tipe</th>
+                ${KookieApp.sortTh('Nama', 'nama', kontakState.sortCol, kontakState.sortDir)}
+                ${KookieApp.sortTh('Tipe', 'tipe', kontakState.sortCol, kontakState.sortDir)}
                 <th>Nomor WhatsApp</th>
-                <th class="num">Transaksi</th>
-                <th class="num">Total Nominal</th>
-                <th>Favorit / Terakhir</th>
+                ${KookieApp.sortTh('Transaksi', 'transaksi', kontakState.sortCol, kontakState.sortDir, 'num')}
+                ${KookieApp.sortTh('Total Nominal', 'belanja', kontakState.sortCol, kontakState.sortDir, 'num')}
+                ${KookieApp.sortTh('Favorit / Terakhir', 'terakhir', kontakState.sortCol, kontakState.sortDir)}
                 <th class="num">Aksi</th>
               </tr>
             </thead>
@@ -1916,7 +2078,7 @@
                 const tipeCls = k.tipe === 'Customer' ? 'sage' : (k.tipe === 'Supplier' ? 'maroon' : 'butter');
                 const waClean = KookieApp.cleanPhone(k.no_wa);
                 return `
-                  <tr>
+                  <tr class="tx-clickable" data-kn-open="${k.id}" title="Klik baris untuk buka Profil & Riwayat Lengkap">
                     <td class="font-bold">
                       ${esc(k.nama)}
                       ${isVip ? '<span class="badge-pill butter" style="margin-left:4px;">VIP</span>' : ''}
@@ -1959,23 +2121,55 @@
       }, 220);
     });
     document.getElementById('knTipe').addEventListener('change', (e) => { kontakState.tipe = e.target.value; renderKontak(); });
-    document.getElementById('knSort').addEventListener('change', (e) => { kontakState.sortBy = e.target.value; renderKontak(); });
+    document.getElementById('knSort').addEventListener('change', (e) => {
+      const [c, d] = e.target.value.split(':');
+      kontakState.sortCol = c;
+      kontakState.sortDir = d || 'asc';
+      renderKontak();
+    });
+    const knReset = document.getElementById('knReset');
+    if (knReset) {
+      knReset.addEventListener('click', () => {
+        kontakState.tipe = 'ALL';
+        kontakState.search = '';
+        kontakState.sortCol = 'nama';
+        kontakState.sortDir = 'asc';
+        renderKontak();
+      });
+    }
+    const knTbl = document.getElementById('kontakMainTable');
+    if (knTbl) {
+      knTbl.querySelector('thead').addEventListener('click', (e) => {
+        const th = e.target.closest('th[data-sort-col]');
+        if (!th) return;
+        const col = th.dataset.sortCol;
+        KookieApp.toggleSort(kontakState, col, (col === 'belanja' || col === 'transaksi' || col === 'terakhir') ? 'desc' : 'asc');
+        renderKontak();
+      });
+    }
 
     document.getElementById('tbodyKontak').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-kn-act]');
-      if (!btn) return;
-      const k = kontakList.find(x => Number(x.id) === Number(btn.dataset.id));
-      if (!k) return;
+      if (btn) {
+        const k = kontakList.find(x => Number(x.id) === Number(btn.dataset.id));
+        if (!k) return;
 
-      const act = btn.dataset.knAct;
-      if (act === 'edit') openKontakModal(k);
-      else if (act === 'del') deleteKontak(k);
-      else if (act === 'newtx') {
-        window.KookieTx && window.KookieTx.openCreate({
-          kategori_transaksi: k.tipe === 'Supplier' ? 'Stock' : 'Order',
-          nama_pihak: k.nama,
-          no_wa: k.no_wa
-        });
+        const act = btn.dataset.knAct;
+        if (act === 'edit') openKontakModal(k);
+        else if (act === 'del') deleteKontak(k);
+        else if (act === 'newtx') {
+          window.KookieTx && window.KookieTx.openCreate({
+            kategori_transaksi: k.tipe === 'Supplier' ? 'Stock' : 'Order',
+            nama_pihak: k.nama,
+            no_wa: k.no_wa
+          });
+        }
+        return;
+      }
+      if (e.target.closest('a')) return;
+      const tr = e.target.closest('tr[data-kn-open]');
+      if (tr && window.KookieFlow) {
+        window.KookieFlow.openContactDrawer({ id: Number(tr.dataset.knOpen) });
       }
     });
 
@@ -2141,6 +2335,7 @@
     },
     openExpiredPinQueue() {
       akunState.subTab = 'netflix';
+      akunState.nfViewMode = 'detail';
       akunState.onlyNeedPin = true;
       KookieApp.switchTab('akun');
     },
@@ -2148,6 +2343,40 @@
       akunState.subTab = 'akun-sendiri';
       akunState.onlyNeedPin = false;
       KookieApp.switchTab('akun');
+    },
+    openWithFilter(opts = {}) {
+      if (opts.subTab) akunState.subTab = opts.subTab;
+      if (opts.statusFilter !== undefined) akunState.statusFilter = opts.statusFilter;
+      if (opts.search !== undefined) akunState.search = opts.search;
+      if (opts.onlyNeedPin !== undefined) akunState.onlyNeedPin = opts.onlyNeedPin;
+      if (opts.subTab === 'netflix') akunState.nfViewMode = 'detail';
+      KookieApp.switchTab('akun');
+    },
+    openQuickPin(email, profileName) {
+      const ek = String(email || '').trim().toLowerCase();
+      const pn = String(profileName || '').trim().toLowerCase();
+      const m = (KookieApp.store.masterNetflix || []).find(x => String(x.email_akun || '').trim().toLowerCase() === ek);
+      if (!m) { KookieApp.showToast('Akun induk Netflix belum terdaftar di Master.'); return; }
+      let pIdx = 1;
+      for (let i = 1; i <= 5; i++) {
+        if (String(m['profil_' + i] || '').trim().toLowerCase() === pn) { pIdx = i; break; }
+      }
+      const nfSlots = KookieApp.getLatestAccountSlots().filter(s => String(s.nama_produk || '').toUpperCase() === 'NETFLIX');
+      openQuickPinModal(m, pIdx, nfSlots);
+    },
+    openMasterEdit(type, email, produk) {
+      const ek = String(email || '').trim().toLowerCase();
+      if (type === 'netflix') {
+        const m = (KookieApp.store.masterNetflix || []).find(x => String(x.email_akun || '').trim().toLowerCase() === ek);
+        if (m) openMasterNfModal(m);
+      } else {
+        const pk = String(produk || '').trim().toUpperCase();
+        const m = (KookieApp.store.masterLain || []).find(x => String(x.email_akun || '').trim().toLowerCase() === ek && (!pk || String(x.produk || '').trim().toUpperCase() === pk));
+        if (m) openMasterLainModal(m);
+      }
+    },
+    openKontakEdit(kontakObj) {
+      openKontakModal(kontakObj);
     }
   };
 

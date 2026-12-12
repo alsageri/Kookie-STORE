@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.8 — CORE ENGINE (SUPABASE REALTIME + SEOUL DAISY INTERACTIVE)
+ * KOOKIE STORE HUB v3.9 — CORE ENGINE (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -81,12 +81,26 @@ window.KookieApp = {
   _realtimeTimer: null,
   modules: {},
 
+  _cache: {
+    slots: null,
+    akunSummary: null,
+    masterDue: null
+  },
+
   state: {
     activeTab: 'dashboard',
     userEmail: '',
     isLoaded: false,
     pauseRealtime: false,
-    lastSyncAt: null
+    lastSyncAt: null,
+    dataVersion: 0
+  },
+
+  invalidateCache() {
+    this._cache.slots = null;
+    this._cache.akunSummary = null;
+    this._cache.masterDue = null;
+    this.state.dataVersion = (this.state.dataVersion || 0) + 1;
   },
 
   store: {
@@ -243,6 +257,7 @@ window.KookieApp = {
       this.store.pinCleared = loadedPinCleared;
       this.state.isLoaded = true;
       this.state.lastSyncAt = new Date();
+      this.invalidateCache();
 
       this.setSyncBadge('live', 'Live Sync');
       this.updateNavBadges();
@@ -362,6 +377,7 @@ window.KookieApp = {
     if (kunci === 'saldo_awal') this.store.pengaturan.saldo_awal = nilai;
     if (kunci === 'parameter') this.store.pengaturan.parameter = nilai;
     if (kunci === 'dropdowns') this.store.pengaturan.dropdowns = nilai;
+    this.invalidateCache();
   },
 
   findOwnedMaster(produk, email) {
@@ -680,6 +696,7 @@ window.KookieApp = {
   },
 
   computeMasterDueSummary() {
+    if (this._cache.masterDue) return this._cache.masterDue;
     const items = [];
     let jatuhTempoSegera = 0;
     let masaTenggang = 0;
@@ -705,16 +722,18 @@ window.KookieApp = {
     (this.store.masterLain || []).forEach(m => inspectMaster(m, 'lain', m.produk || 'LAINNYA'));
 
     items.sort((a, b) => (a.due.sisaHari ?? 999) - (b.due.sisaHari ?? 999));
-    return {
+    this._cache.masterDue = {
       totalPerluPerhatian: items.length,
       jatuhTempoSegera,
       masaTenggang,
       lewatTenggang,
       items
     };
+    return this._cache.masterDue;
   },
 
   computeAkunSummary() {
+    if (this._cache.akunSummary) return this._cache.akunSummary;
     const slots = this.getLatestAccountSlots();
     let aktif = 0, akanKedaluwarsa = 0, kedaluwarsa = 0, wajibReorderSupplier = 0, bertahapSupplier = 0, expiredBelumBeres = 0;
     slots.forEach(s => {
@@ -726,7 +745,7 @@ window.KookieApp = {
       if (s.isPartialSupplier && s.status !== 'Kedaluwarsa') bertahapSupplier++;
       if (s.needsPinReset) expiredBelumBeres++;
     });
-    return {
+    this._cache.akunSummary = {
       aktif,
       akanKedaluwarsa,
       kedaluwarsa,
@@ -736,9 +755,11 @@ window.KookieApp = {
       total: slots.length,
       items: slots
     };
+    return this._cache.akunSummary;
   },
 
   getLatestAccountSlots() {
+    if (this._cache.slots) return this._cache.slots;
     const txs = this.store.transaksi || [];
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -976,11 +997,12 @@ window.KookieApp = {
     });
 
     const rank = { 'Akan Kedaluwarsa': 1, 'Aktif': 2, 'Kedaluwarsa': 3 };
-    return Object.values(latestMap).sort((a, b) => {
+    this._cache.slots = Object.values(latestMap).sort((a, b) => {
       if (a.needsReorder !== b.needsReorder) return a.needsReorder ? -1 : 1;
       if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
       return a.status === 'Kedaluwarsa' ? (b.sisaHari - a.sisaHari) : (a.sisaHari - b.sisaHari);
     });
+    return this._cache.slots;
   },
 
   // ==================== HELPER UTILITIES ====================
@@ -1366,13 +1388,26 @@ window.KookieApp = {
     this.renderActiveTab();
   },
 
+  sortTh(label, colKey, activeCol, activeDir, extraClass = '') {
+    const isAct = activeCol === colKey;
+    const dirCls = isAct ? (activeDir === 'asc' ? ' sorted-asc' : ' sorted-desc') : '';
+    const arrow = isAct ? (activeDir === 'asc' ? '&#9650;' : '&#9660;') : '&#8693;';
+    const cls = `sortable${dirCls}${extraClass ? ' ' + extraClass : ''}`;
+    return `<th class="${cls}" data-sort-col="${this.escapeHtml(colKey)}" title="Klik untuk urutkan ${this.escapeHtml(label)}"><span>${label}</span><span class="sort-ind" aria-hidden="true">${arrow}</span></th>`;
+  },
+
+  toggleSort(stateObj, colKey, defaultDir = 'asc') {
+    if (stateObj.sortCol === colKey) {
+      stateObj.sortDir = stateObj.sortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+      stateObj.sortCol = colKey;
+      stateObj.sortDir = defaultDir;
+    }
+  },
+
   renderActiveTab() {
     const fn = this.modules[this.state.activeTab];
     if (typeof fn === 'function') fn();
-    if (this.state.activeTab === 'kas-kookie' && window.KookieJago && typeof window.KookieJago.enhanceKasKookieView === 'function') {
-      window.KookieJago.enhanceKasKookieView();
-    }
-    if (window.lucide) lucide.createIcons();
   },
 
   async logout(reason) {
@@ -1679,6 +1714,25 @@ function bindCoreEvents() {
       moreSheet.classList.add('hidden');
       KookieApp.switchTab(btn.dataset.tabJump);
     });
+  });
+
+  // Tombol Cari Cepat (Global Command Palette Ctrl+K)
+  const btnQuickSearch = document.getElementById('btnQuickSearch');
+  if (btnQuickSearch) {
+    btnQuickSearch.addEventListener('click', () => {
+      if (window.KookieFlow && typeof window.KookieFlow.openCommandPalette === 'function') {
+        window.KookieFlow.openCommandPalette();
+      }
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (!KookieApp.state.isLoaded) return;
+      e.preventDefault();
+      if (window.KookieFlow && typeof window.KookieFlow.openCommandPalette === 'function') {
+        window.KookieFlow.openCommandPalette();
+      }
+    }
   });
 
   // Tombol Quick +Transaksi di Topbar
