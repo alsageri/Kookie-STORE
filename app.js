@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.3 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v3.9.4 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -234,6 +234,17 @@ window.KookieApp = {
       let loadedMasterLain = [];
       let loadedMasterMeta = {};
       let loadedPinCleared = {};
+      let hiddenMetodes = [];
+      let hiddenProduks = [];
+      setRows.forEach(row => {
+        if (row.kunci === 'dropdowns' && row.nilai && typeof row.nilai === 'object') {
+          if (Array.isArray(row.nilai._hidden_metode)) hiddenMetodes = row.nilai._hidden_metode;
+          if (Array.isArray(row.nilai._hidden_produk)) hiddenProduks = row.nilai._hidden_produk;
+        }
+      });
+      const hiddenMetLow = new Set(hiddenMetodes.map(x => String(x || '').trim().toLowerCase()));
+      const hiddenProdLow = new Set(hiddenProduks.map(x => String(x || '').trim().toLowerCase()));
+
       setRows.forEach(row => {
         if (row.kunci && row.nilai != null) {
           if (row.kunci === 'saldo_awal' && typeof row.nilai === 'object') {
@@ -242,25 +253,29 @@ window.KookieApp = {
             merged.parameter = Object.assign({}, merged.parameter, row.nilai);
           } else if (row.kunci === 'dropdowns' && typeof row.nilai === 'object') {
             merged.dropdowns = Object.assign({}, merged.dropdowns, row.nilai);
-            const ensureIn = (arr, item) => { if (Array.isArray(arr) && !arr.includes(item)) arr.push(item); };
+            const ensureIn = (arr, item, blockedSet) => {
+              if (!Array.isArray(arr)) return;
+              if (blockedSet && blockedSet.has(String(item).toLowerCase())) return;
+              if (!arr.some(x => String(x || '').trim().toLowerCase() === String(item).toLowerCase())) arr.push(item);
+            };
             ensureIn(merged.dropdowns.kategori, 'Refund Customer');
             ensureIn(merged.dropdowns.kategori, 'Refund Supplier');
             ensureIn(merged.dropdowns.kategori, 'Pindah Kantong Jago');
             ensureIn(merged.dropdowns.kategori, 'Transfer Antar Kas');
             ensureIn(merged.dropdowns.kategori, 'Titipan BCA');
             ensureIn(merged.dropdowns.kategori, 'Arus Luar Bisnis');
-            ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Kookies Store');
-            ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Tabungan');
-            ensureIn(merged.dropdowns.metode_bayar, 'Piutang (Belum Bayar)');
-            ensureIn(merged.dropdowns.metode_bayar, 'Arsip Lama (Non-Kas)');
-            ensureIn(merged.dropdowns.metode_bayar, 'Seabank Intan');
-            ensureIn(merged.dropdowns.metode_bayar, 'Tabungan Lebaran (BPR)');
-            ensureIn(merged.dropdowns.metode_bayar, 'Bank BPR');
-            ensureIn(merged.dropdowns.metode_bayar, 'Bank Jatim');
-            ensureIn(merged.dropdowns.produk, 'VIDIO');
-            ensureIn(merged.dropdowns.produk, 'WE TV');
-            ensureIn(merged.dropdowns.produk, 'MAXSTREAM');
-            ensureIn(merged.dropdowns.produk, 'VISION+');
+            ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Kookies Store', hiddenMetLow);
+            ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Tabungan', hiddenMetLow);
+            ensureIn(merged.dropdowns.metode_bayar, 'Piutang (Belum Bayar)', hiddenMetLow);
+            ensureIn(merged.dropdowns.metode_bayar, 'Arsip Lama (Non-Kas)', hiddenMetLow);
+            ensureIn(merged.dropdowns.metode_bayar, 'Seabank Intan', hiddenMetLow);
+            ensureIn(merged.dropdowns.metode_bayar, 'Tabungan Lebaran (BPR)', hiddenMetLow);
+            ensureIn(merged.dropdowns.metode_bayar, 'Bank BPR', hiddenMetLow);
+            ensureIn(merged.dropdowns.metode_bayar, 'Bank Jatim', hiddenMetLow);
+            ensureIn(merged.dropdowns.produk, 'VIDIO', hiddenProdLow);
+            ensureIn(merged.dropdowns.produk, 'WE TV', hiddenProdLow);
+            ensureIn(merged.dropdowns.produk, 'MAXSTREAM', hiddenProdLow);
+            ensureIn(merged.dropdowns.produk, 'VISION+', hiddenProdLow);
           } else if (row.kunci === 'master_lain' && Array.isArray(row.nilai)) {
             loadedMasterLain = row.nilai;
           } else if (row.kunci === 'master_meta' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
@@ -270,6 +285,11 @@ window.KookieApp = {
           }
         }
       });
+      if (hiddenMetLow.size > 0 && merged.saldo_awal) {
+        Object.keys(merged.saldo_awal).forEach(k => {
+          if (hiddenMetLow.has(k.trim().toLowerCase())) delete merged.saldo_awal[k];
+        });
+      }
       this.store.pengaturan = merged;
       this.store.masterLain = loadedMasterLain;
       this.store.masterMeta = loadedMasterMeta;
@@ -1384,7 +1404,7 @@ window.KookieApp = {
     const now = Date.now();
     if (!this._lastNudgeToast || now - this._lastNudgeToast > 3500) {
       this._lastNudgeToast = now;
-      this.showToast('Klik tombol Batal atau × untuk menutup form (mencegah data hilang).', { duration: 2200 });
+      this.showToast('Klik Batal, ×, atau tekan Esc untuk menutup form (mencegah data hilang).', { duration: 2400 });
     }
   },
 
@@ -1451,6 +1471,7 @@ window.KookieApp = {
     let s = String(val || '').replace(/[^\d]/g, '');
     if (!s) return '';
     if (s.startsWith('0')) s = '62' + s.slice(1);
+    else if (s.startsWith('8') && s.length >= 9) s = '62' + s;
     return s;
   },
 
@@ -2120,6 +2141,24 @@ function bindCoreEvents() {
       e.preventDefault();
       if (window.KookieFlow && typeof window.KookieFlow.openCommandPalette === 'function') {
         window.KookieFlow.openCommandPalette();
+      }
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      const moreSheetEl = document.getElementById('mobileMoreSheet');
+      if (moreSheetEl && !moreSheetEl.classList.contains('hidden')) {
+        e.preventDefault();
+        moreSheetEl.classList.add('hidden');
+        return;
+      }
+
+      const modalRoot = document.getElementById('modalRoot');
+      if (modalRoot && modalRoot.children.length > 0 && !modalRoot.querySelector('#cmdBackdrop')) {
+        e.preventDefault();
+        const closeBtn = modalRoot.querySelector('.modal-head .icon-btn, [id^="btnClose"], [id^="btnCancel"]');
+        if (closeBtn) closeBtn.click();
+        else modalRoot.innerHTML = '';
       }
     }
   });

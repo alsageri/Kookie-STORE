@@ -1,8 +1,12 @@
 /**
- * KOOKIE STORE HUB v3.9.2 — PENGATURAN, MIGRASI CSV, BACKUP FULL JSON & RESTORE AMAN
+ * KOOKIE STORE HUB v3.9.4 — PENGATURAN, MIGRASI CSV, BACKUP FULL JSON & RESTORE AMAN
  */
 
 (function () {
+  const setUiState = {
+    ddTab: 'metode_bayar' // 'metode_bayar' | 'jenis_akun' | 'durasi'
+  };
+
   function renderPengaturan() {
     const container = document.getElementById('view-pengaturan');
     if (!container) return;
@@ -114,7 +118,7 @@
             <div class="section-head">
               <div>
                 <h3 class="section-title">3. Kelola Master Produk</h3>
-                <p class="section-sub">Tambahkan produk baru agar langsung muncul di dropdown Form Transaksi</p>
+                <p class="section-sub">Klik nama produk untuk filter transaksi, ikon <b>&#9998;</b> untuk ganti istilah, atau <b>&times;</b> untuk hapus</p>
               </div>
             </div>
             <div class="controls-row" style="margin-bottom:10px;">
@@ -123,9 +127,56 @@
             </div>
             <div id="prodTagsList" class="tags-wrap">
               ${(dd.produk || []).map(p => `
-                <span class="tag-chip"><button type="button" class="tag-chip-link" data-jump-prod="${esc(p)}" title="Lihat semua transaksi ${esc(p)}">${esc(p)}</button> <button type="button" data-del-prod="${esc(p)}" title="Hapus">&times;</button></span>
+                <span class="tag-chip">
+                  <button type="button" class="tag-chip-link" data-jump-prod="${esc(p)}" title="Lihat semua transaksi ${esc(p)}">${esc(p)}</button>
+                  <button type="button" class="tag-chip-edit" data-ren-field="produk" data-ren-val="${esc(p)}" title="Ganti istilah ${esc(p)}">&#9998;</button>
+                  <button type="button" data-del-prod="${esc(p)}" title="Hapus">&times;</button>
+                </span>
               `).join('')}
             </div>
+          </div>
+
+          <div class="clay-card">
+            <div class="section-head">
+              <div>
+                <h3 class="section-title">4. Kelola Metode Pembayaran &amp; Istilah</h3>
+                <p class="section-sub">Tambah rekening/e-wallet baru atau ganti istilah Metode Bayar, Jenis Akun &amp; Durasi</p>
+              </div>
+              <span class="badge-pill maroon">Edit Istilah</span>
+            </div>
+
+            <div class="subtab-pills" style="margin-bottom:10px;flex-wrap:wrap;">
+              <button type="button" class="subtab-btn ${setUiState.ddTab === 'metode_bayar' ? 'active' : ''}" data-dd-tab="metode_bayar">
+                <span>Metode Bayar (${(dd.metode_bayar || []).length})</span>
+              </button>
+              <button type="button" class="subtab-btn ${setUiState.ddTab === 'jenis_akun' ? 'active' : ''}" data-dd-tab="jenis_akun">
+                <span>Jenis Akun (${(dd.jenis_akun || []).length})</span>
+              </button>
+              <button type="button" class="subtab-btn ${setUiState.ddTab === 'durasi' ? 'active' : ''}" data-dd-tab="durasi">
+                <span>Durasi (${(dd.durasi || []).length})</span>
+              </button>
+            </div>
+
+            <div class="controls-row" style="margin-bottom:10px;">
+              <input id="inpNewDdItem" type="text" placeholder="${setUiState.ddTab === 'metode_bayar' ? 'Tambah metode baru (mis. DANA / GoPay / BRI)' : (setUiState.ddTab === 'jenis_akun' ? 'Tambah jenis akun baru (mis. Sharing Gold)' : 'Tambah durasi baru (mis. 5 Hari / 2 Tahun)')}" style="flex:1;padding:7px 10px;border:1px solid var(--border-strong);border-radius:8px;" />
+              <button type="button" id="btnAddDdItem" class="btn-primary sm">Tambah</button>
+            </div>
+
+            <div id="ddItemsList" class="tags-wrap" style="margin-bottom:8px;">
+              ${(dd[setUiState.ddTab] || []).map(item => `
+                <span class="tag-chip">
+                  <span>${esc(item)}</span>
+                  <button type="button" class="tag-chip-edit" data-ren-field="${esc(setUiState.ddTab)}" data-ren-val="${esc(item)}" title="Ganti istilah">${'&#9998;'}</button>
+                  <button type="button" data-del-dd="${esc(item)}" title="Hapus dari dropdown">&times;</button>
+                </span>
+              `).join('')}
+            </div>
+
+            ${setUiState.ddTab === 'metode_bayar' ? `
+              <div class="field-hint">
+                <b>Info:</b> Menambah Metode Bayar baru otomatis memunculkannya di <b>Saldo Awal</b> (kartu 1). Pengelompokan unit kas mengenali kata kunci <code>Jago/Kookie</code> (Kookie Store), <code>BSI Intan/Nasi Kuning/Tunai Ibu</code> (Kas Ibu), dan lainnya ke <b>Kas Pribadi</b>.
+              </div>
+            ` : ''}
           </div>
         </div>
 
@@ -332,6 +383,11 @@
     });
 
     document.getElementById('prodTagsList').addEventListener('click', async (e) => {
+      const renBtn = e.target.closest('button[data-ren-field]');
+      if (renBtn) {
+        openRenameTermModal(renBtn.dataset.renField, renBtn.dataset.renVal);
+        return;
+      }
       const jumpBtn = e.target.closest('button[data-jump-prod]');
       if (jumpBtn) {
         window.KookieTx && window.KookieTx.openFiltered({ produk: jumpBtn.dataset.jumpProd });
@@ -340,10 +396,90 @@
       const btn = e.target.closest('button[data-del-prod]');
       if (!btn) return;
       const target = btn.dataset.delProd;
+      if (!confirm(`Hapus produk "${target}" dari pilihan dropdown? (Riwayat transaksi lama tetap aman)`)) return;
       const nextDd = JSON.parse(JSON.stringify(KookieApp.store.pengaturan.dropdowns));
-      nextDd.produk = nextDd.produk.filter(p => p !== target);
+      nextDd.produk = (nextDd.produk || []).filter(p => p !== target);
+      if (!Array.isArray(nextDd._hidden_produk)) nextDd._hidden_produk = [];
+      if (!nextDd._hidden_produk.includes(target)) nextDd._hidden_produk.push(target);
       await saveDropdowns(nextDd);
     });
+
+    // Kelola Metode Bayar, Jenis Akun & Durasi (Card 4)
+    container.querySelectorAll('[data-dd-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setUiState.ddTab = btn.dataset.ddTab;
+        renderPengaturan();
+      });
+    });
+
+    const handleAddDdItem = async () => {
+      const inp = document.getElementById('inpNewDdItem');
+      const val = inp ? inp.value.trim() : '';
+      if (!val) return;
+      const field = setUiState.ddTab;
+      const nextDd = JSON.parse(JSON.stringify(KookieApp.store.pengaturan.dropdowns));
+      if (!Array.isArray(nextDd[field])) nextDd[field] = [];
+      const exists = nextDd[field].some(x => String(x || '').trim().toLowerCase() === val.toLowerCase());
+      if (exists) {
+        KookieApp.showToast(`"${val}" sudah ada di daftar.`);
+        if (inp) inp.value = '';
+        return;
+      }
+      nextDd[field].push(val);
+
+      if (field === 'metode_bayar') {
+        if (Array.isArray(nextDd._hidden_metode)) {
+          nextDd._hidden_metode = nextDd._hidden_metode.filter(x => String(x).toLowerCase() !== val.toLowerCase());
+        }
+        const nextSaldo = Object.assign({}, KookieApp.store.pengaturan.saldo_awal || {});
+        if (!KookieApp.isPiutangMethod(val) && !KookieApp.isArchiveMethod(val) && nextSaldo[val] === undefined) {
+          nextSaldo[val] = 0;
+        }
+        await saveDropdownsAndSaldo(nextDd, nextSaldo, `Metode pembayaran "${val}" ditambahkan!`);
+      } else {
+        await saveDropdowns(nextDd, `"${val}" berhasil ditambahkan!`);
+      }
+    };
+
+    const btnAddDd = document.getElementById('btnAddDdItem');
+    const inpAddDd = document.getElementById('inpNewDdItem');
+    if (btnAddDd) btnAddDd.addEventListener('click', handleAddDdItem);
+    if (inpAddDd) {
+      inpAddDd.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleAddDdItem();
+        }
+      });
+    }
+
+    const ddListEl = document.getElementById('ddItemsList');
+    if (ddListEl) {
+      ddListEl.addEventListener('click', async (e) => {
+        const renBtn = e.target.closest('button[data-ren-field]');
+        if (renBtn) {
+          openRenameTermModal(renBtn.dataset.renField, renBtn.dataset.renVal);
+          return;
+        }
+        const delBtn = e.target.closest('button[data-del-dd]');
+        if (!delBtn) return;
+        const target = delBtn.dataset.delDd;
+        const field = setUiState.ddTab;
+        if (!confirm(`Hapus "${target}" dari dropdown? (Transaksi lama yang sudah tersimpan tidak ikut terhapus)`)) return;
+        const nextDd = JSON.parse(JSON.stringify(KookieApp.store.pengaturan.dropdowns));
+        nextDd[field] = (nextDd[field] || []).filter(x => x !== target);
+
+        if (field === 'metode_bayar') {
+          if (!Array.isArray(nextDd._hidden_metode)) nextDd._hidden_metode = [];
+          if (!nextDd._hidden_metode.includes(target)) nextDd._hidden_metode.push(target);
+          const nextSaldo = Object.assign({}, KookieApp.store.pengaturan.saldo_awal || {});
+          if (Number(nextSaldo[target] || 0) === 0) delete nextSaldo[target];
+          await saveDropdownsAndSaldo(nextDd, nextSaldo, `Metode "${target}" dihapus dari dropdown.`);
+        } else {
+          await saveDropdowns(nextDd, `"${target}" dihapus dari dropdown.`);
+        }
+      });
+    }
 
     // Backup tombol
     document.getElementById('btnBackupAllCsv').addEventListener('click', () => {
@@ -499,18 +635,171 @@
     if (window.lucide) lucide.createIcons();
   }
 
-  async function saveDropdowns(nextDd) {
+  async function saveDropdowns(nextDd, okMsg = 'Master dropdown diperbarui!') {
     try {
       KookieApp.state.pauseRealtime = true;
       const { error } = await KookieApp.sb.from('pengaturan').upsert([{ kunci: 'dropdowns', nilai: nextDd }], { onConflict: 'kunci' });
       if (error) throw error;
-      KookieApp.showToast('Master produk diperbarui!');
+      KookieApp.showToast(okMsg);
       await KookieApp.syncAllData(true);
     } catch (err) {
-      KookieApp.showToast('Gagal memperbarui produk: ' + err.message);
+      KookieApp.showToast('Gagal memperbarui dropdown: ' + err.message);
     } finally {
       KookieApp.state.pauseRealtime = false;
     }
+  }
+
+  async function saveDropdownsAndSaldo(nextDd, nextSaldo, okMsg = 'Metode pembayaran diperbarui!') {
+    try {
+      KookieApp.state.pauseRealtime = true;
+      const { error } = await KookieApp.sb.from('pengaturan').upsert([
+        { kunci: 'dropdowns', nilai: nextDd },
+        { kunci: 'saldo_awal', nilai: nextSaldo }
+      ], { onConflict: 'kunci' });
+      if (error) throw error;
+      KookieApp.showToast(okMsg);
+      await KookieApp.syncAllData(true);
+    } catch (err) {
+      KookieApp.showToast('Gagal menyimpan metode: ' + err.message);
+    } finally {
+      KookieApp.state.pauseRealtime = false;
+    }
+  }
+
+  function openRenameTermModal(field, oldVal) {
+    const esc = KookieApp.escapeHtml;
+    const fieldMap = {
+      metode_bayar: { label: 'Metode Pembayaran', txCol: 'metode_bayar' },
+      produk: { label: 'Master Produk', txCol: 'nama_produk' },
+      jenis_akun: { label: 'Jenis Akun', txCol: 'jenis_akun' },
+      durasi: { label: 'Durasi', txCol: 'durasi' }
+    };
+    const meta = fieldMap[field];
+    if (!meta) return;
+
+    const affectedCount = (KookieApp.store.transaksi || []).filter(
+      t => String(t[meta.txCol] || '').trim() === String(oldVal).trim()
+    ).length;
+
+    const root = document.getElementById('modalRoot');
+    root.innerHTML = `
+      <div class="modal-backdrop" id="renTermBackdrop">
+        <div class="modal-card sm">
+          <div class="modal-head">
+            <h3>Ganti Istilah — ${esc(meta.label)}</h3>
+            <button type="button" class="icon-btn" id="btnCloseRenTerm"><i data-lucide="x"></i></button>
+          </div>
+
+          <div class="mode-banner">
+            Istilah lama: <strong>${esc(oldVal)}</strong><br/>
+            Ditemukan di <b>${affectedCount.toLocaleString('id-ID')}</b> transaksi tersimpan.
+            ${field === 'metode_bayar' ? '<br/><small>Saldo awal rekening ini juga akan otomatis dipindahkan ke nama baru.</small>' : ''}
+          </div>
+
+          <form id="formRenameTerm">
+            <div class="field-group" style="margin-bottom:10px;">
+              <label for="inpRenNewVal">Istilah Baru</label>
+              <input id="inpRenNewVal" type="text" value="${esc(oldVal)}" required />
+            </div>
+
+            ${affectedCount > 0 ? `
+              <label class="checkbox-row" style="margin-bottom:10px;padding:8px 10px;border-radius:10px;background:var(--sage-soft);font-size:0.78rem;">
+                <input id="chkRenUpdateTx" type="checkbox" checked />
+                <span>Sekalian perbarui <b>${affectedCount.toLocaleString('id-ID')} transaksi lama</b> di Supabase agar mengikuti istilah baru</span>
+              </label>
+            ` : ''}
+
+            <div class="modal-foot">
+              <button type="button" class="btn-pill" id="btnCancelRenTerm">Batal</button>
+              <button type="submit" id="btnSaveRenTerm" class="btn-primary">
+                <i data-lucide="save"></i><span>Simpan Istilah Baru</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    const close = () => { root.innerHTML = ''; };
+    document.getElementById('btnCloseRenTerm').addEventListener('click', close);
+    document.getElementById('btnCancelRenTerm').addEventListener('click', close);
+    document.getElementById('renTermBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'renTermBackdrop') KookieApp.nudgeModal('renTermBackdrop');
+    });
+
+    const inpNew = document.getElementById('inpRenNewVal');
+    document.getElementById('formRenameTerm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const newVal = inpNew.value.trim();
+      if (!newVal || newVal === oldVal) {
+        close();
+        return;
+      }
+
+      const btn = document.getElementById('btnSaveRenTerm');
+      btn.disabled = true;
+      btn.textContent = 'Memperbarui...';
+
+      const nextDd = JSON.parse(JSON.stringify(KookieApp.store.pengaturan.dropdowns));
+      const arr = Array.isArray(nextDd[field]) ? nextDd[field] : [];
+      const dupOther = arr.some(x => x !== oldVal && String(x || '').trim().toLowerCase() === newVal.toLowerCase());
+      if (dupOther) {
+        KookieApp.showToast(`Istilah "${newVal}" sudah ada di daftar.`);
+        btn.disabled = false;
+        btn.textContent = 'Simpan Istilah Baru';
+        return;
+      }
+
+      nextDd[field] = arr.map(x => (x === oldVal ? newVal : x));
+
+      const upserts = [{ kunci: 'dropdowns', nilai: nextDd }];
+      if (field === 'metode_bayar') {
+        if (!Array.isArray(nextDd._hidden_metode)) nextDd._hidden_metode = [];
+        if (!nextDd._hidden_metode.includes(oldVal)) nextDd._hidden_metode.push(oldVal);
+        nextDd._hidden_metode = nextDd._hidden_metode.filter(x => String(x).toLowerCase() !== newVal.toLowerCase());
+
+        const nextSaldo = Object.assign({}, KookieApp.store.pengaturan.saldo_awal || {});
+        const oldBal = Number(nextSaldo[oldVal] || 0);
+        delete nextSaldo[oldVal];
+        if (!KookieApp.isPiutangMethod(newVal) && !KookieApp.isArchiveMethod(newVal)) {
+          nextSaldo[newVal] = oldBal;
+        }
+        upserts.push({ kunci: 'saldo_awal', nilai: nextSaldo });
+      } else if (field === 'produk') {
+        if (!Array.isArray(nextDd._hidden_produk)) nextDd._hidden_produk = [];
+        if (!nextDd._hidden_produk.includes(oldVal)) nextDd._hidden_produk.push(oldVal);
+        nextDd._hidden_produk = nextDd._hidden_produk.filter(x => String(x).toLowerCase() !== newVal.toLowerCase());
+      }
+
+      const chkTx = document.getElementById('chkRenUpdateTx');
+      const shouldUpdateTx = Boolean(chkTx && chkTx.checked && affectedCount > 0);
+
+      try {
+        KookieApp.state.pauseRealtime = true;
+        const { error: errSet } = await KookieApp.sb.from('pengaturan').upsert(upserts, { onConflict: 'kunci' });
+        if (errSet) throw errSet;
+
+        if (shouldUpdateTx) {
+          const patch = {};
+          patch[meta.txCol] = newVal;
+          const { error: errTx } = await KookieApp.sb.from('transaksi').update(patch).eq(meta.txCol, oldVal);
+          if (errTx) throw errTx;
+        }
+
+        close();
+        KookieApp.showToast(`Istilah "${oldVal}" diganti menjadi "${newVal}"` + (shouldUpdateTx ? ` (+ ${affectedCount} transaksi diperbarui)!` : '!'));
+        await KookieApp.syncAllData(true);
+      } catch (err) {
+        KookieApp.showToast('Gagal mengganti istilah: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = 'Simpan Istilah Baru';
+      } finally {
+        KookieApp.state.pauseRealtime = false;
+      }
+    });
+
+    if (window.lucide) lucide.createIcons();
+    inpNew.select();
   }
 
   // ==================== PARSER CSV RFC-4180 + MIGRASI BATCH ====================

@@ -2868,3 +2868,13 @@ body.floral-on .topbar {
     top: 52px;
   }
 }
+
+/* ==================== v3.9.4: EDIT ISTILAH BUTTON ON TAG CHIPS ==================== */
+.tag-chip .tag-chip-edit {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  padding: 0 2px;
+}
+.tag-chip .tag-chip-edit:hover {
+  color: var(--maroon);
+}
