@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.4 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v4.0 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -87,6 +87,80 @@ const DEFAULT_SETTINGS = {
   }
 };
 
+
+const DEFAULT_PERSONAL_PLANNER = {
+  salary_base: 2388323,
+  salary_groups: [
+    { id: 'Pokok', label: 'Pokok', pct: 60 },
+    { id: 'Invest', label: 'Invest', pct: 21 },
+    { id: 'Dana Pribadi', label: 'Dana Pribadi', pct: 13 },
+    { id: 'Dana Darurat', label: 'Dana Darurat', pct: 5 },
+    { id: 'Sodakoh', label: 'Sodakoh', pct: 1 }
+  ],
+  kookie_sim: {
+    penghasilan: 1324110,
+    allocations: [
+      { id: 'modal', label: 'Modal Awal', pct: 70 },
+      { id: 'darurat', label: 'Tabungan Dana Darurat', pct: 15 },
+      { id: 'hiburan', label: 'Hiburan', pct: 7.5 },
+      { id: 'invest', label: 'Invest', pct: 5 },
+      { id: 'sodakoh', label: 'Sodakoh', pct: 2.5 }
+    ]
+  },
+  categories: {
+    Income: ['Gaji', 'Bonus', 'Hasil Usaha', 'Hasil Investasi', 'Hadiah/Gift', 'Komisi', 'Freelance', 'Bisnis', 'Refund'],
+    Bills: ['Wifi indihome', 'Token Listrik', 'Listrik', 'Pulsa/Kuota', 'BPJS', 'Tabungan Rutin BPR', 'Iuran Warga', 'Admin Bank'],
+    Spending: [
+      'Makan/minum', 'Jajan', 'Transport', 'BBM', 'Belanja Pribadi',
+      'Kebutuhan Harian', 'Hiburan & Lifestyle', 'Pendidikan', 'Kesehatan',
+      'Obat-Obatan & Vitamin', 'Konsultasi/Pemeriksaan Medis', 'Infaq / Sedekah',
+      'Buku/Alat Tulis', 'Seminar & Workshop'
+    ]
+  },
+  budgets: {
+    'Makan/minum': { budget: 500000, group: 'Pokok' },
+    'Wifi indihome': { budget: 226440, group: 'Pokok' },
+    'Token Listrik': { budget: 201000, group: 'Pokok' },
+    'BBM': { budget: 200000, group: 'Pokok' },
+    'Jajan': { budget: 100000, group: 'Pokok' },
+    'Pulsa/Kuota': { budget: 86137, group: 'Pokok' },
+    'Kebutuhan Harian': { budget: 71650, group: 'Pokok' },
+    'Tabungan Rutin BPR': { budget: 500000, group: 'Invest' },
+    'Belanja Pribadi': { budget: 180000, group: 'Dana Pribadi' },
+    'Obat-Obatan & Vitamin': { budget: 58832, group: 'Dana Pribadi' },
+    'Transport': { budget: 119416, group: 'Dana Darurat' },
+    'Infaq / Sedekah': { budget: 23883, group: 'Sodakoh' }
+  },
+  sinking_funds: [
+    { id: 'sf_vga', name: 'VGA', instrumen: 'Seabank', target: 0, deadline: '', saldo_awal: 0, terpakai: 0, notes: '' },
+    { id: 'sf_kursi', name: 'Kursi', instrumen: 'Seabank', target: 0, deadline: '', saldo_awal: 0, terpakai: 0, notes: '' },
+    { id: 'sf_motor', name: 'Motor', instrumen: 'Seabank Intan', target: 0, deadline: '', saldo_awal: 0, terpakai: 0, notes: '' },
+    { id: 'sf_aqua', name: 'Aquarium', instrumen: 'Seabank', target: 0, deadline: '', saldo_awal: 0, terpakai: 0, notes: '' },
+    { id: 'sf_iphone', name: 'Iphone', instrumen: 'Seabank Intan', target: 0, deadline: '', saldo_awal: 0, terpakai: 0, notes: '' },
+    { id: 'sf_rumah', name: 'Rumah', instrumen: 'Seabank Intan', target: 0, deadline: '', saldo_awal: 0, terpakai: 0, notes: '' }
+  ],
+  invest_savings: [
+    { id: 'inv_tab', name: 'Tabungan', instrumen: 'Tabungan Lebaran (BPR)', saldo_awal: 0, terpakai: 0, notes: '' },
+    { id: 'inv_dd', name: 'Dana Darurat', instrumen: 'Seabank Intan', saldo_awal: 0, terpakai: 0, notes: '' },
+    { id: 'inv_dingin', name: 'Uang Dingin', instrumen: 'Bank Jatim', saldo_awal: 0, terpakai: 0, notes: '' }
+  ],
+  financial_goals: [
+    { id: 'fg_edu', name: 'Pendidikan Anak', instrumen: 'RDPU / Tabungan', target: 0, start_date: '', deadline: '', inflasi_pct: 5, return_pct: 6, saldo_awal: 0, terpakai: 0, notes: '' }
+  ],
+  assets_non_cash: [
+    { id: 'as_a55', name: 'Samsung A55', kategori: 'Gadget', nilai: 0, notes: '' },
+    { id: 'as_a06', name: 'Samsung A06', kategori: 'Gadget', nilai: 0, notes: '' }
+  ],
+  credit_cards: [],
+  emas: {
+    harga_beli_per_gram: 2278000,
+    harga_buyback_per_gram: 2143000,
+    holdings: []
+  },
+  piutang_pribadi: [],
+  utang_cicilan: []
+};
+
 window.KookieApp = {
   sb: null,
   realtimeChannel: null,
@@ -122,7 +196,32 @@ window.KookieApp = {
     masterLain: [],
     masterMeta: {},
     pinCleared: {},
+    personalPlanner: JSON.parse(JSON.stringify(DEFAULT_PERSONAL_PLANNER)),
     pengaturan: JSON.parse(JSON.stringify(DEFAULT_SETTINGS))
+  },
+
+  getDefaultPersonalPlanner() {
+    return JSON.parse(JSON.stringify(DEFAULT_PERSONAL_PLANNER));
+  },
+
+  mergePersonalPlanner(saved) {
+    const def = this.getDefaultPersonalPlanner();
+    if (!saved || typeof saved !== 'object') return def;
+    const out = Object.assign({}, def, saved);
+    out.salary_groups = Array.isArray(saved.salary_groups) ? saved.salary_groups : def.salary_groups;
+    out.kookie_sim = Object.assign({}, def.kookie_sim, saved.kookie_sim || {});
+    if (!Array.isArray(out.kookie_sim.allocations)) out.kookie_sim.allocations = def.kookie_sim.allocations;
+    out.categories = Object.assign({}, def.categories, saved.categories || {});
+    ['Income', 'Bills', 'Spending'].forEach(k => {
+      if (!Array.isArray(out.categories[k])) out.categories[k] = def.categories[k];
+    });
+    out.budgets = (saved.budgets && typeof saved.budgets === 'object') ? saved.budgets : def.budgets;
+    ['sinking_funds', 'invest_savings', 'financial_goals', 'assets_non_cash', 'credit_cards', 'piutang_pribadi', 'utang_cicilan'].forEach(k => {
+      if (!Array.isArray(out[k])) out[k] = def[k];
+    });
+    out.emas = Object.assign({}, def.emas, saved.emas || {});
+    if (!Array.isArray(out.emas.holdings)) out.emas.holdings = [];
+    return out;
   },
 
   registerModule(tabName, renderFn) {
@@ -234,6 +333,7 @@ window.KookieApp = {
       let loadedMasterLain = [];
       let loadedMasterMeta = {};
       let loadedPinCleared = {};
+      let loadedPersonalPlanner = null;
       let hiddenMetodes = [];
       let hiddenProduks = [];
       setRows.forEach(row => {
@@ -282,6 +382,8 @@ window.KookieApp = {
             loadedMasterMeta = row.nilai;
           } else if (row.kunci === 'pin_cleared' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
             loadedPinCleared = row.nilai;
+          } else if (row.kunci === 'personal_planner' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
+            loadedPersonalPlanner = row.nilai;
           }
         }
       });
@@ -294,6 +396,7 @@ window.KookieApp = {
       this.store.masterLain = loadedMasterLain;
       this.store.masterMeta = loadedMasterMeta;
       this.store.pinCleared = loadedPinCleared;
+      this.store.personalPlanner = this.mergePersonalPlanner(loadedPersonalPlanner);
       this.state.isLoaded = true;
       this.state.lastSyncAt = new Date();
       this.invalidateCache();
@@ -450,6 +553,7 @@ window.KookieApp = {
     if (kunci === 'master_lain') this.store.masterLain = nilai;
     if (kunci === 'master_meta') this.store.masterMeta = nilai;
     if (kunci === 'pin_cleared') this.store.pinCleared = nilai;
+    if (kunci === 'personal_planner') this.store.personalPlanner = this.mergePersonalPlanner(nilai);
     if (kunci === 'saldo_awal') this.store.pengaturan.saldo_awal = nilai;
     if (kunci === 'parameter') this.store.pengaturan.parameter = nilai;
     if (kunci === 'dropdowns') this.store.pengaturan.dropdowns = nilai;

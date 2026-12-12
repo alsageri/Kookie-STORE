@@ -2878,3 +2878,122 @@ body.floral-on .topbar {
 .tag-chip .tag-chip-edit:hover {
   color: var(--maroon);
 }
+
+
+/* ==========================================================================
+   KOOKIE STORE HUB v4.0 — ADVANCED PERSONAL FINANCIAL PLANNER (KAS PRIBADI)
+   ========================================================================== */
+
+.networth-hero {
+  background: linear-gradient(135deg, #5F2E34 0%, #3E2124 100%);
+  color: #FFFBF5;
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow);
+}
+.networth-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.networth-main-num {
+  font-family: var(--font-serif);
+  font-size: 1.85rem;
+  font-weight: 700;
+  color: #F9DE96;
+  line-height: 1.15;
+}
+.networth-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.nw-mini {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 9px 11px;
+}
+.nw-mini span {
+  display: block;
+  font-size: 0.7rem;
+  opacity: 0.82;
+}
+.nw-mini strong {
+  display: block;
+  font-size: 0.96rem;
+  margin-top: 2px;
+  color: #FFF;
+}
+
+.budget-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 110px;
+}
+.budget-bar-track {
+  flex: 1;
+  height: 7px;
+  background: var(--bg-soft);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.budget-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sage);
+  transition: width 0.2s ease;
+}
+.budget-bar-fill.warn { background: var(--butter); }
+.budget-bar-fill.over { background: var(--terracotta); }
+
+.planner-tabs-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.gold-hero-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #FDF6E2 0%, #FFFBF0 100%);
+  border: 1px solid #E5C878;
+  margin-bottom: 12px;
+  font-size: 0.8rem;
+  color: #5C4008;
+}
+
+.cc-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.cc-card {
+  background: linear-gradient(135deg, #FFFDF9 0%, #F7EFE7 100%);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--maroon);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 960px) {
+  .networth-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cc-card-grid { grid-template-columns: 1fr; }
+}

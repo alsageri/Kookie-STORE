@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.4 — PENGATURAN, MIGRASI CSV, BACKUP FULL JSON & RESTORE AMAN
+ * KOOKIE STORE HUB v4.0 — PENGATURAN, MIGRASI CSV, BACKUP FULL JSON & RESTORE AMAN
  */
 
 (function () {
@@ -506,7 +506,7 @@
 
     document.getElementById('btnBackupAllJson').addEventListener('click', () => {
       KookieApp.downloadJson(`KookieStore_FullBackup_${KookieApp.todayISO()}.json`, {
-        version: '3.9.2',
+        version: '4.0',
         exportedAt: new Date().toISOString(),
         transaksi: KookieApp.store.transaksi,
         db_kontak: KookieApp.store.kontak,
@@ -514,6 +514,7 @@
         master_lain: KookieApp.store.masterLain || [],
         master_meta: KookieApp.store.masterMeta || {},
         pin_cleared: KookieApp.store.pinCleared || {},
+        personal_planner: KookieApp.store.personalPlanner || {},
         pengaturan: KookieApp.store.pengaturan
       });
       KookieApp.showToast('Backup Full JSON lengkap (termasuk Akun Sendiri & Cara Bayar) diunduh!');
@@ -999,6 +1000,9 @@ Data transaksi yang sudah ada tidak akan dihapus.`)) {
         }
         if (backup.pin_cleared && typeof backup.pin_cleared === 'object' && !Array.isArray(backup.pin_cleared)) {
           upserts.push({ kunci: 'pin_cleared', nilai: backup.pin_cleared });
+        }
+        if (backup.personal_planner && typeof backup.personal_planner === 'object' && !Array.isArray(backup.personal_planner)) {
+          upserts.push({ kunci: 'personal_planner', nilai: backup.personal_planner });
         }
         if (upserts.length) {
           const { error } = await KookieApp.sb.from('pengaturan').upsert(upserts, { onConflict: 'kunci' });

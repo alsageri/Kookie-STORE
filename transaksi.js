@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.3 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
+ * KOOKIE STORE HUB v4.0 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -1531,7 +1531,10 @@
         const isRefundSupp = katLow === 'refund supplier';
         const isRefund = isRefundCust || isRefundSupp;
         const isIbu = katLow.includes('ibu');
-        const prod = (isSub || isStock || isRefund) ? fProd.value : (isIbu ? 'Naskun' : '-');
+        const isPribadiTx = katLow === 'arus luar bisnis';
+        const preservedProd = isEdit ? (editTx.nama_produk || '-') : (prefill.nama_produk || '-');
+        const preservedJenis = isEdit ? (editTx.jenis_akun || '-') : (prefill.jenis_akun || '-');
+        const prod = (isSub || isStock || isRefund) ? fProd.value : (isIbu ? 'Naskun' : (isPribadiTx ? preservedProd : '-'));
         const isNetflix = String(prod).toUpperCase() === 'NETFLIX';
 
         const payload = {
@@ -1541,7 +1544,7 @@
           nama_pihak: fNama.value.trim(),
           no_wa: KookieApp.cleanPhone(fWa.value),
           nama_produk: prod,
-          jenis_akun: isSub ? (fJenis.value || '-') : '-',
+          jenis_akun: isSub ? (fJenis.value || '-') : (isPribadiTx ? preservedJenis : '-'),
           durasi: (isSub || isStock) ? (fDurasi.value || '-') : '-',
           email_akun: (isSub || isStock || isRefund) ? fEmail.value.trim() : '',
           password: (isSub || isStock) ? fPass.value.trim() : '',
