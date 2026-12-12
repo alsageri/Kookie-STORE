@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9 — UNIFIED CROSS-FEATURE HUB & RUNDOWN ALUR (O(N) INDEXED)
+ * KOOKIE STORE HUB v3.9.2 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
  * 1. Slide-Over Drawer Rundown Alur (Order -> Stock -> Replace -> Renewal -> Refund) + Aksi Langsung Lengkap
  * 2. Slide-Over Drawer Profil Kontak (Customer / Supplier) — bisa dibuka dari klik nama di mana saja
  * 3. Slide-Over Drawer Akun Induk (Netflix 5 Profil + Akun Sendiri) — bisa dibuka dari klik email di mana saja
@@ -22,7 +22,7 @@
   const PAIR_KATS = new Set(['settlement qris', 'pindah kantong jago', 'transfer antar kas']);
   const IGNORED_CRM_KATS = new Set([
     'settlement qris', 'pindah kantong jago', 'transfer antar kas',
-    'titipan bca', 'operasional', 'jualan ibu intan', 'hutang ibu intan'
+    'titipan bca', 'arus luar bisnis', 'operasional', 'jualan ibu intan', 'hutang ibu intan'
   ]);
 
   let _indexCache = { version: -1, data: null };
@@ -85,7 +85,7 @@
 
   function extractRefCodes(catatan) {
     const s = String(catatan || '');
-    const matches = s.match(/\b(?:ORD|STK|REP|RNW|RFC|RFS|NSK|IBU|HIB|STL|JGO|TRF|OPS|BCA)-\d+(?:-[A-Z0-9]+)?\b/gi);
+    const matches = s.match(/\b(?:ORD|STK|REP|RNW|RFC|RFS|NSK|IBU|HIB|STL|JGO|TRF|OPS|BCA|NON)-\d+(?:-[A-Z0-9]+)?\b/gi);
     return matches ? Array.from(new Set(matches.map(m => m.toUpperCase()))) : [];
   }
 
@@ -482,7 +482,7 @@
                 ${isFocused ? '<span class="badge-pill maroon">Dipilih</span>' : ''}
                 ${isPiutang ? '<span class="badge-pill terracotta">Belum Bayar</span>' : ''}
               </div>
-              <span class="muted" style="font-size:0.74rem;">${esc(t.tanggal || '-')}</span>
+              <span class="muted" style="font-size:0.74rem;">${esc(KookieApp.formatDateID(t.tanggal))}</span>
             </div>
 
             ${st.transition ? `
@@ -509,7 +509,7 @@
               <div class="rd-meta-row">
                 <span>
                   <small class="muted">Metode:</small> ${esc(t.metode_bayar || '-')}
-                  ${t.tgl_expired ? ` &bull; <small class="muted">Exp:</small> <b>${esc(t.tgl_expired)}</b>` : ''}
+                  ${t.tgl_expired ? ` &bull; <small class="muted">Exp:</small> <b>${esc(KookieApp.formatDateID(t.tgl_expired))}</b>` : ''}
                 </span>
                 <span class="font-bold ${isIn ? 'text-sage' : 'text-terracotta'} sensitive-value">
                   ${isIn ? '+' : '-'}${fmt(t.nominal)}
@@ -538,6 +538,17 @@
                 ${_drawerStack.length ? `<button type="button" class="btn-chip" id="btnBackRd"><i data-lucide="arrow-left"></i> Kembali</button>` : ''}
                 <span class="badge-pill maroon">${esc(chain.produk)}</span>
                 ${isSubMode ? `<span class="badge-pill ${statusCls}">${esc(chain.latestStatus)}${sisaTxt ? ' • ' + esc(sisaTxt) : ''}</span>` : ''}
+                ${(() => {
+                  const prLow = String(chain.produk || '').toLowerCase();
+                  if (prLow.includes('youtube') && latest.email_akun) {
+                    const yti = KookieApp.getYoutubeEmailFamilyInfo(latest.email_akun);
+                    return `<span class="badge-pill ${yti.limitReached ? 'terracotta' : 'sage'}">${yti.limitReached ? '⚠ YT Limit Family 2/2 (Wajib Email Baru)' : 'YT Family 1/2'}</span>`;
+                  }
+                  if (prLow.includes('canva') && c.countReplace > 0) {
+                    return `<span class="badge-pill ${c.countReplace >= 3 ? 'terracotta' : 'butter'}">${c.countReplace >= 3 ? '⚠ Back Free ' + c.countReplace + '×' : 'Re-invite ' + c.countReplace + '×'}</span>`;
+                  }
+                  return '';
+                })()}
               </div>
               <h3 class="drawer-title">
                 <button type="button" class="drawer-title-link" id="btnRdOpenContact" title="Lihat Profil & Semua Transaksi Kontak Ini">
@@ -662,6 +673,8 @@
       btnRep.addEventListener('click', () => {
         closeDrawerAll();
         const oldRef = `${latest.email_akun || '-'}${latest.profile && latest.profile !== '-' ? ' (' + latest.profile + ')' : ''}`;
+        const prLow = String(chain.produk || '').toLowerCase();
+        const yti = (prLow.includes('youtube') && latest.email_akun) ? KookieApp.getYoutubeEmailFamilyInfo(latest.email_akun) : null;
         window.KookieTx && window.KookieTx.openCreate({
           kategori_transaksi: 'Replace',
           nama_pihak: chain.customerName,
@@ -669,11 +682,18 @@
           nama_produk: chain.produk,
           jenis_akun: latest.jenis_akun || 'Sharing Copper',
           durasi: latest.durasi && latest.durasi !== '-' ? latest.durasi : '1 Bulan',
+          email_akun: isNetflix ? '' : (latest.email_akun || ''),
+          sourceEmail: latest.email_akun || '',
+          ytLimitReached: Boolean(yti && yti.limitReached),
           tgl_expired: latest.tgl_expired || '',
           nominal: 0,
           arus_kas: 'Keluar',
           metode_bayar: 'Bank Jago',
-          catatan: `Ganti akun dari ${oldRef} [Ref: ${latest.kode}]`
+          catatan: prLow.includes('canva')
+            ? `Re-invite Canva #${c.countReplace + 1} (back free) [Ref: ${latest.kode}]`
+            : (yti && yti.limitReached
+                ? `Ganti akun Google baru (limit family 2/2 dari ${latest.email_akun || '-'}) [Ref: ${latest.kode}]`
+                : `Ganti akun dari ${oldRef} [Ref: ${latest.kode}]`)
         });
       });
     }
@@ -738,7 +758,7 @@
         `*RUNDOWN ALUR — ${chain.customerName} (${chain.produk})*`,
         ...chain.steps.map((s, i) => {
           const t = s.tx;
-          return `${i + 1}. [${t.tanggal}] ${t.kategori_transaksi} (${t.kode}) • ${KookieApp.formatRupiah(t.nominal)}${t.email_akun ? ' • ' + t.email_akun : ''}${t.profile && t.profile !== '-' ? ' (' + t.profile + ')' : ''}`;
+          return `${i + 1}. [${KookieApp.formatDateID(t.tanggal)}] ${t.kategori_transaksi} (${t.kode}) • ${KookieApp.formatRupiah(t.nominal)}${t.email_akun ? ' • ' + t.email_akun : ''}${t.profile && t.profile !== '-' ? ' (' + t.profile + ')' : ''}`;
         })
       ];
       navigator.clipboard.writeText(lines.join('\n'))
@@ -877,7 +897,7 @@
                           ? `<button type="button" class="entity-link" data-cn-master-prod="${esc(s.nama_produk)}" data-cn-master-email="${esc(s.email_akun)}">${esc(s.email_akun)}</button>`
                           : esc(s.email_akun || '-')}
                         ${s.profile && s.profile !== '-' ? ` &bull; <b>${esc(s.profile)}</b> (PIN ${esc(s.pin || '-')})` : ''}
-                        &bull; Exp <b>${esc(s.tgl_expired || '-')}</b>
+                        &bull; Exp <b>${esc(KookieApp.formatDateID(s.tgl_expired))}</b>
                       </div>
                       <div class="mini-ec-actions">
                         <button type="button" class="btn-chip" data-cn-rd="${s.id}"><i data-lucide="git-branch"></i> Rundown</button>
@@ -902,7 +922,7 @@
                       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
                         <span class="badge-pill ${m.cls === 'teal' ? 'sage' : (m.cls === 'coral' ? 'terracotta' : m.cls)}">${esc(t.kategori_transaksi)}</span>
                         <b style="font-size:0.78rem;">${esc(t.kode)}</b>
-                        <small class="muted">${esc(t.tanggal)}</small>
+                        <small class="muted">${esc(KookieApp.formatDateID(t.tanggal))}</small>
                       </div>
                       <div class="muted" style="font-size:0.73rem;margin-top:2px;">
                         ${esc(t.nama_produk || '-')}${t.email_akun ? ` &bull; <span class="sensitive-value">${esc(t.email_akun)}</span>` : ''}
@@ -1088,7 +1108,7 @@
               <div class="mini-user-row">
                 <div>
                   <button type="button" class="entity-link" data-ms-contact="${esc(u.nama_pihak)}" data-ms-wa="${esc(u.no_wa || '')}">${esc(u.nama_pihak)}</button>
-                  <small class="muted">${esc(u.jenis_akun || '')} &bull; Exp ${esc(u.tgl_expired || '-')}</small>
+                  <small class="muted">${esc(u.jenis_akun || '')} &bull; Exp ${esc(KookieApp.formatDateID(u.tgl_expired))}</small>
                   ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
                 </div>
                 <button type="button" class="btn-chip" data-ms-rd="${u.id}"><i data-lucide="git-branch"></i></button>
@@ -1106,7 +1126,7 @@
             <div class="mini-tx-row" data-ms-rd="${u.id}">
               <div>
                 <button type="button" class="entity-link" data-ms-contact="${esc(u.nama_pihak)}" data-ms-wa="${esc(u.no_wa || '')}">${esc(u.nama_pihak)}</button>
-                <div class="muted" style="font-size:0.72rem;">${esc(u.jenis_akun || '')} &bull; Exp ${esc(u.tgl_expired || '-')} (Sisa ${u.sisaHari}h)</div>
+                <div class="muted" style="font-size:0.72rem;">${esc(u.jenis_akun || '')} &bull; Exp ${esc(KookieApp.formatDateID(u.tgl_expired))} (Sisa ${u.sisaHari}h)</div>
               </div>
               <button type="button" class="btn-chip" data-ms-rd="${u.id}"><i data-lucide="git-branch"></i> Rundown</button>
             </div>
@@ -1129,7 +1149,7 @@
               </div>
               <h3 class="drawer-title sensitive-value" style="font-size:1rem;word-break:break-all;">${esc(m.email_akun)}</h3>
               <p class="drawer-sub">
-                Siklus: <b>${esc(m.tgl_mulai_siklus || '-')}</b> &rarr; <b>${esc(m.tgl_exp_induk || '-')}</b>
+                Siklus: <b>${esc(KookieApp.formatDateID(m.tgl_mulai_siklus))}</b> &rarr; <b>${esc(KookieApp.formatDateID(m.tgl_exp_induk))}</b>
                 ${m.asal_nomor ? ` &bull; Asal No: <b class="sensitive-value">${esc(m.asal_nomor)}</b>${m.sumber_nomor ? ' (' + esc(m.sumber_nomor) + ')' : ''}` : ''}
               </p>
             </div>
@@ -1214,7 +1234,7 @@
         metode_bayar: 'Jago - Kantong Kookies Store',
         anchorMulai: m.tgl_exp_induk || '',
         tgl_expired: nextExp,
-        catatan: `Perpanjang siklus ${m.email_akun} (jatuh tempo ${anchor} -> ${nextExp})`
+        catatan: `Perpanjang siklus ${m.email_akun} (jatuh tempo ${KookieApp.formatDateID(anchor)} -> ${KookieApp.formatDateID(nextExp)})`
       });
     });
 
@@ -1279,6 +1299,9 @@
       { id: 'act-bsi-mv', label: `Pindah Dana BSI Intan → Bank Jago (${fmt(dNow.ibuIntan.selisihUangKookieDiBsi)})`, sub: 'Transfer dana Kookie di BSI Intan tanpa ubah P&L', icon: 'repeat', run: () => window.KookieKas && window.KookieKas.openTransferBsiToJagoModal(dNow.ibuIntan, dNow.highlights.saldoBsiIntan) },
       { id: 'act-alur', label: 'Buka Alur & Jejak (Replace / Renewal)', sub: 'Lihat semua pelanggan berantai', icon: 'git-branch', run: () => window.KookieTx && window.KookieTx.openAlurView('CHAINED') },
       { id: 'act-piutang', label: `Cek Piutang Belum Bayar (${dNow.piutang.jumlahTrx})`, sub: 'Daftar tagihan customer belum transfer', icon: 'clock', run: () => window.KookieTx && window.KookieTx.openPiutangList() },
+      { id: 'act-notif', label: 'Buka Pusat Perhatian & Ritual Harian', sub: 'Radar live tanggungan hari ini & checklist ritual', icon: 'bell', run: () => window.KookieNotif && window.KookieNotif.openDrawer() },
+      { id: 'act-gaji', label: 'Catat Gaji Bulanan (Bank BPR → Seabank)', sub: 'Gaji bersih BPR, Tab. Lebaran 2×250rb & kirim Seabank', icon: 'banknote', run: () => window.KookiePribadi && window.KookiePribadi.openGajiBulananModal() },
+      { id: 'act-pribadi', label: 'Buka Kas Pribadi, Gaji & Titipan BCA', sub: 'BCA, Seabank Intan, BPR, Seabank, BSI Geri & Bank Jatim', icon: 'landmark', run: () => KookieApp.switchTab('kas-pribadi') },
       { id: 'act-panduan', label: 'Buka Panduan Pemakaian Interaktif', sub: 'Checklist harian, 6 alur kerja, peta fitur & FAQ', icon: 'book-open', run: () => KookieApp.switchTab('panduan') }
     ];
 
@@ -1324,11 +1347,11 @@
         const nfMatches = (KookieApp.store.masterNetflix || [])
           .filter(m => (m.email_akun + ' ' + [1,2,3,4,5].map(i => m['profil_' + i] || '').join(' ')).toLowerCase().includes(q))
           .slice(0, 5)
-          .map(m => ({ prod: 'NETFLIX', email: m.email_akun, sub: `Netflix Induk • Exp ${m.tgl_exp_induk || '-'}` }));
+          .map(m => ({ prod: 'NETFLIX', email: m.email_akun, sub: `Netflix Induk • Exp ${KookieApp.formatDateID(m.tgl_exp_induk)}` }));
         const lainMatches = (KookieApp.store.masterLain || [])
           .filter(m => `${m.produk} ${m.email_akun} ${m.asal_nomor || ''}`.toLowerCase().includes(q))
           .slice(0, 4)
-          .map(m => ({ prod: m.produk, email: m.email_akun, sub: `${m.produk} Induk • Exp ${m.tgl_exp_induk || '-'}` }));
+          .map(m => ({ prod: m.produk, email: m.email_akun, sub: `${m.produk} Induk • Exp ${KookieApp.formatDateID(m.tgl_exp_induk)}` }));
         const allMasters = [...nfMatches, ...lainMatches];
 
         if (allMasters.length) {
@@ -1353,7 +1376,7 @@
                 <span class="cmd-ico butter"><i data-lucide="git-branch"></i></span>
                 <div class="cmd-text">
                   <b>${esc(t.kode)} &bull; ${esc(t.nama_pihak || '-')} (${esc(t.nama_produk || '-')})</b>
-                  <small>${esc(t.tanggal)} &bull; ${esc(t.kategori_transaksi)} &bull; <span class="sensitive-value">${fmt(t.nominal)}</span></small>
+                  <small>${esc(KookieApp.formatDateID(t.tanggal))} &bull; ${esc(t.kategori_transaksi)} &bull; <span class="sensitive-value">${fmt(t.nominal)}</span></small>
                 </div>
                 <span class="badge-pill butter">Rundown &rarr;</span>
               </button>
@@ -1496,7 +1519,7 @@
             const hasMaster = latest.email_akun ? KookieApp.findOwnedMaster(ch.produk, latest.email_akun) : null;
             const trailHtml = ch.steps.slice(-6).map(s => {
               const m = stepMeta(s.kl);
-              return `<span class="trail-node ${m.cls}" title="${esc(s.tx.tanggal)} • ${esc(s.tx.kode)}">${esc(m.label)} <small>${esc(s.tx.kode)}</small></span>`;
+              return `<span class="trail-node ${m.cls}" title="${esc(KookieApp.formatDateID(s.tx.tanggal))} • ${esc(s.tx.kode)}">${esc(m.label)} <small>${esc(s.tx.kode)}</small></span>`;
             }).join('<span class="trail-arrow">&rarr;</span>');
 
             return `
@@ -1506,7 +1529,7 @@
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                       <button type="button" class="entity-link" style="font-size:0.9rem;" data-fl-contact="${esc(ch.customerName)}" data-fl-wa="${esc(ch.customerWa || '')}">${esc(ch.customerName)}</button>
                       <span class="badge-pill maroon">${esc(ch.produk)}</span>
-                      <span class="badge-pill ${stCls}">${esc(ch.latestStatus)}${ch.latestExp ? ' • ' + esc(ch.latestExp) : ''}</span>
+                      <span class="badge-pill ${stCls}">${esc(ch.latestStatus)}${ch.latestExp ? ' • ' + esc(KookieApp.formatDateID(ch.latestExp)) : ''}</span>
                     </div>
                     <div class="muted" style="font-size:0.74rem;margin-top:2px;">
                       ${latest.email_akun ? (hasMaster

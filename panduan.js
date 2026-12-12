@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.1 — HALAMAN PANDUAN PEMAKAIAN INTERAKTIF
+ * KOOKIE STORE HUB v3.9.2 — HALAMAN PANDUAN PEMAKAIAN INTERAKTIF
  * - Checklist Ritual Harian (tersimpan otomatis per hari + progress bar + selebrasi kelopak)
  * - Visual Flow Cards (6 skenario utama dengan tombol "Coba / Buka Langsung")
  * - Peta Menu & Fitur Lintas Koneksi v3.9
@@ -132,6 +132,14 @@
           actionLabel: 'Buka Tutup Buku Jago',
           actionId: 'open-jago-tb',
           keywords: 'tutup buku bank jago 3 kantong modal tabungan saving'
+        },
+        {
+          id: 'r_gaji_pribadi',
+          title: 'Catat Gaji Bulanan (BPR → Seabank) & Tagihan Wajib',
+          desc: 'Catat gaji BPR, setoran Tabungan Lebaran (2×250rb), kirim ke Seabank, dan cek status Listrik, PayLater & WiFi.',
+          actionLabel: 'Buka Kas Pribadi',
+          actionId: 'go-kas-pribadi',
+          keywords: 'gaji bpr seabank tabungan lebaran listrik paylater wifi pribadi titipan bca'
         },
         {
           id: 'r_backup',
@@ -365,6 +373,7 @@
       case 'go-transaksi': KookieApp.switchTab('transaksi'); break;
       case 'go-kas-kookie': KookieApp.switchTab('kas-kookie'); break;
       case 'go-kas-ibu': KookieApp.switchTab('kas-ibu'); break;
+      case 'go-kas-pribadi': KookieApp.switchTab('kas-pribadi'); break;
       case 'go-akun': KookieApp.switchTab('akun'); break;
       case 'go-kontak': KookieApp.switchTab('pelanggan'); break;
       case 'go-pengaturan': KookieApp.switchTab('pengaturan'); break;
@@ -455,7 +464,7 @@
           <div class="guide-prog-top">
             <div>
               <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
-                <strong style="font-size:0.95rem;color:var(--maroon);">Checklist Operasional Hari Ini (${esc(KookieApp.todayISO())})</strong>
+                <strong style="font-size:0.95rem;color:var(--maroon);">Checklist Operasional Hari Ini (${esc(KookieApp.todayID())})</strong>
                 <span class="badge-pill ${pct === 100 ? 'sage' : 'butter'}">${doneCount}/${totalCount} Selesai (${pct}%)</span>
               </div>
               <p class="section-sub">Centang setiap ritual saat selesai dikerjakan — otomatis reset besok pagi agar selalu segar.</p>
@@ -596,7 +605,7 @@
                   <h3 class="section-title">Status Live Sistem Kamu</h3>
                   <p class="section-sub">Terhubung otomatis ke Supabase Cloud Realtime</p>
                 </div>
-                <span class="badge-pill sage">v3.9.1 Aktif</span>
+                <span class="badge-pill sage">v3.9.2 Aktif</span>
               </div>
               <div class="rd-kpi-strip" style="padding:0;border:none;background:transparent;margin-bottom:10px;">
                 <div class="rd-kpi"><span>Transaksi</span><strong>${txCount.toLocaleString('id-ID')}</strong></div>
@@ -638,7 +647,7 @@
       <div class="guide-hero clay-card">
         <div class="guide-hero-left">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-            <span class="seoul-chip">🌼 Panduan Interaktif v3.9</span>
+            <span class="seoul-chip">🌼 Panduan Interaktif v3.9.2</span>
             <span class="badge-pill sage">${akunSum.aktif} Slot Aktif</span>
             <span class="badge-pill butter">Checklist Hari Ini: ${doneCount}/${totalCount}</span>
           </div>
@@ -731,6 +740,7 @@
     if (btnResetDaily) {
       btnResetDaily.addEventListener('click', () => {
         saveDailyChecks({});
+        if (window.KookieNotif && typeof window.KookieNotif.updateTopbarBadge === 'function') window.KookieNotif.updateTopbarBadge();
         KookieApp.showToast('Checklist ritual hari ini di-reset.');
         renderPanduan();
       });
@@ -745,6 +755,7 @@
         const map = loadDailyChecks();
         map[chk.dataset.guideChk] = chk.checked;
         saveDailyChecks(map);
+        if (window.KookieNotif && typeof window.KookieNotif.updateTopbarBadge === 'function') window.KookieNotif.updateTopbarBadge();
         const nowDone = allRitualItems.filter(it => Boolean(map[it.id])).length;
         if (chk.checked && nowDone === allRitualItems.length) {
           if (typeof KookieApp.celebratePetals === 'function') KookieApp.celebratePetals();
@@ -772,6 +783,8 @@
   }
 
   window.KookieGuide = {
+    getDailyRituals: () => DAILY_RITUALS,
+    executeAction: executeGuideAction,
     open(subTab = 'ritual') {
       guideState.subTab = subTab;
       guideState.search = '';

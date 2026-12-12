@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9 — DASHBOARD GLOBAL (SORTABLE + FULL CROSS-LINKED COMMAND CENTER)
+ * KOOKIE STORE HUB v3.9.2 — DASHBOARD GLOBAL (3 PILAR KAS + DD-MM-YYYY) (SORTABLE + FULL CROSS-LINKED COMMAND CENTER)
  * 0ms rendering dari memori lokal; menyimpan tampilan Visual lama lewat View Switcher.
  */
 
@@ -189,7 +189,8 @@
 
     const totalKookieSaldo = d.kasKookie.reduce((s, r) => s + r.saldoAkhir, 0);
     const totalIbuSaldo = d.kasIbu.reduce((s, r) => s + r.saldoAkhir, 0);
-    const totalSemuaKas = totalKookieSaldo + totalIbuSaldo;
+    const totalPribadiSaldo = (d.kasPribadi || []).reduce((s, r) => s + r.saldoAkhir, 0);
+    const totalSemuaKas = totalKookieSaldo + totalIbuSaldo + totalPribadiSaldo;
 
     const jagoPocketBadge = (rek) => {
       const low = String(rek || '').toLowerCase();
@@ -261,7 +262,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr class="subhead-row"><td colspan="5">UNIT KOOKIE STORE (Bank Jago &bull; QRIS Kookies Store &bull; Rekening Owner)</td></tr>
+                <tr class="subhead-row"><td colspan="5">1. UNIT KOOKIE STORE (3 Kantong Bank Jago &bull; QRIS Kookies Store)</td></tr>
                 ${renderKasRows(d.kasKookie, 'kookie')}
                 <tr class="total-row">
                   <td>Subtotal Kas Kookie Store</td>
@@ -272,7 +273,7 @@
                   <td class="num sensitive-value">${fmt(totalKookieSaldo)}</td>
                 </tr>
 
-                <tr class="subhead-row"><td colspan="5">UNIT KULINER IBU INTAN / NASI KUNING (BSI Intan &bull; QRIS Nasi Kuning)</td></tr>
+                <tr class="subhead-row"><td colspan="5">2. UNIT KULINER IBU INTAN / NASI KUNING (BSI Intan &bull; QRIS Nasi Kuning &bull; Tunai Ibu)</td></tr>
                 ${renderKasRows(d.kasIbu, 'ibu')}
                 <tr class="total-row">
                   <td>Subtotal Kantong Ibu (BSI Intan + Transit + Tunai)</td>
@@ -280,11 +281,18 @@
                   <td class="num sensitive-value">${fmt(totalIbuSaldo)}</td>
                 </tr>
 
-                <tr class="highlight-bca">
+                <tr class="subhead-row"><td colspan="5">3. UNIT ARUS KAS PRIBADI, GAJI &amp; TITIPAN (BCA &bull; Seabank Intan &bull; BPR &bull; Seabank &bull; BSI Geri &bull; Bank Jatim)</td></tr>
+                ${renderKasRows(d.kasPribadi || [], 'pribadi')}
+                <tr class="highlight-bca tx-clickable" data-dash-rek-unit="pribadi" data-dash-rek="BCA" title="Buka Titipan BCA">
                   <td class="font-bold">Pelindung Dana Wajib Mengendap BCA</td>
                   <td colspan="2" class="muted">Kakung (${fmt(bca.kakung)}) + Ibu (${fmt(bca.ibuDariKakung)}) + Mutasi (${fmt(bca.mutasiTransaksi)})</td>
                   <td class="num muted">Dana Bebas BCA: <b class="sensitive-value">${fmt(bca.danaBebasBca)}</b></td>
                   <td class="num font-bold text-maroon sensitive-value">${fmt(bca.wajibMengendap)}</td>
+                </tr>
+                <tr class="total-row">
+                  <td>Subtotal Kas Pribadi, Gaji &amp; Titipan</td>
+                  <td colspan="3" class="muted">Darurat/Lebaran: <b class="text-sage sensitive-value">${fmt((d.pribadi && d.pribadi.totalDarurat) || 0)}</b> &bull; Operasional Pribadi: <b class="sensitive-value">${fmt((d.pribadi && d.pribadi.totalOperasionalPribadi) || 0)}</b></td>
+                  <td class="num sensitive-value">${fmt(totalPribadiSaldo)}</td>
                 </tr>
 
                 <tr class="total-row">
@@ -618,8 +626,8 @@
             </table>
           </div>
           <div class="bca-lock-bar">
-            <span><strong>Dana Wajib Mengendap BCA:</strong></span>
-            <strong class="text-maroon sensitive-value">${fmt(bca.wajibMengendap)}</strong>
+            <span><strong>Kas Pribadi &amp; Titipan:</strong> Endap BCA <b class="text-maroon sensitive-value">${fmt(bca.wajibMengendap)}</b> &bull; Darurat <b class="text-sage sensitive-value">${fmt((d.pribadi && d.pribadi.totalDarurat) || 0)}</b></span>
+            <button type="button" class="btn-chip maroon" data-jump-tab="kas-pribadi">Buka Kas Pribadi</button>
           </div>
         </div>
 
@@ -795,11 +803,16 @@
         if (e.target.closest('button, a')) return;
 
         const rekTr = e.target.closest('tr[data-dash-rek]');
-        if (rekTr && window.KookieKas) {
+        if (rekTr) {
           const unit = rekTr.dataset.dashRekUnit;
           const rek = rekTr.dataset.dashRek;
-          if (unit === 'ibu') window.KookieKas.openIbuFiltered({ rekening: rek, tahun: dashState.tahun, bulan: dashState.bulan });
-          else window.KookieKas.openKookieFiltered({ rekening: rek, tahun: dashState.tahun, bulan: dashState.bulan });
+          if (unit === 'pribadi' && window.KookiePribadi) {
+            window.KookiePribadi.openFiltered({ rekening: rek, tahun: dashState.tahun, bulan: dashState.bulan });
+          } else if (unit === 'ibu' && window.KookieKas) {
+            window.KookieKas.openIbuFiltered({ rekening: rek, tahun: dashState.tahun, bulan: dashState.bulan });
+          } else if (window.KookieKas) {
+            window.KookieKas.openKookieFiltered({ rekening: rek, tahun: dashState.tahun, bulan: dashState.bulan });
+          }
           return;
         }
 
@@ -850,7 +863,7 @@
       dashState.chartHarian = new Chart(ctx1, {
         type: 'line',
         data: {
-          labels: d.trenHarian.map(x => x.tanggal.slice(5)),
+          labels: d.trenHarian.map(x => KookieApp.formatDateID(x.tanggal).slice(0, 5)),
           datasets: [
             {
               label: 'Order',

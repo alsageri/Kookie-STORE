@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9 — MONITOR AKUN & CRM KONTAK (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
+ * KOOKIE STORE HUB v3.9.2 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
  * - Sub-tab 1: Kontrol Netflix (1 Akun = 1 Warna, Numbering Profil 1-5 beda warna, Pivot Email×Jenis×Profil, Cara Bayar tampil, Quick PIN, Masa Tenggang, Antrean Expired)
  * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+) + Tracking Asal Usul Nomor HP + Cara Bayar + BEP
  * - Sub-tab 3: Order Supplier (Dual-Expiry + Metode Bayar)
@@ -47,7 +47,7 @@
   function buildReminderText(a) {
     const nama = a.nama_pihak || 'Kak';
     const prod = a.nama_produk || 'layanan premium';
-    const exp = a.tgl_expired || 'segera';
+    const exp = a.tgl_expired ? KookieApp.formatDateID(a.tgl_expired) : 'segera';
     if (a.status === 'Akan Kedaluwarsa') {
       return `Halo kak ${nama}, izin menginformasikan masa aktif langganan *${prod}* kakak akan berakhir pada *${exp}* (${a.sisaHari === 0 ? 'hari ini' : a.sisaHari + ' hari lagi'}). Apakah ingin diperpanjang kak? Terima kasih!`;
     }
@@ -345,7 +345,7 @@
             metode_bayar: mapPayMethodToDropdown(payInfo.displayPay),
             anchorMulai: m.tgl_exp_induk || '',
             tgl_expired: nextExp,
-            catatan: `Perpanjang siklus ${m.email_akun} (jatuh tempo ${anchor} -> ${nextExp})`
+            catatan: `Perpanjang siklus ${m.email_akun} (jatuh tempo ${KookieApp.formatDateID(anchor)} -> ${KookieApp.formatDateID(nextExp)})`
           });
         }
       } else if (act === 'quick-pin') {
@@ -468,12 +468,20 @@
           email_akun: tx.email_akun || '',
           password: tx.password || '',
           metode_bayar: 'Jago - Kantong Kookies Store',
-          catatan: `Stok lanjutan ${tx.nama_pihak || ''} (Exp Cust: ${tx.tgl_expired || '-'}) [Ref: ${tx.kode}]`
+          catatan: `Stok lanjutan ${tx.nama_pihak || ''} (Exp Cust: ${KookieApp.formatDateID(tx.tgl_expired)}) [Ref: ${tx.kode}]`
         });
       } else if (act === 'replace-acc') {
         const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
         if (!tx) return;
+        const isNfTx = String(tx.nama_produk || '').toUpperCase() === 'NETFLIX';
         const oldRef = `${tx.email_akun || '-'}${tx.profile && tx.profile !== '-' ? ' (' + tx.profile + ')' : ''}`;
+        const defaultNote = tx.isCanva
+          ? `Re-invite Canva #${(tx.reinviteCount || 0) + 1} (back free) [Ref: ${tx.kode}]`
+          : (tx.isYoutube
+              ? (tx.ytLimitReached
+                  ? `Ganti akun Google baru (limit family 2/2 dari ${tx.email_akun || '-'}) [Ref: ${tx.kode}]`
+                  : `Re-invite Family YouTube ke-2 (sisa 0x pindah) [Ref: ${tx.kode}]`)
+              : `Ganti akun dari ${oldRef} [Ref: ${tx.kode}]`);
         window.KookieTx && window.KookieTx.openCreate({
           kategori_transaksi: 'Replace',
           nama_pihak: tx.nama_pihak,
@@ -481,11 +489,14 @@
           nama_produk: tx.nama_produk || 'NETFLIX',
           jenis_akun: tx.jenis_akun || 'Sharing Copper',
           durasi: tx.durasi && tx.durasi !== '-' ? tx.durasi : '1 Bulan',
+          email_akun: isNfTx ? '' : (tx.email_akun || ''),
+          sourceEmail: tx.email_akun || '',
+          ytLimitReached: Boolean(tx.ytLimitReached),
           tgl_expired: tx.tgl_expired || '',
           nominal: 0,
           arus_kas: 'Keluar',
           metode_bayar: 'Bank Jago',
-          catatan: `Ganti akun dari ${oldRef} [Ref: ${tx.kode}]`
+          catatan: defaultNote
         });
       } else if (act === 'remind' || act === 'renew') {
         const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
@@ -867,7 +878,7 @@
                   ${expiredPendingForEmail.length > 0 ? `<span class="badge-pill terracotta">${expiredPendingForEmail.length} Exp Belum Ganti PIN</span>` : ''}
                 </div>
                 <div class="nf-metrics-inline">
-                  <span>Siklus: <b>${esc(m.tgl_mulai_siklus || '-')}</b> &rarr; <b>${esc(m.tgl_exp_induk || '-')}</b></span>
+                  <span>Siklus: <b>${esc(KookieApp.formatDateID(m.tgl_mulai_siklus))}</b> &rarr; <b>${esc(KookieApp.formatDateID(m.tgl_exp_induk))}</b></span>
                   <span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>
                   <span class="muted">Laba Cash: <b class="sensitive-value">${fmt(labaCash)}</b></span>
                   <button type="button" class="btn-chip sage" data-ak-act="renew-master" data-mid="${m.id}" title="Catat bayar bulanan (otomatis lanjutkan jatuh tempo masa tenggang)"><i data-lucide="calendar-plus"></i> Perpanjang Induk</button>
@@ -904,7 +915,7 @@
                   ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
                 </td>
                 <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
-                <td class="text-terracotta font-bold">${esc(u.tgl_expired || '-')}</td>
+                <td class="text-terracotta font-bold">${esc(KookieApp.formatDateID(u.tgl_expired))}</td>
                 <td><span class="badge-pill terracotta">${pinStillSame ? 'PIN Sama • Wajib Ganti!' : 'Belum Ganti PIN?'}</span></td>
                 <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
                 <td class="num" style="white-space:nowrap;">
@@ -950,7 +961,7 @@
                     ${u.isUnpaid ? ` <button type="button" class="btn-chip sage" style="margin-left:4px;padding:1px 6px;font-size:0.68rem;" data-ak-act="lunasi-slot" data-txid="${u.id}" title="Lunasi Piutang Langsung">Belum Bayar • Lunasi</button>` : ''}
                   </td>
                   <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
-                  <td>${esc(u.tgl_expired || '-')}</td>
+                  <td>${esc(KookieApp.formatDateID(u.tgl_expired))}</td>
                   <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
                   <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
                   <td class="num" style="white-space:nowrap;">
@@ -981,7 +992,7 @@
                 ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
               </td>
               <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
-              <td>${esc(u.tgl_expired || '-')}</td>
+              <td>${esc(KookieApp.formatDateID(u.tgl_expired))}</td>
               <td><span class="badge-pill ${stCls}">${isExpRow ? 'Belum Beres' : `Sisa ${u.sisaHari}h`}</span></td>
               <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
               <td class="num" style="white-space:nowrap;">
@@ -1208,7 +1219,7 @@
                 ${expPendingForM.length > 0 ? `<span class="badge-pill terracotta">${expPendingForM.length} Exp Belum Beres</span>` : ''}
               </div>
               <div class="nf-metrics-inline">
-                <span>Siklus: <b>${esc(m.tgl_mulai_siklus || '-')}</b> &rarr; <b>${esc(m.tgl_exp_induk || '-')}</b></span>
+                <span>Siklus: <b>${esc(KookieApp.formatDateID(m.tgl_mulai_siklus))}</b> &rarr; <b>${esc(KookieApp.formatDateID(m.tgl_exp_induk))}</b></span>
                 ${modal > 0 ? `<span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>` : ''}
                 <span class="muted">Laba: <b class="sensitive-value">${fmt(labaCash)}</b></span>
                 <button type="button" class="btn-chip maroon" data-ak-act="fill-other-slot" data-mid="${esc(m.id)}"><i data-lucide="plus"></i> Isi User</button>
@@ -1231,7 +1242,7 @@
               ${u.isUnpaid ? ' <span class="badge-pill terracotta">Belum Bayar</span>' : ''}
             </td>
             <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
-            <td class="text-terracotta font-bold">${esc(u.tgl_expired || '-')}</td>
+            <td class="text-terracotta font-bold">${esc(KookieApp.formatDateID(u.tgl_expired))}</td>
             <td><span class="badge-pill terracotta">Belum Kick / Ganti Pass</span></td>
             <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
             <td class="num" style="white-space:nowrap;">
@@ -1263,7 +1274,7 @@
                 ${u.isUnpaid ? ` <button type="button" class="btn-chip sage" style="margin-left:4px;padding:1px 6px;font-size:0.68rem;" data-ak-act="lunasi-slot" data-txid="${u.id}">Belum Bayar • Lunasi</button>` : ''}
               </td>
               <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
-              <td>${esc(u.tgl_expired || '-')}</td>
+              <td>${esc(KookieApp.formatDateID(u.tgl_expired))}</td>
               <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
               <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
               <td class="num" style="white-space:nowrap;">
@@ -1454,6 +1465,8 @@
                     <td>
                       <div class="font-bold">${esc(a.nama_produk)}</div>
                       <small class="muted">${esc(a.durasi || '-')}</small>
+                      ${a.isYoutube && a.status !== 'Kedaluwarsa' ? `<div style="margin-top:3px;"><span class="badge-pill ${a.ytLimitReached ? 'terracotta' : 'sage'}" title="${a.ytLimitReached ? 'Limit pindah family Google 2/2 sudah mentok — wajib email baru jika komplain lagi!' : 'Baru 1x family (sisa 1x re-invite di email ini)'}">${a.ytLimitReached ? '⚠ YT Limit 2/2' : 'YT Family 1/2'}</span></div>` : ''}
+                      ${a.isCanva && a.reinviteCount > 0 ? `<div style="margin-top:3px;"><span class="badge-pill ${a.reinviteCount >= 3 ? 'terracotta' : 'butter'}">${a.reinviteCount >= 3 ? '⚠ Back Free ' + a.reinviteCount + '×' : 'Re-invite ' + a.reinviteCount + '×'}</span></div>` : ''}
                     </td>
                     <td>
                       <div class="font-bold">
@@ -1467,12 +1480,12 @@
                       <small class="muted">Pass: ${esc(a.password || '-')}</small>
                     </td>
                     <td>
-                      <div class="font-bold">${esc(a.tgl_expired || '-')}</div>
+                      <div class="font-bold">${esc(KookieApp.formatDateID(a.tgl_expired))}</div>
                       <span class="badge-pill ${stCls}">${esc(a.status)} (${sisaTxt})</span>
                       ${a.metode_bayar && a.metode_bayar !== '-' ? `<div style="margin-top:2px;"><small class="muted">Bayar: ${esc(a.metode_bayar)}</small></div>` : ''}
                     </td>
                     <td>
-                      <div class="font-bold">${esc(a.supplierExp || '-')}</div>
+                      <div class="font-bold">${esc(KookieApp.formatDateID(a.supplierExp))}</div>
                       ${a.supplierStatus && a.supplierStatus !== '-'
                         ? `<span class="badge-pill ${a.supplierBadge}">${esc(a.supplierStatus)}</span>`
                         : '<span class="muted">-</span>'}
@@ -1480,6 +1493,7 @@
                     <td>${modalInfo}</td>
                     <td class="num" style="white-space:nowrap;">
                       ${showBuyStock ? `<button type="button" class="btn-chip ${a.needsReorder ? 'terracotta' : 'butter'}" data-ak-act="buy-stock" data-txid="${a.id}" title="Beli Stok Lanjutan ke Supplier">+ Beli Stok</button>` : ''}
+                      ${a.status !== 'Kedaluwarsa' ? `<button type="button" class="btn-chip ${a.ytLimitReached ? 'terracotta' : 'butter'}" data-ak-act="replace-acc" data-txid="${a.id}" title="${a.isCanva ? 'Catat Re-invite Canva (Back Free)' : (a.isYoutube ? (a.ytLimitReached ? 'Pindah Family (WAJIB Email Google Baru!)' : 'Re-invite / Pindah Family YouTube') : 'Ganti Akun / Replace')}"><i data-lucide="repeat"></i> ${a.isCanva ? 'Re-invite' : 'Ganti'}</button>` : ''}
                       ${a.status !== 'Kedaluwarsa' ? `<button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${a.id}" title="Refund Customer"><i data-lucide="undo-2"></i></button>` : ''}
                       <button type="button" class="btn-chip" data-ak-act="open-rundown" data-txid="${a.id}" title="Lihat Rundown Alur"><i data-lucide="git-branch"></i></button>
                       <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${a.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
@@ -1792,6 +1806,7 @@
       }
     });
 
+    KookieApp.bindDatePreviews(root);
     if (window.lucide) lucide.createIcons();
   }
 
@@ -1938,6 +1953,7 @@
       }
     });
 
+    KookieApp.bindDatePreviews(root);
     if (window.lucide) lucide.createIcons();
   }
 
@@ -1955,7 +1971,7 @@
     // Hitung statistik CRM per nama/WA dari transaksi (Refund mengurangi nominal bersih; kategori internal diabaikan)
     const ignoredKats = new Set([
       'settlement qris', 'pindah kantong jago', 'transfer antar kas',
-      'titipan bca', 'operasional', 'jualan ibu intan', 'hutang ibu intan'
+      'titipan bca', 'arus luar bisnis', 'operasional', 'jualan ibu intan', 'hutang ibu intan'
     ]);
     const statsByKey = {};
     txs.forEach(t => {
@@ -2088,7 +2104,7 @@
                     <td>${waClean ? esc(waClean) : '<span class="muted">-</span>'}</td>
                     <td class="num">${k.totalTrx}x</td>
                     <td class="num font-bold sensitive-value">${fmt(k.totalNominal)}</td>
-                    <td><small>${esc(k.fav)} &bull; ${esc(k.lastDate || '-')}</small></td>
+                    <td><small>${esc(k.fav)} &bull; ${esc(KookieApp.formatDateID(k.lastDate))}</small></td>
                     <td class="num" style="white-space:nowrap;">
                       ${waClean ? `<a href="https://wa.me/${esc(waClean)}" target="_blank" rel="noopener" class="btn-chip sage" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
                       <button type="button" class="btn-chip maroon" data-kn-act="newtx" data-id="${k.id}" title="Buat Transaksi">+</button>

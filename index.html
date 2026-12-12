@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kookie Store Hub — v3.9</title>
+  <title>Kookie Store Hub — v3.9.2</title>
   <meta name="theme-color" content="#6E353B" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Kookie Store" />
-  <link rel="manifest" href="manifest.json?v=3.9.1" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg?v=3.9.1" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=3.9.1" />
+  <link rel="manifest" href="manifest.json?v=3.9.2" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=3.9.2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=3.9.2" />
 
   <!-- Fonts: Fraunces (Editorial Serif) + Plus Jakarta Sans (Clean Tabular UI) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=3.9.1" />
+  <link rel="stylesheet" href="styles.css?v=3.9.2" />
 </head>
 <body>
   <!-- ==================== LAYAR LOGIN SUPABASE ==================== -->
@@ -27,7 +27,7 @@
         <div class="brand-logo">K</div>
         <div>
           <h1 class="brand-title">Kookie Store Hub</h1>
-          <p class="brand-sub">v3.9 Pro Connected &bull; Supabase Cloud</p>
+          <p class="brand-sub">v3.9.2 Pro Connected &bull; Supabase Cloud</p>
         </div>
       </div>
 
@@ -130,7 +130,7 @@
         <div class="brand-logo sm">K</div>
         <div>
           <div class="sidebar-title">Kookie Store</div>
-          <div class="sidebar-ver">Hub v3.9 Pro Connected</div>
+          <div class="sidebar-ver">Hub v3.9.2 Pro Connected</div>
         </div>
       </div>
 
@@ -154,6 +154,10 @@
         <button type="button" class="nav-item" data-tab="kas-ibu">
           <i data-lucide="utensils"></i>
           <span>Kas Ibu (Naskun)</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="kas-pribadi">
+          <i data-lucide="landmark"></i>
+          <span>Kas Pribadi &amp; Titipan</span>
         </button>
 
         <div class="nav-group-label">Operasional</div>
@@ -202,6 +206,11 @@
         </div>
 
         <div class="topbar-right">
+          <button type="button" id="btnNotifCenter" class="btn-pill notif-trigger" title="Pusat Perhatian &amp; Ritual Harian">
+            <i data-lucide="bell"></i>
+            <span class="hide-sm">Perhatian</span>
+            <span id="topbarNotifBadge" class="notif-dot-badge hidden">0</span>
+          </button>
           <button type="button" id="btnQuickSearch" class="btn-pill cmd-trigger" title="Cari Cepat Lintas Fitur (Ctrl+K)">
             <i data-lucide="search"></i>
             <span class="hide-sm">Cari Cepat</span>
@@ -240,6 +249,7 @@
         <section id="view-transaksi" class="view-section"></section>
         <section id="view-kas-kookie" class="view-section"></section>
         <section id="view-kas-ibu" class="view-section"></section>
+        <section id="view-kas-pribadi" class="view-section"></section>
         <section id="view-akun" class="view-section"></section>
         <section id="view-pelanggan" class="view-section"></section>
         <section id="view-pengaturan" class="view-section"></section>
@@ -286,6 +296,10 @@
         <button type="button" id="btnCloseMobileMore" class="icon-btn"><i data-lucide="x"></i></button>
       </div>
       <div class="sheet-actions">
+        <button type="button" class="sheet-btn" data-tab-jump="kas-pribadi">
+          <i data-lucide="landmark"></i>
+          <span>Kas Pribadi, Gaji &amp; Titipan BCA</span>
+        </button>
         <button type="button" class="sheet-btn" data-tab-jump="pelanggan">
           <i data-lucide="users"></i>
           <span>Kontak (Customer &amp; Supplier)</span>
@@ -315,16 +329,18 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <!-- Kookie Store Hub v3.9 Modules -->
-  <script src="config.js?v=3.9.1"></script>
-  <script src="app.js?v=3.9.1"></script>
-  <script src="dashboard.js?v=3.9.1"></script>
-  <script src="kas.js?v=3.9.1"></script>
-  <script src="jago-kantong.js?v=3.9.1"></script>
-  <script src="transaksi.js?v=3.9.1"></script>
-  <script src="rundown-flow.js?v=3.9.1"></script>
-  <script src="monitor-crm.js?v=3.9.1"></script>
-  <script src="pengaturan.js?v=3.9.1"></script>
-  <script src="panduan.js?v=3.9.1"></script>
+  <!-- Kookie Store Hub v3.9.2 Modules -->
+  <script src="config.js?v=3.9.2"></script>
+  <script src="app.js?v=3.9.2"></script>
+  <script src="dashboard.js?v=3.9.2"></script>
+  <script src="kas.js?v=3.9.2"></script>
+  <script src="kas-pribadi.js?v=3.9.2"></script>
+  <script src="jago-kantong.js?v=3.9.2"></script>
+  <script src="transaksi.js?v=3.9.2"></script>
+  <script src="rundown-flow.js?v=3.9.2"></script>
+  <script src="monitor-crm.js?v=3.9.2"></script>
+  <script src="pengaturan.js?v=3.9.2"></script>
+  <script src="panduan.js?v=3.9.2"></script>
+  <script src="notifikasi.js?v=3.9.2"></script>
 </body>
 </html>

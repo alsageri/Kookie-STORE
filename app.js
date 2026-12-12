@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9 — CORE ENGINE (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v3.9.2 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -16,6 +16,7 @@ const TAB_TITLES = {
   transaksi: 'Buku Transaksi',
   'kas-kookie': 'Kas Kookie Store',
   'kas-ibu': 'Kas Ibu (Nasi Kuning)',
+  'kas-pribadi': 'Kas Pribadi & Titipan',
   akun: 'Monitor Akun & Slot',
   pelanggan: 'Kontak (Cust & Supp)',
   pengaturan: 'Pengaturan & Migrasi',
@@ -32,8 +33,12 @@ const DEFAULT_SETTINGS = {
     'QRIS Nasi Kuning (Transit)': 0,
     'Tunai Ibu': 0,
     'BCA': 0,
-    'BSI Geri': 0,
+    'Seabank Intan': 0,
+    'Tabungan Lebaran (BPR)': 0,
+    'Bank BPR': 0,
     'Seabank': 0,
+    'BSI Geri': 0,
+    'Bank Jatim': 0,
     'Tunai': 0
   },
   parameter: {
@@ -50,7 +55,8 @@ const DEFAULT_SETTINGS = {
       'Order', 'Stock', 'Replace', 'Renewal',
       'Refund Customer', 'Refund Supplier',
       'Jualan Ibu Intan', 'Hutang Ibu Intan',
-      'Settlement QRIS', 'Pindah Kantong Jago', 'Transfer Antar Kas', 'Operasional', 'Titipan BCA'
+      'Settlement QRIS', 'Pindah Kantong Jago', 'Transfer Antar Kas',
+      'Operasional', 'Titipan BCA', 'Arus Luar Bisnis'
     ],
     produk: [
       'NETFLIX', 'VIDIO', 'WE TV', 'MAXSTREAM', 'VISION+',
@@ -69,8 +75,12 @@ const DEFAULT_SETTINGS = {
       'BSI Intan',
       'Tunai Ibu',
       'BCA',
-      'BSI Geri',
+      'Seabank Intan',
+      'Tabungan Lebaran (BPR)',
+      'Bank BPR',
       'Seabank',
+      'BSI Geri',
+      'Bank Jatim',
       'Tunai'
     ]
   }
@@ -236,9 +246,15 @@ window.KookieApp = {
             ensureIn(merged.dropdowns.kategori, 'Refund Supplier');
             ensureIn(merged.dropdowns.kategori, 'Pindah Kantong Jago');
             ensureIn(merged.dropdowns.kategori, 'Transfer Antar Kas');
+            ensureIn(merged.dropdowns.kategori, 'Titipan BCA');
+            ensureIn(merged.dropdowns.kategori, 'Arus Luar Bisnis');
             ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Kookies Store');
             ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Tabungan');
             ensureIn(merged.dropdowns.metode_bayar, 'Piutang (Belum Bayar)');
+            ensureIn(merged.dropdowns.metode_bayar, 'Seabank Intan');
+            ensureIn(merged.dropdowns.metode_bayar, 'Tabungan Lebaran (BPR)');
+            ensureIn(merged.dropdowns.metode_bayar, 'Bank BPR');
+            ensureIn(merged.dropdowns.metode_bayar, 'Bank Jatim');
             ensureIn(merged.dropdowns.produk, 'VIDIO');
             ensureIn(merged.dropdowns.produk, 'WE TV');
             ensureIn(merged.dropdowns.produk, 'MAXSTREAM');
@@ -263,6 +279,9 @@ window.KookieApp = {
       this.setSyncBadge('live', 'Live Sync');
       this.updateNavBadges();
       this.renderActiveTab();
+      if (window.KookieNotif && typeof window.KookieNotif.maybeShowDailyBanner === 'function') {
+        window.KookieNotif.maybeShowDailyBanner();
+      }
     } catch (err) {
       console.error('Sync error:', err);
       this.setSyncBadge('offline', 'Gagal Sync');
@@ -358,6 +377,29 @@ window.KookieApp = {
     return low.includes('bsi intan') || low.includes('bsi i') || low.includes('nasi kuning') || low.includes('tunai ibu');
   },
 
+  isKookieAccount(rekening) {
+    const low = String(rekening || '').toLowerCase().trim();
+    if (!low || this.isIbuAccount(low)) return false;
+    return low.includes('jago') || low.includes('kookie') || low.includes('gopay');
+  },
+
+  isPribadiAccount(rekening) {
+    const low = String(rekening || '').toLowerCase().trim();
+    if (!low) return false;
+    return !this.isIbuAccount(low) && !this.isKookieAccount(low);
+  },
+
+  isPribadiLockedAccount(rekening) {
+    const low = String(rekening || '').toLowerCase().trim();
+    return low === 'bca' || low.includes('seabank intan') || low.includes('tabungan lebaran');
+  },
+
+  getAccountUnit(rekening) {
+    if (this.isIbuAccount(rekening)) return 'Ibu';
+    if (this.isKookieAccount(rekening)) return 'Kookie';
+    return 'Pribadi';
+  },
+
   isTransitAccount(rekening) {
     return String(rekening || '').toLowerCase().includes('transit');
   },
@@ -365,6 +407,12 @@ window.KookieApp = {
   isPiutangMethod(metode) {
     const low = String(metode || '').toLowerCase();
     return low.includes('piutang') || low.includes('belum bayar');
+  },
+
+  extractRefCodes(catatan) {
+    const s = String(catatan || '');
+    const matches = s.match(/\b(?:ORD|STK|REP|RNW|RFC|RFS|NSK|IBU|HIB|STL|JGO|TRF|OPS|BCA|NON)-\d+(?:-[A-Z0-9]+)?\b/gi);
+    return matches ? Array.from(new Set(matches.map(m => m.toUpperCase()))) : [];
   },
 
   async savePengaturanKey(kunci, nilai) {
@@ -464,7 +512,7 @@ window.KookieApp = {
       if (!kasMap[key]) {
         kasMap[key] = {
           rekening: clean,
-          unit: this.isIbuAccount(clean) ? 'Ibu' : 'Kookie',
+          unit: this.getAccountUnit(clean),
           isTransit: this.isTransitAccount(clean),
           saldoAwal: 0,
           masukPeriode: 0,
@@ -501,6 +549,10 @@ window.KookieApp = {
     let ibuKeluarTotal = 0;
 
     let titipanBcaMutasi = 0;
+    let pribadiMasukPeriode = 0;
+    let pribadiKeluarPeriode = 0;
+    let ibuNonBisnisMutasiTotal = 0;
+    const seabankBills = { listrik: 0, paylater: 0, wifi: 0 };
 
     const produkMap = {};
     const harianMap = {};
@@ -547,9 +599,23 @@ window.KookieApp = {
         if (inPeriod) ibuKeluarPeriode += nom;
       }
 
-      // 3. Mutasi Titipan BCA
+      // 3. Mutasi Titipan BCA & Arus Luar Bisnis (Pribadi)
       if (katLow === 'titipan bca') {
         titipanBcaMutasi += (arusLow === 'keluar' ? -nom : nom);
+      } else if (katLow === 'arus luar bisnis') {
+        if (this.isIbuAccount(t.metode_bayar)) {
+          ibuNonBisnisMutasiTotal += (arusLow === 'keluar' ? -nom : nom);
+        }
+        if (inPeriod) {
+          if (arusLow === 'masuk') pribadiMasukPeriode += nom;
+          else if (arusLow === 'keluar') {
+            pribadiKeluarPeriode += nom;
+            const noteAll = `${t.nama_pihak || ''} ${t.catatan || ''} ${t.nama_produk || ''}`.toLowerCase();
+            if (noteAll.includes('listrik') || noteAll.includes('pln') || noteAll.includes('token')) seabankBills.listrik += nom;
+            if (noteAll.includes('paylater') || noteAll.includes('spay') || noteAll.includes('cicilan')) seabankBills.paylater += nom;
+            if (noteAll.includes('wifi') || noteAll.includes('indihome') || noteAll.includes('biznet') || noteAll.includes('internet')) seabankBills.wifi += nom;
+          }
+        }
       }
 
       // 4. Metrik Kookie Store (Settlement QRIS & Ibu Intan tidak dihitung sebagai omzet/biaya Kookie)
@@ -623,6 +689,13 @@ window.KookieApp = {
     };
 
     const saldoBcaTotal = findSaldo('BCA');
+    const saldoSeabankIntan = findSaldo('Seabank Intan');
+    const saldoTabunganLebaran = findSaldo('Tabungan Lebaran (BPR)');
+    const saldoBankBpr = findSaldo('Bank BPR');
+    const saldoSeabank = findSaldo('Seabank');
+    const saldoBsiGeri = findSaldo('BSI Geri');
+    const saldoBankJatim = findSaldo('Bank Jatim');
+    const saldoTunai = findSaldo('Tunai');
     const saldoBsiIntan = findSaldo('BSI Intan');
     const saldoTransitIbu = findSaldo('QRIS Nasi Kuning (Transit)');
     const saldoTunaiIbu = findSaldo('Tunai Ibu');
@@ -653,6 +726,7 @@ window.KookieApp = {
       posisiKas,
       kasKookie: posisiKas.filter(k => k.unit === 'Kookie'),
       kasIbu: posisiKas.filter(k => k.unit === 'Ibu'),
+      kasPribadi: posisiKas.filter(k => k.unit === 'Pribadi'),
       highlights: {
         saldoBankJago,
         saldoJagoModal,
@@ -661,7 +735,22 @@ window.KookieApp = {
         saldoTransitKookie,
         saldoBsiIntan,
         saldoTransitIbu,
-        saldoTunaiIbu
+        saldoTunaiIbu,
+        saldoBcaTotal,
+        saldoSeabankIntan,
+        saldoTabunganLebaran,
+        saldoBankBpr,
+        saldoSeabank,
+        saldoBsiGeri,
+        saldoBankJatim,
+        saldoTunai
+      },
+      pribadi: {
+        masukPeriode: pribadiMasukPeriode,
+        keluarPeriode: pribadiKeluarPeriode,
+        seabankBills,
+        totalDarurat: saldoSeabankIntan + saldoTabunganLebaran,
+        totalOperasionalPribadi: saldoBankBpr + saldoSeabank + saldoBsiGeri + saldoBankJatim + saldoTunai
       },
       jagoPockets: {
         utama: saldoBankJago,
@@ -676,8 +765,9 @@ window.KookieApp = {
         masukTotal: ibuMasukTotal,
         keluarTotal: ibuKeluarTotal,
         hakBersihIbu,
+        nonBisnisDiBsi: ibuNonBisnisMutasiTotal,
         totalKasKantongIbu: saldoBsiIntan + saldoTransitIbu + saldoTunaiIbu,
-        selisihUangKookieDiBsi: (saldoBsiIntan + saldoTransitIbu + saldoTunaiIbu) - hakBersihIbu
+        selisihUangKookieDiBsi: (saldoBsiIntan + saldoTransitIbu + saldoTunaiIbu) - hakBersihIbu - ibuNonBisnisMutasiTotal
       },
       titipanBca: {
         kakung,
@@ -737,6 +827,7 @@ window.KookieApp = {
     if (this._cache.akunSummary) return this._cache.akunSummary;
     const slots = this.getLatestAccountSlots();
     let aktif = 0, akanKedaluwarsa = 0, kedaluwarsa = 0, wajibReorderSupplier = 0, bertahapSupplier = 0, expiredBelumBeres = 0;
+    const warrantyAlerts = [];
     slots.forEach(s => {
       if (s.status === 'Aktif') aktif++;
       else if (s.status === 'Akan Kedaluwarsa') akanKedaluwarsa++;
@@ -745,6 +836,9 @@ window.KookieApp = {
       if (s.needsReorder) wajibReorderSupplier++;
       if (s.isPartialSupplier && s.status !== 'Kedaluwarsa') bertahapSupplier++;
       if (s.needsPinReset) expiredBelumBeres++;
+      if (s.status !== 'Kedaluwarsa' && (s.ytLimitReached || (s.isCanva && s.reinviteCount >= 2))) {
+        warrantyAlerts.push(s);
+      }
     });
     this._cache.akunSummary = {
       aktif,
@@ -753,10 +847,45 @@ window.KookieApp = {
       wajibReorderSupplier,
       bertahapSupplier,
       expiredBelumBeres,
+      warrantyAlertCount: warrantyAlerts.length,
+      warrantyAlerts,
       total: slots.length,
       items: slots
     };
     return this._cache.akunSummary;
+  },
+
+  getYoutubeEmailFamilyInfo(email, excludeTxId = null) {
+    const em = String(email || '').trim().toLowerCase();
+    if (!em) return { email: '', replaceCount12m: 0, familyUsed: 1, limitReached: false, remainingReinvites: 1 };
+    const txs = this.store.transaksi || [];
+    const cutoffDate = new Date();
+    cutoffDate.setHours(0, 0, 0, 0);
+    cutoffDate.setDate(cutoffDate.getDate() - 365);
+    const cutoffISO = this.toISODate(cutoffDate);
+
+    let replaceCount12m = 0;
+    txs.forEach(t => {
+      if (excludeTxId !== null && Number(t.id) === Number(excludeTxId)) return;
+      const katLow = String(t.kategori_transaksi || '').toLowerCase();
+      if (katLow !== 'replace') return;
+      const pr = String(t.nama_produk || '').toLowerCase();
+      if (!pr.includes('youtube')) return;
+      if (t.tanggal && String(t.tanggal) < cutoffISO) return;
+      const tEm = String(t.email_akun || '').trim().toLowerCase();
+      if (tEm === em) {
+        replaceCount12m++;
+      }
+    });
+
+    const familyUsed = 1 + replaceCount12m;
+    return {
+      email: em,
+      replaceCount12m,
+      familyUsed,
+      limitReached: replaceCount12m >= 1,
+      remainingReinvites: Math.max(0, 1 - replaceCount12m)
+    };
   },
 
   getLatestAccountSlots() {
@@ -768,14 +897,16 @@ window.KookieApp = {
     const masterNfSet = new Set((this.store.masterNetflix || []).filter(m => m.status_induk !== 'Nonaktif').map(m => String(m.email_akun || '').trim().toLowerCase()));
     const masterLainSet = new Set((this.store.masterLain || []).filter(m => m.status_induk !== 'Nonaktif').map(m => `${String(m.produk || '').trim().toLowerCase()}|${String(m.email_akun || '').trim().toLowerCase()}`));
 
-    // 1. Kumpulkan riwayat Stock & Refund Supplier per (email_akun + nama_produk) untuk Dual-Expiry Non-Netflix
     const stockByEmailProd = {};
     const refundSuppByEmailProd = {};
-    // 2. Kumpulkan riwayat Replace & Refund Customer per (customer + produk)
     const replacesByCustProd = {};
     const refundCustByCustProd = {};
+    const txByCode = {};
 
     txs.forEach(t => {
+      const code = String(t.kode || '').trim().toUpperCase();
+      if (code) txByCode[code] = t;
+
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
       const em = String(t.email_akun || '').trim().toLowerCase();
       const pr = String(t.nama_produk || '').trim().toLowerCase();
@@ -814,7 +945,73 @@ window.KookieApp = {
       return this.toISODate(d);
     };
 
-    // 3. Ambil transaksi langganan terakhir (txs sudah urut terbaru di atas)
+    const traceChainBack = (startTx) => {
+      const chain = [startTx];
+      const visited = new Set([String(startTx.id)]);
+      let frontier = [startTx];
+      for (let hop = 0; hop < 8 && frontier.length > 0; hop++) {
+        const nextF = [];
+        frontier.forEach(cur => {
+          const refs = this.extractRefCodes(cur.catatan);
+          refs.forEach(rc => {
+            const target = txByCode[rc];
+            if (target && !visited.has(String(target.id))) {
+              visited.add(String(target.id));
+              chain.push(target);
+              nextF.push(target);
+            }
+          });
+        });
+        frontier = nextF;
+      }
+      return chain;
+    };
+
+    const doesReplaceTargetSlot = (rep, t, isNetflix, em, prof) => {
+      if (Number(rep.id) === Number(t.id)) return false;
+      const sameOrNewerDate = String(rep.tanggal || '') > String(t.tanggal || '') ||
+        (String(rep.tanggal || '') === String(t.tanggal || '') && Number(rep.id) > Number(t.id));
+      if (!sameOrNewerDate) return false;
+
+      const repEm = String(rep.email_akun || '').trim().toLowerCase();
+      const repProf = String(rep.profile || '-').trim().toLowerCase();
+      const differentAccount = repEm !== em || (isNetflix && repProf !== prof);
+      if (!differentAccount) return false;
+
+      const tCode = String(t.kode || '').trim().toUpperCase();
+      const repCat = String(rep.catatan || '');
+      const repCatLow = repCat.toLowerCase();
+      const repRefs = this.extractRefCodes(repCat);
+
+      if (repRefs.length > 0) {
+        if (tCode && repRefs.includes(tCode)) return true;
+        const refMatched = repRefs.some(rc => {
+          const refTx = txByCode[rc];
+          if (!refTx) return false;
+          const rEm = String(refTx.email_akun || '').trim().toLowerCase();
+          const rProf = String(refTx.profile || '-').trim().toLowerCase();
+          return rEm === em && (!isNetflix || rProf === prof);
+        });
+        if (refMatched) return true;
+        return false;
+      }
+
+      const fromMatch = repCatLow.match(/dari\s+([^\s(|\[]+)/i);
+      if (fromMatch && fromMatch[1] && fromMatch[1] !== '-') {
+        const mentionedEmail = fromMatch[1].trim().toLowerCase();
+        if (mentionedEmail !== em) return false;
+        if (isNetflix && prof && prof !== '-' && repCatLow.includes('(') && !repCatLow.includes(`(${prof})`)) {
+          return false;
+        }
+        return true;
+      }
+
+      if (rep.tgl_expired && t.tgl_expired && String(rep.tgl_expired) !== String(t.tgl_expired)) {
+        return false;
+      }
+      return true;
+    };
+
     const latestMap = {};
     txs.forEach(t => {
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
@@ -827,7 +1024,6 @@ window.KookieApp = {
       const em = String(t.email_akun || '').trim().toLowerCase();
       const prof = String(t.profile || '-').trim().toLowerCase();
 
-      // Untuk Replace: catat sebagai penggantian akun untuk customer & produk tersebut
       if (katLow === 'replace') {
         const rkey = `${cust}|${pr}`;
         if (!replacesByCustProd[rkey]) replacesByCustProd[rkey] = [];
@@ -836,24 +1032,14 @@ window.KookieApp = {
         }
       }
 
-      // Kunci unik slot: untuk Netflix pakai email+profil+pihak+produk, untuk Non-Netflix pakai email+pihak+produk
       const key = isNetflix
         ? `${em}|${prof}|${cust}|${pr}`
         : `${em}|${cust}|${pr}`;
 
       if (!latestMap[key]) {
-        // Cek apakah ada transaksi Replace setelah transaksi ini untuk customer & produk yang sama
         const custReps = replacesByCustProd[`${cust}|${pr}`] || [];
-        const newerReplace = custReps.find(rep => {
-          if (Number(rep.id) === Number(t.id)) return false;
-          const sameOrNewerDate = String(rep.tanggal || '') > String(t.tanggal || '') ||
-            (String(rep.tanggal || '') === String(t.tanggal || '') && Number(rep.id) > Number(t.id));
-          const differentAccount = String(rep.email_akun || '').trim().toLowerCase() !== em ||
-            (isNetflix && String(rep.profile || '-').trim().toLowerCase() !== prof);
-          return sameOrNewerDate && differentAccount;
-        });
+        const newerReplace = custReps.find(rep => doesReplaceTargetSlot(rep, t, isNetflix, em, prof));
 
-        // Cek apakah transaksi ini sudah di-Refund Customer
         const custRefunds = refundCustByCustProd[`${cust}|${pr}`] || [];
         const newerRefund = custRefunds.find(rf => {
           const sameOrNewer = String(rf.tanggal || '') > String(t.tanggal || '') ||
@@ -872,7 +1058,6 @@ window.KookieApp = {
           wasRefunded = true;
           status = 'Kedaluwarsa';
         } else if (newerReplace) {
-          // Akun lama sudah digantikan ke akun baru -> tandai Terganti/Nonaktif agar tidak menumpuk sebagai slot aktif ganda
           wasReplaced = true;
           status = 'Kedaluwarsa';
         } else if (t.tgl_expired) {
@@ -888,13 +1073,41 @@ window.KookieApp = {
         const isOwnedMasterLain = !isNetflix && Boolean(em && masterLainSet.has(`${pr}|${em}`));
         const isOwnedMasterNf = isNetflix && Boolean(em && masterNfSet.has(em));
         const isCleared = Boolean(pinCleared[String(t.id)]);
-        // Customer expired pada akun sendiri (Netflix atau Akun Sendiri lain) dalam 14 hari terakhir yang belum ditandai beres / ganti PIN
         const needsPinReset = (isOwnedMasterNf || isOwnedMasterLain) &&
           status === 'Kedaluwarsa' &&
           !wasReplaced && !wasRefunded && !isCleared &&
           sisaHari < 0 && sisaHari >= -14;
 
-        // Hitung Dual-Expiry Supplier untuk produk Non-Netflix (kecuali Akun Induk Sendiri)
+        const linkedChain = traceChainBack(t);
+        const relatedEmails = new Set();
+        if (em) relatedEmails.add(em);
+        let earliestCycleDate = t.tanggal || '';
+        linkedChain.forEach(lt => {
+          const lPr = String(lt.nama_produk || '').trim().toLowerCase();
+          const lEm = String(lt.email_akun || '').trim().toLowerCase();
+          if (lEm && lPr === pr) relatedEmails.add(lEm);
+          const lKat = String(lt.kategori_transaksi || '').toLowerCase();
+          if ((lKat === 'order' || lKat === 'renewal') && lt.tanggal && (!earliestCycleDate || lt.tanggal < earliestCycleDate)) {
+            earliestCycleDate = lt.tanggal;
+          }
+          const fm = String(lt.catatan || '').match(/dari\s+([^\s(|\[]+@[^\s(|\[]+)/i);
+          if (fm && fm[1]) relatedEmails.add(fm[1].trim().toLowerCase());
+        });
+
+        const isCanva = pr.includes('canva');
+        const isYoutube = pr.includes('youtube');
+
+        let reinviteCount = 0;
+        if (custReps.length > 0) {
+          const cycleExp = t.tgl_expired || '';
+          reinviteCount = custReps.filter(rep => {
+            if (cycleExp && rep.tgl_expired) return String(rep.tgl_expired) === String(cycleExp);
+            return !earliestCycleDate || !rep.tanggal || String(rep.tanggal) >= String(earliestCycleDate);
+          }).length;
+        }
+
+        const ytInfo = isYoutube ? this.getYoutubeEmailFamilyInfo(em) : { replaceCount12m: 0, familyUsed: 1, limitReached: false, remainingReinvites: 1 };
+
         let supplierExp = '';
         let supplierSisaHari = -999;
         let supplierLastName = '';
@@ -907,8 +1120,19 @@ window.KookieApp = {
         let isPartialSupplier = false;
 
         if (!isNetflix && !isOwnedMasterLain) {
-          const allStocks = em ? (stockByEmailProd[`${em}|${pr}`] || []) : [];
-          const cutoff = shiftISODays(t.tanggal, -7);
+          const seenStockIds = new Set();
+          const allStocks = [];
+          relatedEmails.forEach(relEm => {
+            (stockByEmailProd[`${relEm}|${pr}`] || []).forEach(st => {
+              if (!seenStockIds.has(String(st.id))) {
+                seenStockIds.add(String(st.id));
+                allStocks.push(st);
+              }
+            });
+          });
+          allStocks.sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')) || (Number(b.id) - Number(a.id)));
+
+          const cutoff = shiftISODays(earliestCycleDate || t.tanggal, -7);
           const cycleStocks = cutoff ? allStocks.filter(st => !st.tanggal || st.tanggal >= cutoff) : allStocks;
           const usedStocks = cycleStocks.length > 0 ? cycleStocks : allStocks;
 
@@ -923,12 +1147,16 @@ window.KookieApp = {
               supplierExp = st.tgl_expired;
             }
           });
-          // Kurangi modal jika ada Refund Supplier pada siklus email ini
-          const suppRefunds = em ? (refundSuppByEmailProd[`${em}|${pr}`] || []) : [];
-          suppRefunds.forEach(rf => {
-            if (!cutoff || !rf.tanggal || rf.tanggal >= cutoff) {
-              supplierTotalModal = Math.max(0, supplierTotalModal - (Number(rf.nominal) || 0));
-            }
+
+          const seenRfIds = new Set();
+          relatedEmails.forEach(relEm => {
+            (refundSuppByEmailProd[`${relEm}|${pr}`] || []).forEach(rf => {
+              if (seenRfIds.has(String(rf.id))) return;
+              seenRfIds.add(String(rf.id));
+              if (!cutoff || !rf.tanggal || rf.tanggal >= cutoff) {
+                supplierTotalModal = Math.max(0, supplierTotalModal - (Number(rf.nominal) || 0));
+              }
+            });
           });
 
           if (supplierExp) {
@@ -980,6 +1208,12 @@ window.KookieApp = {
           isCleared,
           needsPinReset,
           isOwnedMasterLain,
+          isCanva,
+          isYoutube,
+          reinviteCount,
+          ytFamilyUsed: ytInfo.familyUsed,
+          ytLimitReached: ytInfo.limitReached,
+          ytRemainingReinvites: ytInfo.remainingReinvites,
           isUnpaid: this.isPiutangMethod(t.metode_bayar),
           replacedByEmail: newerReplace ? (newerReplace.email_akun || '') : '',
           replacedByProfile: newerReplace ? (newerReplace.profile || '') : '',
@@ -1022,7 +1256,8 @@ window.KookieApp = {
       'pindah kantong jago': 'JGO',
       'transfer antar kas': 'TRF',
       'operasional': 'OPS',
-      'titipan bca': 'BCA'
+      'titipan bca': 'BCA',
+      'arus luar bisnis': 'NON'
     };
     const prefix = prefixMap[String(kategori || '').toLowerCase()] || 'TRX';
     const re = new RegExp('^' + prefix + '-(\\d+)(?:-[A-Z0-9]+)?$', 'i');
@@ -1071,6 +1306,58 @@ window.KookieApp = {
 
   todayISO() {
     return this.toISODate(new Date());
+  },
+
+  formatDateID(isoVal, fallback = '-') {
+    if (!isoVal || isoVal === '-') return fallback;
+    const s = String(isoVal).trim();
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    return s;
+  },
+
+  todayID() {
+    return this.formatDateID(this.todayISO());
+  },
+
+  bindDatePreviews(rootEl) {
+    const scope = rootEl || document;
+    scope.querySelectorAll('input[type="date"]').forEach(inp => {
+      const grp = inp.closest('.field-group') || inp.parentElement;
+      if (!grp) return;
+      let pill = grp.querySelector('.date-id-preview[data-for="' + inp.id + '"]');
+      if (!pill) {
+        pill = document.createElement('span');
+        pill.className = 'date-id-preview';
+        pill.dataset.for = inp.id || '';
+        const lbl = grp.querySelector('label');
+        if (lbl) {
+          lbl.classList.add('label-with-date');
+          lbl.appendChild(pill);
+        } else {
+          inp.insertAdjacentElement('afterend', pill);
+        }
+      }
+      const syncPill = () => {
+        pill.textContent = inp.value ? this.formatDateID(inp.value) : 'DD-MM-YYYY';
+      };
+      syncPill();
+      if (!inp.dataset.datePreviewBound) {
+        inp.dataset.datePreviewBound = '1';
+        inp.addEventListener('input', syncPill);
+        inp.addEventListener('change', syncPill);
+      }
+    });
+  },
+
+  refreshDatePreviews(rootEl) {
+    const scope = rootEl || document;
+    scope.querySelectorAll('input[type="date"]').forEach(inp => {
+      const grp = inp.closest('.field-group') || inp.parentElement;
+      if (!grp) return;
+      const pill = grp.querySelector('.date-id-preview[data-for="' + inp.id + '"]');
+      if (pill) pill.textContent = inp.value ? this.formatDateID(inp.value) : 'DD-MM-YYYY';
+    });
   },
 
   cleanPhone(val) {
@@ -1312,6 +1599,9 @@ window.KookieApp = {
       applyBadge('bnavBadgeAkun', akunAlertCount, akunTone);
       applyBadge('navBadgeTx', piutangCount, 'terracotta');
       applyBadge('bnavBadgeTx', piutangCount, 'terracotta');
+      if (window.KookieNotif && typeof window.KookieNotif.updateTopbarBadge === 'function') {
+        window.KookieNotif.updateTopbarBadge();
+      }
     } catch (_) {}
   },
 
@@ -1716,6 +2006,16 @@ function bindCoreEvents() {
       KookieApp.switchTab(btn.dataset.tabJump);
     });
   });
+
+  // Tombol Pusat Notifikasi & Ritual Harian Global (Lonceng di Topbar)
+  const btnNotifCenter = document.getElementById('btnNotifCenter');
+  if (btnNotifCenter) {
+    btnNotifCenter.addEventListener('click', () => {
+      if (window.KookieNotif && typeof window.KookieNotif.openDrawer === 'function') {
+        window.KookieNotif.openDrawer();
+      }
+    });
+  }
 
   // Tombol Cari Cepat (Global Command Palette Ctrl+K)
   const btnQuickSearch = document.getElementById('btnQuickSearch');

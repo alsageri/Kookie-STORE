@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9 — MANAJEMEN KAS TERPISAH & TERPADU (SORTABLE + CROSS-LINKED):
+ * KOOKIE STORE HUB v3.9.2 — MANAJEMEN KAS TERPISAH (KOOKIE STORE & KAS IBU + DD-MM-YYYY) & TERPADU (SORTABLE + CROSS-LINKED):
  * 1. Kas Kookie Store (3 Kantong Bank Jago terpadu + QRIS Kookies Store Transit + BCA/BSI Geri/Seabank)
  * 2. Kas Ibu / Nasi Kuning (BSI Intan + QRIS Nasi Kuning Transit + Tunai Ibu + Pindah Dana BSI Intan -> Bank Jago 1-Klik)
  * Dilengkapi Modal Cairkan QRIS (Settlement), Filter Anti-Piutang, Pencarian Anti-Blur, dan Pagination Mutasi.
@@ -20,7 +20,8 @@
     sortDir: 'desc',
     page: 1,
     pageSize: 50,
-    showAll: false
+    showAll: false,
+    showNonBisnis: false
   };
 
   const ibuState = {
@@ -32,7 +33,8 @@
     sortDir: 'desc',
     page: 1,
     pageSize: 50,
-    showAll: false
+    showAll: false,
+    showNonBisnis: false
   };
 
   function sortKasList(list, col, dir) {
@@ -101,12 +103,13 @@
     };
     const totalNonTransit = d.kasKookie.filter(r => !r.isTransit).reduce((s, r) => s + r.saldoAkhir, 0);
 
-    // Filter mutasi khusus rekening Kookie Store (tidak mencampur rekening Ibu & tidak memasukkan Piutang Belum Bayar)
+    // Filter mutasi khusus rekening Kookie Store (3 Kantong Bank Jago & QRIS Kookies Store)
     const qSearch = String(kookieState.search || '').trim().toLowerCase();
     const kookieTxs = (KookieApp.store.transaksi || []).filter(t => {
-      if (KookieApp.isIbuAccount(t.metode_bayar)) return false;
+      if (!KookieApp.isKookieAccount(t.metode_bayar)) return false;
       if (KookieApp.isPiutangMethod(t.metode_bayar)) return false;
-      if (!t.metode_bayar || t.metode_bayar === '-') return false;
+      const katLow = String(t.kategori_transaksi || '').toLowerCase();
+      if (!kookieState.showNonBisnis && (katLow === 'arus luar bisnis' || katLow === 'titipan bca')) return false;
       const tgl = String(t.tanggal || '');
       const y = tgl.length >= 4 ? Number(tgl.slice(0, 4)) : 0;
       const m = tgl.length >= 7 ? Number(tgl.slice(5, 7)) : 0;
@@ -223,17 +226,17 @@
         </div>
       </div>
 
-      <!-- 2 KPI RINGKAS KAS CAIR & BCA (TANPA DUPLIKASI KARTU BANK JAGO) -->
+      <!-- 2 KPI RINGKAS KAS CAIR KOOKIE & PIUTANG -->
       <div class="global-grid-2">
         <div class="kpi-card sage">
-          <div class="kpi-top"><span class="kpi-label">Total Kas Kookie (Di Bank/Tunai)</span><span class="badge-pill sage">Cair</span></div>
+          <div class="kpi-top"><span class="kpi-label">Total Kas Cair Kookie Store</span><span class="badge-pill sage">3 Kantong Jago</span></div>
           <div class="kpi-num sensitive-value">${fmt(totalNonTransit)}</div>
-          <div class="kpi-sub">Gabungan 3 Kantong Jago + BCA + BSI Geri + Seabank + Tunai (di luar Transit QRIS ${fmt(transitSaldo)})</div>
+          <div class="kpi-sub">Di luar Dompet Transit QRIS (${fmt(transitSaldo)}) &bull; Rekening pribadi/BCA kini di menu <b>Kas Pribadi &amp; Titipan</b></div>
         </div>
-        <div class="kpi-card butter">
-          <div class="kpi-top"><span class="kpi-label">BCA — Dana Bebas</span><span class="badge-pill butter">Terkunci</span></div>
-          <div class="kpi-num sensitive-value">${fmt(d.titipanBca.danaBebasBca)}</div>
-          <div class="kpi-sub">Total BCA ${fmt(d.titipanBca.saldoBcaTotal)} &minus; Wajib Endap ${fmt(d.titipanBca.wajibMengendap)}</div>
+        <div class="kpi-card ${d.piutang && d.piutang.jumlahTrx > 0 ? 'terracotta' : 'butter'}">
+          <div class="kpi-top"><span class="kpi-label">Piutang Kookie (Belum Bayar)</span><span class="badge-pill ${d.piutang && d.piutang.jumlahTrx > 0 ? 'terracotta' : 'sage'}">${d.piutang ? d.piutang.jumlahTrx : 0} trx</span></div>
+          <div class="kpi-num sensitive-value">${fmt(d.piutang ? d.piutang.totalNominal : 0)}</div>
+          <div class="kpi-sub">Tagihan aktif customer di luar saldo Bank Jago</div>
         </div>
       </div>
 
@@ -299,6 +302,10 @@
             <option value="kategori_asc" ${kookieState.sortCol === 'kategori' ? 'selected' : ''}>Urut: Kategori A–Z</option>
             <option value="rekening_asc" ${kookieState.sortCol === 'rekening' ? 'selected' : ''}>Urut: Rekening A–Z</option>
           </select>
+          <label class="checkbox-row" style="font-size:0.76rem;white-space:nowrap;">
+            <input id="kkShowNonBisnis" type="checkbox" ${kookieState.showNonBisnis ? 'checked' : ''} />
+            <span>Sertakan Non-Bisnis</span>
+          </label>
           ${(kookieState.rekening !== 'ALL' || qSearch || kookieState.sortCol !== 'tanggal' || kookieState.sortDir !== 'desc')
             ? `<button type="button" id="kkReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>`
             : ''}
@@ -321,7 +328,7 @@
             <tbody id="kkMutasiBody">
               ${visibleTxs.map(t => `
                 <tr class="tx-clickable" data-open-rd="${t.id}" title="Klik untuk lihat Rundown Alur">
-                  <td>${esc(t.tanggal)}</td>
+                  <td>${esc(KookieApp.formatDateID(t.tanggal))}</td>
                   <td class="font-bold">${esc(t.kode)}</td>
                   <td><span class="badge-pill ${badgeClassForKategori(t.kategori_transaksi)}">${esc(t.kategori_transaksi)}</span></td>
                   <td>${t.nama_pihak ? `<button type="button" class="entity-link" data-kas-contact="${esc(t.nama_pihak)}" data-kas-wa="${esc(t.no_wa || '')}">${esc(t.nama_pihak)}</button>` : '-'}${t.nama_produk && t.nama_produk !== '-' ? ` <small class="muted">(${esc(t.nama_produk)})</small>` : ''}</td>
@@ -367,7 +374,7 @@
       KookieApp.downloadCsv(
         `Mutasi_Kas_Kookie_${KookieApp.todayISO()}.csv`,
         ['Tanggal', 'Kode', 'Kategori', 'Pihak', 'Produk', 'Rekening', 'Arus', 'Nominal', 'Catatan'],
-        kookieTxs.map(t => [t.tanggal, t.kode, t.kategori_transaksi, t.nama_pihak, t.nama_produk, t.metode_bayar, t.arus_kas, t.nominal, t.catatan])
+        kookieTxs.map(t => [KookieApp.formatDateID(t.tanggal), t.kode, t.kategori_transaksi, t.nama_pihak, t.nama_produk, t.metode_bayar, t.arus_kas, t.nominal, t.catatan])
       );
     });
 
@@ -382,6 +389,7 @@
     document.getElementById('kkBulan').addEventListener('change', (e) => { kookieState.bulan = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); kookieState.page = 1; renderKasKookie(); });
     document.getElementById('kkTahun').addEventListener('change', (e) => { kookieState.tahun = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); kookieState.page = 1; renderKasKookie(); });
     document.getElementById('kkRek').addEventListener('change', (e) => { kookieState.rekening = e.target.value; kookieState.page = 1; renderKasKookie(); });
+    const kkNonChk = document.getElementById('kkShowNonBisnis'); if (kkNonChk) kkNonChk.addEventListener('change', (e) => { kookieState.showNonBisnis = e.target.checked; kookieState.page = 1; renderKasKookie(); });
 
     let tmr;
     document.getElementById('kkSearch').addEventListener('input', (e) => {
@@ -486,6 +494,7 @@
     const ibuTxs = (KookieApp.store.transaksi || []).filter(t => {
       if (KookieApp.isPiutangMethod(t.metode_bayar)) return false;
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
+      if (!ibuState.showNonBisnis && (katLow === 'arus luar bisnis' || katLow === 'titipan bca')) return false;
       const isIbuTx = katLow.includes('ibu') || KookieApp.isIbuAccount(t.metode_bayar);
       if (!isIbuTx) return false;
       const tgl = String(t.tanggal || '');
@@ -618,6 +627,13 @@
                 <td colspan="3" class="muted">Saldo Awal Ibu + Semua Jualan Ibu &minus; Semua Pengeluaran/Hutang/MDR Ibu</td>
                 <td class="num font-bold text-sage sensitive-value">${fmt(ibu.hakBersihIbu)}</td>
               </tr>
+              ${ibu.nonBisnisDiBsi ? `
+                <tr>
+                  <td class="font-bold">Mutasi Arus Luar Bisnis di BSI Intan</td>
+                  <td colspan="3" class="muted">Transaksi pribadi yang memakai rekening BSI Intan (terpisah dari Hak Ibu)</td>
+                  <td class="num font-bold sensitive-value">${fmt(ibu.nonBisnisDiBsi)}</td>
+                </tr>
+              ` : ''}
               <tr style="${hasSelisihPositif ? 'background:#FDF4F6;' : ''}">
                 <td class="font-bold text-maroon">Selisih (Dana Kookie Store di BSI Intan / Belum Dipindah)</td>
                 <td colspan="3" class="muted">
@@ -656,6 +672,10 @@
             <option value="kategori_asc" ${ibuState.sortCol === 'kategori' ? 'selected' : ''}>Urut: Kategori A–Z</option>
             <option value="rekening_asc" ${ibuState.sortCol === 'rekening' ? 'selected' : ''}>Urut: Kantong A–Z</option>
           </select>
+          <label class="checkbox-row" style="font-size:0.76rem;white-space:nowrap;">
+            <input id="ibShowNonBisnis" type="checkbox" ${ibuState.showNonBisnis ? 'checked' : ''} />
+            <span>Sertakan Non-Bisnis</span>
+          </label>
           ${(ibuState.rekening !== 'ALL' || qSearch || ibuState.sortCol !== 'tanggal' || ibuState.sortDir !== 'desc')
             ? `<button type="button" id="ibReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>`
             : ''}
@@ -677,7 +697,7 @@
             <tbody id="ibMutasiBody">
               ${visibleTxs.map(t => `
                 <tr class="tx-clickable" data-open-rd="${t.id}" title="Klik untuk lihat Rundown Alur">
-                  <td>${esc(t.tanggal)}</td>
+                  <td>${esc(KookieApp.formatDateID(t.tanggal))}</td>
                   <td class="font-bold">${esc(t.kode)}</td>
                   <td><span class="badge-pill ${badgeClassForKategori(t.kategori_transaksi)}">${esc(t.kategori_transaksi)}</span></td>
                   <td>${esc(t.nama_pihak || t.nama_produk || '-')}</td>
@@ -734,13 +754,14 @@
       KookieApp.downloadCsv(
         `Mutasi_Kas_Ibu_${KookieApp.todayISO()}.csv`,
         ['Tanggal', 'Kode', 'Kategori', 'Uraian', 'Rekening', 'Arus', 'Nominal', 'Catatan'],
-        ibuTxs.map(t => [t.tanggal, t.kode, t.kategori_transaksi, t.nama_pihak || t.nama_produk, t.metode_bayar, t.arus_kas, t.nominal, t.catatan])
+        ibuTxs.map(t => [KookieApp.formatDateID(t.tanggal), t.kode, t.kategori_transaksi, t.nama_pihak || t.nama_produk, t.metode_bayar, t.arus_kas, t.nominal, t.catatan])
       );
     });
 
     document.getElementById('ibBulan').addEventListener('change', (e) => { ibuState.bulan = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); ibuState.page = 1; renderKasIbu(); });
     document.getElementById('ibTahun').addEventListener('change', (e) => { ibuState.tahun = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); ibuState.page = 1; renderKasIbu(); });
     document.getElementById('ibRek').addEventListener('change', (e) => { ibuState.rekening = e.target.value; ibuState.page = 1; renderKasIbu(); });
+    const ibNonChk = document.getElementById('ibShowNonBisnis'); if (ibNonChk) ibNonChk.addEventListener('change', (e) => { ibuState.showNonBisnis = e.target.checked; ibuState.page = 1; renderKasIbu(); });
 
     let tmr;
     document.getElementById('ibSearch').addEventListener('input', (e) => {
@@ -979,6 +1000,7 @@
       }
     });
 
+    KookieApp.bindDatePreviews(root);
     if (window.lucide) lucide.createIcons();
   }
 
@@ -1168,6 +1190,7 @@
       }
     });
 
+    KookieApp.bindDatePreviews(root);
     if (window.lucide) lucide.createIcons();
   }
 

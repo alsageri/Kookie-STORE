@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9 — BUKU TRANSAKSI (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
+ * KOOKIE STORE HUB v3.9.2 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -225,7 +225,7 @@
                 const isPiutang = KookieApp.isPiutangMethod(t.metode_bayar);
                 const badgeCls = katLow === 'order' || katLow === 'renewal' || katLow === 'jualan ibu intan' || katLow === 'refund supplier'
                   ? 'sage'
-                  : (katLow === 'settlement qris' || katLow === 'pindah kantong jago' || katLow === 'transfer antar kas' ? 'butter' : (katLow === 'stock' || katLow === 'hutang ibu intan' || katLow === 'refund customer' ? 'terracotta' : ''));
+                  : (katLow === 'settlement qris' || katLow === 'pindah kantong jago' || katLow === 'transfer antar kas' ? 'butter' : (katLow === 'stock' || katLow === 'hutang ibu intan' || katLow === 'refund customer' ? 'terracotta' : (katLow === 'titipan bca' || katLow === 'arus luar bisnis' ? 'maroon' : '')));
                 const hasMaster = t.email_akun ? KookieApp.findOwnedMaster(t.nama_produk, t.email_akun) : null;
                 const akunDetail = t.email_akun
                   ? `<div class="muted sensitive-value" style="font-size:0.72rem;">${hasMaster
@@ -237,7 +237,7 @@
                   <tr class="tx-clickable" data-tx-open="${t.id}" title="Klik baris untuk lihat Rundown Alur" style="${isPiutang ? 'background:#FFF7F4;' : ''}">
                     <td>
                       <div class="font-bold">${esc(t.kode)}</div>
-                      <div class="muted" style="font-size:0.72rem;">${esc(t.tanggal)}</div>
+                      <div class="muted" style="font-size:0.72rem;">${esc(KookieApp.formatDateID(t.tanggal))}</div>
                     </td>
                     <td><span class="badge-pill ${badgeCls}">${esc(t.kategori_transaksi)}</span></td>
                     <td>
@@ -250,7 +250,7 @@
                       <div><b>${esc(t.nama_produk || '-')}</b> ${t.durasi && t.durasi !== '-' ? `<small class="muted">(${esc(t.durasi)})</small>` : ''}</div>
                       ${akunDetail}
                     </td>
-                    <td>${t.tgl_expired ? esc(t.tgl_expired) : '<span class="muted">-</span>'}</td>
+                    <td>${t.tgl_expired ? esc(KookieApp.formatDateID(t.tgl_expired)) : '<span class="muted">-</span>'}</td>
                     <td>${isPiutang ? '<span class="badge-pill terracotta">Belum Bayar</span>' : `<small>${esc(t.metode_bayar || '-')}</small>`}</td>
                     <td class="num font-bold ${isIn ? 'text-sage' : 'text-terracotta'} sensitive-value">
                       ${isIn ? '+' : '-'}${fmt(t.nominal)}
@@ -433,7 +433,7 @@
     } else if (pwTrim) {
       lines.push(`Password : ${pwTrim}`);
     }
-    lines.push(`Expired  : ${tx.tgl_expired || '-'}`);
+    lines.push(`Expired  : ${tx.tgl_expired ? KookieApp.formatDateID(tx.tgl_expired) : '-'}`);
     lines.push('Terima kasih sudah order di Kookie Store!');
     return lines.join('\n');
   }
@@ -562,7 +562,7 @@
         email: m.email_akun,
         password: m.password || '',
         occupiedCount: cnt,
-        label: `[${cnt}/${cap} user] ${m.email_akun}${m.tgl_exp_induk ? ' (Exp ' + m.tgl_exp_induk + ')' : ''}`
+        label: `[${cnt}/${cap} user] ${m.email_akun}${m.tgl_exp_induk ? ' (Exp ' + KookieApp.formatDateID(m.tgl_exp_induk) + ')' : ''}`
       };
     }).sort((a, b) => a.occupiedCount - b.occupiedCount);
   }
@@ -589,6 +589,7 @@
       if (low === 'jualan ibu intan') return { arus: 'Masuk', metode: 'QRIS Nasi Kuning (Transit)', tipeKontak: 'Internal' };
       if (low === 'hutang ibu intan') return { arus: 'Keluar', metode: 'BSI Intan', tipeKontak: 'Internal' };
       if (low === 'titipan bca') return { arus: 'Masuk', metode: 'BCA', tipeKontak: 'Internal' };
+      if (low === 'arus luar bisnis') return { arus: 'Keluar', metode: 'Seabank', tipeKontak: 'Internal' };
       return { arus: 'Keluar', metode: 'Bank Jago', tipeKontak: 'Internal' };
     };
 
@@ -699,6 +700,9 @@
                 <option value="">-- Pilih akun sendiri (opsional) --</option>
               </select>
             </div>
+
+            <!-- Peringatan Garansi YouTube (Limit 2/2 Family) & Canva (Back Free) -->
+            <div id="blkWarrantyWarn" class="hidden"></div>
 
             <!-- Blok Kredensial Akun Digital -->
             <div id="blkAkun" style="margin-bottom:10px;">
@@ -956,6 +960,8 @@
         recalculateExpired();
         autoSuggestPrice();
       }
+      refreshWarrantyWarning();
+      KookieApp.refreshDatePreviews(root);
     };
 
     const blkGraceAnchor = document.getElementById('blkGraceAnchor');
@@ -978,6 +984,94 @@
       return { oldExp, diffDays, inGraceWindow: diffDays >= -15 && diffDays <= 21 };
     };
 
+    const blkWarrantyWarn = document.getElementById('blkWarrantyWarn');
+    const refreshWarrantyWarning = () => {
+      if (!blkWarrantyWarn) return;
+      fEmail.classList.remove('input-alert-danger');
+      const katLow = String(fKat.value || '').toLowerCase();
+      const prodLow = String(fProd.value || '').trim().toLowerCase();
+      if (katLow !== 'replace') {
+        blkWarrantyWarn.className = 'hidden';
+        blkWarrantyWarn.innerHTML = '';
+        return;
+      }
+
+      const curEmail = String(fEmail.value || '').trim().toLowerCase();
+      const srcEmail = String((prefill && prefill.sourceEmail) || '').trim().toLowerCase();
+
+      if (prodLow.includes('youtube')) {
+        const ytInfo = KookieApp.getYoutubeEmailFamilyInfo(curEmail, isEdit ? editTx.id : null);
+        const srcInfo = srcEmail ? KookieApp.getYoutubeEmailFamilyInfo(srcEmail, isEdit ? editTx.id : null) : ytInfo;
+        const limitHit = ytInfo.limitReached || (Boolean(prefill && prefill.ytLimitReached) && (!curEmail || curEmail === srcEmail));
+
+        if (limitHit) {
+          blkWarrantyWarn.className = 'warranty-warn-box danger';
+          blkWarrantyWarn.innerHTML = `
+            <i data-lucide="alert-triangle"></i>
+            <div>
+              <strong>PERINGATAN LIMIT FAMILY YOUTUBE (2/2 MENTOK)!</strong><br/>
+              Email <code>${esc(curEmail || srcEmail || '-')}</code> sudah pernah pindah family (${ytInfo.familyUsed}/2 dalam 12 bulan).
+              Aturan Google melarang pindah family ke-3 di email yang sama — <b>wajib ganti ke Email Google BARU!</b>
+            </div>
+          `;
+          fEmail.classList.add('input-alert-danger');
+        } else if (srcEmail && curEmail && curEmail !== srcEmail && (srcInfo.limitReached || (prefill && prefill.ytLimitReached))) {
+          blkWarrantyWarn.className = 'warranty-warn-box ok';
+          blkWarrantyWarn.innerHTML = `
+            <i data-lucide="check-circle-2"></i>
+            <div>
+              <strong>Email Google Baru Terdeteksi!</strong><br/>
+              Akun baru <code>${esc(curEmail)}</code> siap digunakan (limit family reset 1/2).
+            </div>
+          `;
+        } else if (curEmail) {
+          blkWarrantyWarn.className = 'warranty-warn-box warn';
+          blkWarrantyWarn.innerHTML = `
+            <i data-lucide="info"></i>
+            <div>
+              <strong>Info YouTube Family (1/2 &rarr; 2/2):</strong> Email <code>${esc(curEmail)}</code> masih bisa re-invite 1&times; ini. Jika suatu saat bermasalah lagi setelah ini, wajib ganti akun Google baru.
+            </div>
+          `;
+        } else {
+          blkWarrantyWarn.className = 'hidden';
+          blkWarrantyWarn.innerHTML = '';
+        }
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      if (prodLow.includes('canva')) {
+        const custLow = String(fNama.value || '').trim().toLowerCase();
+        const curExp = String(fExp.value || '').trim();
+        const priorReps = (KookieApp.store.transaksi || []).filter(t => {
+          if (isEdit && Number(t.id) === Number(editTx.id)) return false;
+          if (String(t.kategori_transaksi || '').toLowerCase() !== 'replace') return false;
+          if (!String(t.nama_produk || '').toLowerCase().includes('canva')) return false;
+          const matchCust = custLow && String(t.nama_pihak || '').trim().toLowerCase() === custLow;
+          const matchEm = curEmail && String(t.email_akun || '').trim().toLowerCase() === curEmail;
+          if (!matchCust && !matchEm) return false;
+          if (curExp && t.tgl_expired && String(t.tgl_expired) !== curExp) return false;
+          return true;
+        }).length;
+        const nextNum = priorReps + 1;
+        blkWarrantyWarn.className = nextNum >= 3 ? 'warranty-warn-box danger' : 'warranty-warn-box warn';
+        blkWarrantyWarn.innerHTML = `
+          <i data-lucide="${nextNum >= 3 ? 'alert-triangle' : 'repeat'}"></i>
+          <div>
+            <strong>Pelacak Garansi Canva (Re-invite ke-${nextNum}):</strong>
+            ${nextNum >= 3
+              ? `Akun Canva ini sudah <b>${priorReps}&times; back free</b> sebelumnya. Pertimbangkan evaluasi/ganti supplier!`
+              : 'Pastikan Tgl Expired tetap mengikuti order awal dan nominal Rp 0 (kecuali beli stok baru ke supplier lain).'}
+          </div>
+        `;
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      blkWarrantyWarn.className = 'hidden';
+      blkWarrantyWarn.innerHTML = '';
+    };
+
     const refreshGraceAndPinUI = () => {
       const katLow = fKat.value.toLowerCase();
       const prodUp = String(fProd.value || '').toUpperCase();
@@ -991,7 +1085,7 @@
         }
         const previewExp = KookieApp.calcExpiredDate(grace.oldExp, fDurasi.value || '1 Bulan');
         const infoTelat = grace.diffDays > 0 ? ` (bayar telat ${grace.diffDays}h masa tenggang)` : '';
-        lblGraceAnchor.textContent = `Lanjutkan siklus dari jatuh tempo lama: ${grace.oldExp} → ${previewExp}${infoTelat}`;
+        lblGraceAnchor.textContent = `Lanjutkan siklus dari jatuh tempo lama: ${KookieApp.formatDateID(grace.oldExp)} → ${KookieApp.formatDateID(previewExp)}${infoTelat}`;
       } else {
         blkGraceAnchor.classList.add('hidden');
       }
@@ -1046,6 +1140,7 @@
         return;
       }
       fExp.value = KookieApp.calcExpiredDate(fTgl.value, fDurasi.value);
+      KookieApp.refreshDatePreviews(root);
     };
     const fNomHint = document.getElementById('fNomHint');
     if (isEdit || (prefill.nominal !== undefined && prefill.nominal !== '' && prefill.nominal !== null)) {
@@ -1087,7 +1182,7 @@
     fJenis.addEventListener('change', autoSuggestPrice);
     fTgl.addEventListener('change', recalculateExpired);
     fDurasi.addEventListener('change', () => { recalculateExpired(); autoSuggestPrice(); });
-    fEmail.addEventListener('input', () => { refreshGraceAndPinUI(); if (!isEdit && fKat.value.toLowerCase() === 'stock') recalculateExpired(); });
+    fEmail.addEventListener('input', () => { refreshGraceAndPinUI(); refreshWarrantyWarning(); if (!isEdit && fKat.value.toLowerCase() === 'stock') recalculateExpired(); });
     fProfile.addEventListener('input', refreshGraceAndPinUI);
     fPin.addEventListener('input', refreshGraceAndPinUI);
 
@@ -1482,6 +1577,8 @@
       }
     });
 
+    KookieApp.bindDatePreviews(root);
+    refreshWarrantyWarning();
     if (window.lucide) lucide.createIcons();
   }
 
@@ -1557,7 +1654,7 @@
       const metodeBaru = document.getElementById('lnMetode').value;
       const tglLunas = document.getElementById('lnTgl').value;
       const oldCat = String(tx.catatan || '').trim();
-      const newCat = oldCat ? `${oldCat} | Lunas ${tglLunas}` : `Lunas ${tglLunas}`;
+      const newCat = oldCat ? `${oldCat} | Lunas ${KookieApp.formatDateID(tglLunas)}` : `Lunas ${KookieApp.formatDateID(tglLunas)}`;
 
       try {
         KookieApp.state.pauseRealtime = true;
@@ -1579,6 +1676,7 @@
       }
     });
 
+    KookieApp.bindDatePreviews(root);
     if (window.lucide) lucide.createIcons();
   }
 

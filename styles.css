@@ -2665,3 +2665,116 @@ body.floral-on .topbar {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==========================================================================
+   KOOKIE STORE HUB v3.9.2 — NOTIFIKASI GLOBAL, DATE DD-MM-YYYY PREVIEW,
+   PERINGATAN YOUTUBE/CANVA & KAS PRIBADI / TITIPAN
+   ========================================================================== */
+
+.notif-trigger {
+  position: relative;
+  background: #FFFDF9;
+  border-color: var(--border-strong);
+}
+.notif-trigger.has-urgent {
+  border-color: #E5A695;
+  background: #FFF6F3;
+  color: var(--terracotta);
+}
+.notif-trigger.has-urgent svg { color: var(--terracotta); }
+.notif-dot-badge {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--terracotta);
+  color: #FFF;
+  font-size: 0.67rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.notif-dot-badge[data-tone="butter"] { background: var(--butter); color: #3D2B04; }
+.notif-dot-badge[data-tone="sage"] { background: var(--sage); color: #FFF; }
+
+.field-group label.label-with-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.date-id-preview {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--maroon);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.warranty-warn-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.warranty-warn-box.danger { background: #FFF0EC; border: 1.5px solid #E39883; color: #8F2E16; }
+.warranty-warn-box.warn { background: var(--butter-soft); border: 1.5px solid #E2BE63; color: #6B4D0B; }
+.warranty-warn-box.ok { background: var(--sage-soft); border: 1.5px solid #B7CFAF; color: #2E4823; }
+.warranty-warn-box svg { width: 17px; height: 17px; flex-shrink: 0; margin-top: 1px; }
+.input-alert-danger {
+  border-color: var(--terracotta) !important;
+  background: #FFF8F6 !important;
+  box-shadow: 0 0 0 3px rgba(194, 101, 74, 0.16);
+}
+
+.notif-radar-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: #FFF;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--butter);
+}
+.notif-radar-item.tone-terracotta { border-left-color: var(--terracotta); background: #FFF8F6; }
+.notif-radar-item.tone-maroon { border-left-color: var(--maroon); background: #FDF7F8; }
+.notif-radar-item.tone-sage { border-left-color: var(--sage); background: #F6FAF4; }
+.notif-radar-text { flex: 1; min-width: 0; }
+.notif-radar-title { font-size: 0.82rem; font-weight: 700; color: var(--text-main); line-height: 1.3; }
+.notif-radar-desc { font-size: 0.73rem; color: var(--text-muted); margin-top: 2px; line-height: 1.35; }
+
+.bill-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.bill-card {
+  background: var(--bg-cream);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bill-card.paid { background: #F4F9F2; border-color: #C3D8B9; }
+.bill-card.unpaid { background: #FFF9F3; border-color: #E7C999; }
+.bill-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+
+.tag-chip-link { border: none; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.tag-chip-link:hover { color: var(--maroon); text-decoration: underline; }
+
+@media (max-width: 720px) {
+  .bill-grid-3 { grid-template-columns: 1fr; }
+}

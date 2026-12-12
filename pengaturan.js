@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.7 — PENGATURAN, MIGRASI CSV, BACKUP FULL JSON & RESTORE AMAN
+ * KOOKIE STORE HUB v3.9.2 — PENGATURAN, MIGRASI CSV, BACKUP FULL JSON & RESTORE AMAN
  */
 
 (function () {
@@ -123,7 +123,7 @@
             </div>
             <div id="prodTagsList" class="tags-wrap">
               ${(dd.produk || []).map(p => `
-                <span class="tag-chip">${esc(p)} <button type="button" data-del-prod="${esc(p)}" title="Hapus">&times;</button></span>
+                <span class="tag-chip"><button type="button" class="tag-chip-link" data-jump-prod="${esc(p)}" title="Lihat semua transaksi ${esc(p)}">${esc(p)}</button> <button type="button" data-del-prod="${esc(p)}" title="Hapus">&times;</button></span>
               `).join('')}
             </div>
           </div>
@@ -308,13 +308,19 @@
       }
     });
 
-    // Tambah / Hapus Produk
+    // Tambah / Hapus Produk (anti-dobel kapital)
     const handleAddProduk = async () => {
       const inp = document.getElementById('inpNewProduk');
       const val = inp ? inp.value.trim() : '';
       if (!val) return;
       const nextDd = JSON.parse(JSON.stringify(KookieApp.store.pengaturan.dropdowns));
-      if (!nextDd.produk.includes(val)) nextDd.produk.push(val);
+      const exists = (nextDd.produk || []).some(p => String(p || '').trim().toLowerCase() === val.toLowerCase());
+      if (exists) {
+        KookieApp.showToast(`Produk "${val}" sudah ada di Master Produk.`);
+        if (inp) inp.value = '';
+        return;
+      }
+      nextDd.produk.push(val);
       await saveDropdowns(nextDd);
     };
     document.getElementById('btnAddProduk').addEventListener('click', handleAddProduk);
@@ -326,6 +332,11 @@
     });
 
     document.getElementById('prodTagsList').addEventListener('click', async (e) => {
+      const jumpBtn = e.target.closest('button[data-jump-prod]');
+      if (jumpBtn) {
+        window.KookieTx && window.KookieTx.openFiltered({ produk: jumpBtn.dataset.jumpProd });
+        return;
+      }
       const btn = e.target.closest('button[data-del-prod]');
       if (!btn) return;
       const target = btn.dataset.delProd;
@@ -359,7 +370,7 @@
 
     document.getElementById('btnBackupAllJson').addEventListener('click', () => {
       KookieApp.downloadJson(`KookieStore_FullBackup_${KookieApp.todayISO()}.json`, {
-        version: '3.7',
+        version: '3.9.2',
         exportedAt: new Date().toISOString(),
         transaksi: KookieApp.store.transaksi,
         db_kontak: KookieApp.store.kontak,
@@ -554,7 +565,7 @@
       let arus = String(r[13] || '').trim();
       if (arus.toLowerCase() === 'masuk') arus = 'Masuk';
       else if (arus.toLowerCase() === 'keluar') arus = 'Keluar';
-      else arus = (katLow === 'order' || katLow === 'renewal' || katLow === 'jualan ibu intan') ? 'Masuk' : 'Keluar';
+      else arus = (katLow === 'order' || katLow === 'renewal' || katLow === 'jualan ibu intan' || katLow === 'refund supplier' || katLow === 'titipan bca') ? 'Masuk' : 'Keluar';
 
       let metode = String(r[14] || '').trim() || (katLow.includes('ibu') ? 'BSI Intan' : 'Bank Jago');
       const mLow = metode.toLowerCase();
