@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.2 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v3.9.3 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -71,6 +71,7 @@ const DEFAULT_SETTINGS = {
       'Jago - Kantong Kookies Store',
       'Jago - Kantong Tabungan',
       'Piutang (Belum Bayar)',
+      'Arsip Lama (Non-Kas)',
       'QRIS Nasi Kuning (Transit)',
       'BSI Intan',
       'Tunai Ibu',
@@ -251,6 +252,7 @@ window.KookieApp = {
             ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Kookies Store');
             ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Tabungan');
             ensureIn(merged.dropdowns.metode_bayar, 'Piutang (Belum Bayar)');
+            ensureIn(merged.dropdowns.metode_bayar, 'Arsip Lama (Non-Kas)');
             ensureIn(merged.dropdowns.metode_bayar, 'Seabank Intan');
             ensureIn(merged.dropdowns.metode_bayar, 'Tabungan Lebaran (BPR)');
             ensureIn(merged.dropdowns.metode_bayar, 'Bank BPR');
@@ -407,6 +409,11 @@ window.KookieApp = {
   isPiutangMethod(metode) {
     const low = String(metode || '').toLowerCase();
     return low.includes('piutang') || low.includes('belum bayar');
+  },
+
+  isArchiveMethod(metode) {
+    const low = String(metode || '').toLowerCase();
+    return low.includes('arsip lama') || low.includes('non-kas') || low.includes('non kas');
   },
 
   extractRefCodes(catatan) {
@@ -567,9 +574,12 @@ window.KookieApp = {
       const arusLow = String(t.arus_kas || '').toLowerCase();
       const nom = Number(t.nominal) || 0;
       const isPiutang = this.isPiutangMethod(t.metode_bayar);
+      const isArchive = this.isArchiveMethod(t.metode_bayar);
 
-      // 1. Piutang (Belum Bayar) dipisahkan dari rekening kas agar saldo bank tetap 100% cocok m-banking
-      if (isPiutang) {
+      // 1. Piutang & Arsip Lama (Non-Kas) dipisahkan dari rekening kas agar saldo bank tetap 100% cocok m-banking
+      if (isArchive) {
+        // Sengaja tidak mengubah saldo rekening maupun piutang (untuk input akun aktif masa lalu)
+      } else if (isPiutang) {
         if (arusLow === 'masuk') {
           piutangTotal += nom;
           if (inPeriod) piutangPeriode += nom;
@@ -1360,6 +1370,83 @@ window.KookieApp = {
     });
   },
 
+  nudgeModal(backdropId) {
+    const bd = typeof backdropId === 'string' ? document.getElementById(backdropId) : backdropId;
+    if (!bd) return;
+    const card = bd.querySelector('.modal-card');
+    if (card) {
+      card.classList.remove('modal-nudge');
+      void card.offsetWidth;
+      card.classList.add('modal-nudge');
+      clearTimeout(card._nudgeTmr);
+      card._nudgeTmr = setTimeout(() => card.classList.remove('modal-nudge'), 380);
+    }
+    const now = Date.now();
+    if (!this._lastNudgeToast || now - this._lastNudgeToast > 3500) {
+      this._lastNudgeToast = now;
+      this.showToast('Klik tombol Batal atau × untuk menutup form (mencegah data hilang).', { duration: 2200 });
+    }
+  },
+
+  enhanceTableScrolls(scopeEl) {
+    const scope = scopeEl || document.querySelector('.content-area') || document;
+    if (!scope) return;
+    const wraps = scope.querySelectorAll('.table-scroll');
+    wraps.forEach(wrap => {
+      let topBar = wrap.previousElementSibling;
+      if (!topBar || !topBar.classList.contains('table-top-scroll')) {
+        topBar = document.createElement('div');
+        topBar.className = 'table-top-scroll';
+        topBar.setAttribute('aria-label', 'Geser tabel ke kanan/kiri');
+        const inner = document.createElement('div');
+        inner.className = 'table-top-scroll-inner';
+        topBar.appendChild(inner);
+        wrap.parentNode.insertBefore(topBar, wrap);
+
+        let syncing = false;
+        topBar.addEventListener('scroll', () => {
+          if (syncing) return;
+          syncing = true;
+          wrap.scrollLeft = topBar.scrollLeft;
+          requestAnimationFrame(() => { syncing = false; });
+        });
+        wrap.addEventListener('scroll', () => {
+          if (syncing) return;
+          syncing = true;
+          topBar.scrollLeft = wrap.scrollLeft;
+          requestAnimationFrame(() => { syncing = false; });
+        });
+      }
+
+      if (!wrap.dataset.shiftWheelBound) {
+        wrap.dataset.shiftWheelBound = '1';
+        wrap.addEventListener('wheel', (e) => {
+          if (e.shiftKey && Math.abs(e.deltaY) > 0 && wrap.scrollWidth > wrap.clientWidth + 2) {
+            e.preventDefault();
+            wrap.scrollLeft += e.deltaY;
+          }
+        }, { passive: false });
+      }
+
+      const inner = topBar.firstElementChild;
+      const overflow = wrap.scrollWidth > wrap.clientWidth + 4;
+      if (overflow) {
+        inner.style.width = wrap.scrollWidth + 'px';
+        topBar.style.display = 'block';
+        topBar.scrollLeft = wrap.scrollLeft;
+      } else {
+        topBar.style.display = 'none';
+      }
+    });
+  },
+
+  scheduleTableScrollSync() {
+    clearTimeout(this._tableScrollTmr);
+    this._tableScrollTmr = setTimeout(() => {
+      this.enhanceTableScrolls();
+    }, 60);
+  },
+
   cleanPhone(val) {
     let s = String(val || '').replace(/[^\d]/g, '');
     if (!s) return '';
@@ -1699,6 +1786,7 @@ window.KookieApp = {
   renderActiveTab() {
     const fn = this.modules[this.state.activeTab];
     if (typeof fn === 'function') fn();
+    this.scheduleTableScrollSync();
   },
 
   async logout(reason) {
@@ -2081,6 +2169,14 @@ function bindCoreEvents() {
   window.addEventListener('offline', () => {
     KookieApp.setSyncBadge('offline', 'Offline');
   });
+
+  // Auto-sinkron Sticky Top Scrollbar untuk semua tabel lebar saat sub-tab/filter berubah atau layar di-resize
+  window.addEventListener('resize', () => KookieApp.scheduleTableScrollSync());
+  const contentAreaEl = document.querySelector('.content-area');
+  if (contentAreaEl && window.MutationObserver) {
+    const mo = new MutationObserver(() => KookieApp.scheduleTableScrollSync());
+    mo.observe(contentAreaEl, { childList: true, subtree: true });
+  }
 }
 
 async function bootstrapSupabaseSession() {

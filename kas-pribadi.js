@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.2 — MANAJEMEN KAS PRIBADI, GAJI, USAHA LAIN & TITIPAN BCA
+ * KOOKIE STORE HUB v3.9.3 — MANAJEMEN KAS PRIBADI, GAJI, USAHA LAIN & TITIPAN BCA
  * Terpisah total dari Omzet/Laba Kookie Store dan Hak Bersih Kuliner Ibu Intan.
  */
 
@@ -89,7 +89,7 @@
 
     const qSearch = String(pribadiState.search || '').trim().toLowerCase();
     const mutasiList = (KookieApp.store.transaksi || []).filter(t => {
-      if (KookieApp.isPiutangMethod(t.metode_bayar)) return false;
+      if (KookieApp.isPiutangMethod(t.metode_bayar) || KookieApp.isArchiveMethod(t.metode_bayar)) return false;
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
       const rekLow = String(t.metode_bayar || '').trim().toLowerCase();
       if (!rekLow || rekLow === '-') return false;
@@ -597,7 +597,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseGaji').addEventListener('click', close);
     document.getElementById('btnCancelGaji').addEventListener('click', close);
-    document.getElementById('gajiBackdrop').addEventListener('click', (e) => { if (e.target.id === 'gajiBackdrop') close(); });
+    document.getElementById('gajiBackdrop').addEventListener('click', (e) => { if (e.target.id === 'gajiBackdrop') KookieApp.nudgeModal('gajiBackdrop'); });
 
     const inpNet = document.getElementById('gjNet');
     const inpBunga = document.getElementById('gjBunga');
@@ -761,7 +761,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseTrfPrb').addEventListener('click', close);
     document.getElementById('btnCancelTrfPrb').addEventListener('click', close);
-    document.getElementById('trfPrbBackdrop').addEventListener('click', (e) => { if (e.target.id === 'trfPrbBackdrop') close(); });
+    document.getElementById('trfPrbBackdrop').addEventListener('click', (e) => { if (e.target.id === 'trfPrbBackdrop') KookieApp.nudgeModal('trfPrbBackdrop'); });
 
     document.getElementById('formTrfPrb').addEventListener('submit', async (e) => {
       e.preventDefault();

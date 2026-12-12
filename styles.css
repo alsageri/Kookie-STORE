@@ -2778,3 +2778,93 @@ body.floral-on .topbar {
 @media (max-width: 720px) {
   .bill-grid-3 { grid-template-columns: 1fr; }
 }
+
+
+/* ==========================================================================
+   KOOKIE STORE HUB v3.9.3 — STICKY TOP HORIZONTAL SCROLLBAR, MODAL NUDGE
+   & MULTI-FILTER BAR TRANSAKSI
+   ========================================================================== */
+
+/* Sticky Top Horizontal Scrollbar (tidak perlu scroll ke bawah untuk geser ke kanan) */
+.table-top-scroll {
+  display: none;
+  position: sticky;
+  top: 56px;
+  z-index: 12;
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 15px;
+  margin-bottom: 4px;
+  background: rgba(251, 247, 240, 0.94);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+}
+.table-top-scroll-inner {
+  height: 1px;
+}
+.table-top-scroll::-webkit-scrollbar,
+.table-scroll::-webkit-scrollbar {
+  height: 10px;
+}
+.table-top-scroll::-webkit-scrollbar-track,
+.table-scroll::-webkit-scrollbar-track {
+  background: var(--bg-soft);
+  border-radius: 999px;
+}
+.table-top-scroll::-webkit-scrollbar-thumb,
+.table-scroll::-webkit-scrollbar-thumb {
+  background: #C5AE9D;
+  border-radius: 999px;
+  border: 2px solid var(--bg-soft);
+}
+.table-top-scroll::-webkit-scrollbar-thumb:hover,
+.table-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--maroon);
+}
+
+/* Modal Nudge Feedback (ketika klik di luar form pengisian) */
+.modal-card.modal-nudge {
+  animation: kookieModalNudge 0.34s ease;
+  box-shadow: 0 0 0 3px rgba(110, 53, 59, 0.22), var(--shadow-lg);
+}
+@keyframes kookieModalNudge {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.012); }
+  60% { transform: scale(0.994); }
+}
+
+/* Buku Transaksi Quick Filter Pills & Summary Strip */
+.tx-quick-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px dashed var(--border);
+}
+.tx-qkat-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.tx-summary-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 7px 11px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 960px) {
+  .table-top-scroll {
+    top: 52px;
+  }
+}

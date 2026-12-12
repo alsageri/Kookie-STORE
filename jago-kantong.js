@@ -80,7 +80,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseTb').addEventListener('click', close);
     document.getElementById('btnCancelTb').addEventListener('click', close);
-    document.getElementById('tbBackdrop').addEventListener('click', (e) => { if (e.target.id === 'tbBackdrop') close(); });
+    document.getElementById('tbBackdrop').addEventListener('click', (e) => { if (e.target.id === 'tbBackdrop') KookieApp.nudgeModal('tbBackdrop'); });
 
     const inpModal = document.getElementById('tbModal');
     const inpTab = document.getElementById('tbTabungan');
@@ -240,7 +240,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnClosePj').addEventListener('click', close);
     document.getElementById('btnCancelPj').addEventListener('click', close);
-    document.getElementById('pjBackdrop').addEventListener('click', (e) => { if (e.target.id === 'pjBackdrop') close(); });
+    document.getElementById('pjBackdrop').addEventListener('click', (e) => { if (e.target.id === 'pjBackdrop') KookieApp.nudgeModal('pjBackdrop'); });
 
     document.getElementById('formPindahJago').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -341,7 +341,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseSaj').addEventListener('click', close);
     document.getElementById('btnCancelSaj').addEventListener('click', close);
-    document.getElementById('sajBackdrop').addEventListener('click', (e) => { if (e.target.id === 'sajBackdrop') close(); });
+    document.getElementById('sajBackdrop').addEventListener('click', (e) => { if (e.target.id === 'sajBackdrop') KookieApp.nudgeModal('sajBackdrop'); });
 
     document.getElementById('formSaj').addEventListener('submit', async (e) => {
       e.preventDefault();

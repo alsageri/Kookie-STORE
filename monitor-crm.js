@@ -1591,7 +1591,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseQp').addEventListener('click', close);
     document.getElementById('btnCancelQp').addEventListener('click', close);
-    document.getElementById('qpBackdrop').addEventListener('click', (e) => { if (e.target.id === 'qpBackdrop') close(); });
+    document.getElementById('qpBackdrop').addEventListener('click', (e) => { if (e.target.id === 'qpBackdrop') KookieApp.nudgeModal('qpBackdrop'); });
 
     const inpPin = document.getElementById('qpNewPin');
     document.getElementById('btnRandPin').addEventListener('click', () => {
@@ -1754,7 +1754,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseMl').addEventListener('click', close);
     document.getElementById('btnCancelMl').addEventListener('click', close);
-    document.getElementById('mlBackdrop').addEventListener('click', (e) => { if (e.target.id === 'mlBackdrop') close(); });
+    document.getElementById('mlBackdrop').addEventListener('click', (e) => { if (e.target.id === 'mlBackdrop') KookieApp.nudgeModal('mlBackdrop'); });
 
     document.getElementById('formMasterLain').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1900,7 +1900,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseNf').addEventListener('click', close);
     document.getElementById('btnCancelNf').addEventListener('click', close);
-    document.getElementById('nfBackdrop').addEventListener('click', (e) => { if (e.target.id === 'nfBackdrop') close(); });
+    document.getElementById('nfBackdrop').addEventListener('click', (e) => { if (e.target.id === 'nfBackdrop') KookieApp.nudgeModal('nfBackdrop'); });
 
     document.getElementById('formMasterNf').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -2238,7 +2238,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseKn').addEventListener('click', close);
     document.getElementById('btnCancelKn').addEventListener('click', close);
-    document.getElementById('knBackdrop').addEventListener('click', (e) => { if (e.target.id === 'knBackdrop') close(); });
+    document.getElementById('knBackdrop').addEventListener('click', (e) => { if (e.target.id === 'knBackdrop') KookieApp.nudgeModal('knBackdrop'); });
 
     document.getElementById('formKontak').addEventListener('submit', async (e) => {
       e.preventDefault();

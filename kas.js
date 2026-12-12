@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.2 — MANAJEMEN KAS TERPISAH (KOOKIE STORE & KAS IBU + DD-MM-YYYY) & TERPADU (SORTABLE + CROSS-LINKED):
+ * KOOKIE STORE HUB v3.9.3 — MANAJEMEN KAS TERPISAH (KOOKIE STORE & KAS IBU + DD-MM-YYYY) & TERPADU (SORTABLE + CROSS-LINKED):
  * 1. Kas Kookie Store (3 Kantong Bank Jago terpadu + QRIS Kookies Store Transit + BCA/BSI Geri/Seabank)
  * 2. Kas Ibu / Nasi Kuning (BSI Intan + QRIS Nasi Kuning Transit + Tunai Ibu + Pindah Dana BSI Intan -> Bank Jago 1-Klik)
  * Dilengkapi Modal Cairkan QRIS (Settlement), Filter Anti-Piutang, Pencarian Anti-Blur, dan Pagination Mutasi.
@@ -107,7 +107,7 @@
     const qSearch = String(kookieState.search || '').trim().toLowerCase();
     const kookieTxs = (KookieApp.store.transaksi || []).filter(t => {
       if (!KookieApp.isKookieAccount(t.metode_bayar)) return false;
-      if (KookieApp.isPiutangMethod(t.metode_bayar)) return false;
+      if (KookieApp.isPiutangMethod(t.metode_bayar) || KookieApp.isArchiveMethod(t.metode_bayar)) return false;
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
       if (!kookieState.showNonBisnis && (katLow === 'arus luar bisnis' || katLow === 'titipan bca')) return false;
       const tgl = String(t.tanggal || '');
@@ -492,7 +492,7 @@
 
     const qSearch = String(ibuState.search || '').trim().toLowerCase();
     const ibuTxs = (KookieApp.store.transaksi || []).filter(t => {
-      if (KookieApp.isPiutangMethod(t.metode_bayar)) return false;
+      if (KookieApp.isPiutangMethod(t.metode_bayar) || KookieApp.isArchiveMethod(t.metode_bayar)) return false;
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
       if (!ibuState.showNonBisnis && (katLow === 'arus luar bisnis' || katLow === 'titipan bca')) return false;
       const isIbuTx = katLow.includes('ibu') || KookieApp.isIbuAccount(t.metode_bayar);
@@ -923,7 +923,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseTrfBsi').addEventListener('click', close);
     document.getElementById('btnCancelTrfBsi').addEventListener('click', close);
-    document.getElementById('trfBsiBackdrop').addEventListener('click', (e) => { if (e.target.id === 'trfBsiBackdrop') close(); });
+    document.getElementById('trfBsiBackdrop').addEventListener('click', (e) => { if (e.target.id === 'trfBsiBackdrop') KookieApp.nudgeModal('trfBsiBackdrop'); });
 
     document.getElementById('formTrfBsiJago').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1069,7 +1069,7 @@
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseSettle').addEventListener('click', close);
     document.getElementById('btnCancelSettle').addEventListener('click', close);
-    document.getElementById('settleBackdrop').addEventListener('click', (e) => { if (e.target.id === 'settleBackdrop') close(); });
+    document.getElementById('settleBackdrop').addEventListener('click', (e) => { if (e.target.id === 'settleBackdrop') KookieApp.nudgeModal('settleBackdrop'); });
 
     const inpBruto = document.getElementById('stBruto');
     const inpBersih = document.getElementById('stBersih');
