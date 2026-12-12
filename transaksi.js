@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.7 — BUKU TRANSAKSI & FORM INPUT CERDAS
+ * KOOKIE STORE HUB v3.8 — BUKU TRANSAKSI, VISUAL SLOT PICKER 1A & ALUR JEJAK
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -13,6 +13,7 @@
   ];
 
   const txState = {
+    viewMode: 'table', // 'table' | 'alur'
     tahun: 'ALL',
     bulan: 'ALL',
     kategori: 'ALL',
@@ -108,21 +109,37 @@
     const bulanOpts = `<option value="ALL" ${txState.bulan === 'ALL' ? 'selected' : ''}>Semua Bulan</option>` +
       NAMA_BULAN.slice(1).map((n, i) => `<option value="${i + 1}" ${Number(txState.bulan) === i + 1 ? 'selected' : ''}>${n}</option>`).join('');
 
+    const isAlur = txState.viewMode === 'alur';
     container.innerHTML = `
       <div class="section-bar">
         <div>
-          <div class="dash-greeting">Buku Transaksi</div>
-          <p class="dash-meta">Menampilkan ${filtered.length.toLocaleString('id-ID')} dari ${(KookieApp.store.transaksi || []).length.toLocaleString('id-ID')} transaksi (0ms filter instan)</p>
+          <div class="dash-greeting">${isAlur ? 'Alur &amp; Jejak Pelanggan' : 'Buku Transaksi'}</div>
+          <p class="dash-meta">${isAlur
+            ? 'Rangkaian terhubung Order &rarr; Stock &rarr; Replace &rarr; Renewal &rarr; Refund'
+            : `Menampilkan ${filtered.length.toLocaleString('id-ID')} dari ${(KookieApp.store.transaksi || []).length.toLocaleString('id-ID')} transaksi &bull; Klik baris untuk lihat Rundown Alur`}</p>
         </div>
         <div class="controls-row">
-          <button type="button" id="btnTxExport" class="btn-pill">
-            <i data-lucide="download"></i><span>Ekspor CSV</span>
-          </button>
+          <div class="view-switcher" role="group" aria-label="Mode Buku Transaksi">
+            <button type="button" class="vs-btn ${!isAlur ? 'active' : ''}" data-tx-view="table">
+              <i data-lucide="receipt-text"></i><span>Daftar Transaksi</span>
+            </button>
+            <button type="button" class="vs-btn ${isAlur ? 'active' : ''}" data-tx-view="alur">
+              <i data-lucide="git-branch"></i><span>Alur &amp; Jejak</span>
+            </button>
+          </div>
+          ${!isAlur ? `
+            <button type="button" id="btnTxExport" class="btn-pill">
+              <i data-lucide="download"></i><span>Ekspor CSV</span>
+            </button>
+          ` : ''}
           <button type="button" id="btnTxAdd" class="btn-primary sm">
             <i data-lucide="plus"></i><span>Tambah Transaksi</span>
           </button>
         </div>
       </div>
+
+      ${isAlur ? '<div id="txAlurHost"></div>' : ''}
+      ${isAlur ? '' : `
 
       ${(() => {
         const unpaidList = (KookieApp.store.transaksi || []).filter(t => KookieApp.isPiutangMethod(t.metode_bayar));
@@ -191,7 +208,7 @@
                   : '';
 
                 return `
-                  <tr style="${isPiutang ? 'background:#FFF7F4;' : ''}">
+                  <tr class="tx-clickable" data-tx-open="${t.id}" title="Klik baris untuk lihat Rundown Alur" style="${isPiutang ? 'background:#FFF7F4;' : ''}">
                     <td>
                       <div class="font-bold">${esc(t.kode)}</div>
                       <div class="muted" style="font-size:0.72rem;">${esc(t.tanggal)}</div>
@@ -212,6 +229,7 @@
                     </td>
                     <td class="num" style="white-space:nowrap;">
                       ${isPiutang ? `<button type="button" class="btn-chip sage" data-tx-act="lunasi" data-id="${t.id}" title="Tandai Sudah Bayar / Lunas"><i data-lucide="check-circle-2"></i> Lunasi</button>` : ''}
+                      <button type="button" class="btn-chip" data-tx-act="alur" data-id="${t.id}" title="Lihat Rundown Alur"><i data-lucide="git-branch"></i></button>
                       ${isSub ? `<button type="button" class="btn-chip sage" data-tx-act="wa" data-id="${t.id}" title="Salin Format WA"><i data-lucide="copy"></i></button>` : ''}
                       <button type="button" class="btn-chip" data-tx-act="edit" data-id="${t.id}" title="Edit"><i data-lucide="pencil"></i></button>
                       <button type="button" class="btn-chip terracotta" data-tx-act="del" data-id="${t.id}" title="Hapus"><i data-lucide="trash-2"></i></button>
@@ -230,11 +248,31 @@
             <button type="button" class="btn-pill" id="txNext" ${txState.page >= totalPages ? 'disabled' : ''}>Berikutnya &rarr;</button>
           </div>
         </div>
-      </div>
+      </div>`}
     `;
 
     // Bind events
+    document.querySelectorAll('#view-transaksi [data-tx-view]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        txState.viewMode = btn.dataset.txView;
+        renderTransaksi();
+      });
+    });
+
     document.getElementById('btnTxAdd').addEventListener('click', () => openTxModal(null, {}));
+
+    if (isAlur) {
+      const host = document.getElementById('txAlurHost');
+      if (host && window.KookieFlow) {
+        window.KookieFlow.renderAlurListInto(host, () => {
+          txState.viewMode = 'table';
+          renderTransaksi();
+        });
+      }
+      if (window.lucide) lucide.createIcons();
+      return;
+    }
+
     document.getElementById('btnTxExport').addEventListener('click', () => {
       KookieApp.downloadCsv(
         `Transaksi_KookieStore_${KookieApp.todayISO()}.csv`,
@@ -273,16 +311,24 @@
 
     document.getElementById('txTableBody').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-tx-act]');
-      if (!btn) return;
-      const id = Number(btn.dataset.id);
-      const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === id);
-      if (!tx) return;
+      if (btn) {
+        const id = Number(btn.dataset.id);
+        const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === id);
+        if (!tx) return;
 
-      const act = btn.dataset.txAct;
-      if (act === 'lunasi') openLunasiPiutangModal(tx);
-      else if (act === 'wa') copyFormatWA(tx);
-      else if (act === 'edit') openTxModal(tx, {});
-      else if (act === 'del') deleteTx(tx);
+        const act = btn.dataset.txAct;
+        if (act === 'alur') window.KookieFlow && window.KookieFlow.openRundownDrawer(tx);
+        else if (act === 'lunasi') openLunasiPiutangModal(tx);
+        else if (act === 'wa') copyFormatWA(tx);
+        else if (act === 'edit') openTxModal(tx, {});
+        else if (act === 'del') deleteTx(tx);
+        return;
+      }
+
+      const tr = e.target.closest('tr[data-tx-open]');
+      if (tr && window.KookieFlow) {
+        window.KookieFlow.openRundownDrawer(Number(tr.dataset.txOpen));
+      }
     });
 
     const btnPiutang = document.getElementById('btnFilterPiutang');
@@ -408,6 +454,90 @@
     return options;
   }
 
+  function getNetflixAccountsForPicker() {
+    const masters = (KookieApp.store.masterNetflix || []).filter(m => m.status_induk !== 'Nonaktif');
+    const activeSlots = KookieApp.getLatestAccountSlots().filter(
+      s => s.status !== 'Kedaluwarsa' && String(s.nama_produk || '').toUpperCase() === 'NETFLIX'
+    );
+    const allTxs = KookieApp.store.transaksi || [];
+    const metaMap = KookieApp.store.masterMeta || {};
+
+    const accounts = masters.map((m, mIdx) => {
+      const ek = String(m.email_akun || '').trim().toLowerCase();
+      const emailUsers = activeSlots.filter(s => String(s.email_akun || '').trim().toLowerCase() === ek);
+      const hasPrivate = emailUsers.some(s => String(s.jenis_akun || '').toLowerCase() === 'private');
+      const soonCount = emailUsers.filter(s => s.status === 'Akan Kedaluwarsa').length;
+      const bebanEfektif = Math.max(0, emailUsers.length - soonCount);
+      const maxCap = hasPrivate ? 6 : 10;
+      const isOverCap = bebanEfektif >= maxCap;
+
+      const modal = Number(m.modal_siklus) || 186000;
+      let omzetSiklus = 0;
+      allTxs.forEach(t => {
+        if (String(t.email_akun || '').trim().toLowerCase() !== ek) return;
+        if (m.tgl_mulai_siklus && String(t.tanggal || '') < String(m.tgl_mulai_siklus)) return;
+        const k = String(t.kategori_transaksi || '').toLowerCase();
+        const nom = Number(t.nominal) || 0;
+        if (k === 'order' || k === 'renewal') omzetSiklus += nom;
+        else if (k === 'refund customer') omzetSiklus -= nom;
+      });
+
+      const bepPct = modal > 0 ? Math.round((omzetSiklus / modal) * 100) : 100;
+      const isBep = omzetSiklus >= modal;
+      const kurangBep = Math.max(0, modal - omzetSiklus);
+      const caraBayar = String((metaMap[ek] && metaMap[ek].cara_bayar) || m.catatan || '').trim();
+
+      const profiles = [];
+      let emptyCount = 0;
+      for (let i = 1; i <= 5; i++) {
+        const pName = String(m['profil_' + i] || `Profil ${i}`).trim();
+        const pPin = String(m['pin_' + i] || '-').trim();
+        const profUsers = emailUsers.filter(s => String(s.profile || '').trim().toLowerCase() === pName.toLowerCase());
+        const cnt = profUsers.length;
+        const isPrivateLocked = profUsers.some(u => String(u.jenis_akun || '').toLowerCase() === 'private');
+        if (cnt === 0) emptyCount++;
+        profiles.push({
+          idx: i,
+          name: pName,
+          pin: pPin,
+          count: cnt,
+          users: profUsers.map(u => u.nama_pihak || '-'),
+          isPrivateLocked,
+          isEmpty: cnt === 0
+        });
+      }
+
+      return {
+        id: m.id,
+        email: m.email_akun,
+        ek,
+        colorIdx: (mIdx % 6) + 1,
+        activeCount: emailUsers.length,
+        bebanEfektif,
+        maxCap,
+        hasPrivate,
+        isOverCap,
+        modal,
+        omzetSiklus,
+        bepPct,
+        isBep,
+        kurangBep,
+        caraBayar,
+        emptyCount,
+        profiles
+      };
+    });
+
+    // Prioritas cerdas: belum penuh -> ada slot kosong -> belum BEP -> beban paling ringan
+    accounts.sort((a, b) => {
+      if (a.isOverCap !== b.isOverCap) return a.isOverCap ? 1 : -1;
+      if ((a.emptyCount > 0) !== (b.emptyCount > 0)) return a.emptyCount > 0 ? -1 : 1;
+      if (a.isBep !== b.isBep) return a.isBep ? 1 : -1;
+      return a.bebanEfektif - b.bebanEfektif;
+    });
+    return accounts;
+  }
+
   function getOwnedOtherSuggestions(produk) {
     const prodUp = String(produk || '').trim().toUpperCase();
     if (!prodUp || prodUp === 'NETFLIX') return [];
@@ -469,7 +599,7 @@
       return list.map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
     };
 
-    const nfSuggestions = getNetflixSlotSuggestions();
+    const nfAccounts = getNetflixAccountsForPicker();
 
     const root = document.getElementById('modalRoot');
     root.innerHTML = `
@@ -528,11 +658,42 @@
               </div>
             </div>
 
-            <!-- Pemilih Slot Master Netflix / Akun Sendiri (Vidio, WeTV, Maxstream, Vision+) -->
+            <!-- PILIHAN 1A: VISUAL SLOT PICKER NETFLIX (GRID 2 TAHAP) -->
+            <div id="blkNetflixVisualPicker" class="nf-vpicker hidden">
+              <div class="nf-vp-head">
+                <div class="nf-vp-title">
+                  <i data-lucide="sparkles"></i>
+                  <span>Isi Cepat Slot Netflix (2 Langkah)</span>
+                </div>
+                <div class="nf-vp-filters" id="nfVpFilters">
+                  <button type="button" class="vp-fbtn active" data-vp-f="ALL">Semua</button>
+                  <button type="button" class="vp-fbtn" data-vp-f="EMPTY">Ada Kosong</button>
+                  <button type="button" class="vp-fbtn" data-vp-f="BEP">Belum BEP</button>
+                  <button type="button" class="vp-fbtn" data-vp-f="NONPRIV">Bukan Private</button>
+                </div>
+              </div>
+
+              <div class="nf-vp-step-label">
+                <span class="vp-step-badge">1</span>
+                <span>Pilih Akun Induk (geser/klik kartu):</span>
+                <input id="nfVpSearch" type="text" class="vp-mini-search" placeholder="Cari email/profil..." />
+              </div>
+              <div class="nf-vp-accounts" id="nfVpAccounts"></div>
+
+              <div class="nf-vp-step-label" id="nfVpStep2Head" style="margin-top:9px;">
+                <span class="vp-step-badge">2</span>
+                <span id="nfVpStep2Title">Pilih Profil &amp; PIN:</span>
+              </div>
+              <div class="nf-vp-profiles" id="nfVpProfiles"></div>
+
+              <div class="nf-vp-selected hidden" id="nfVpSelectedBar"></div>
+            </div>
+
+            <!-- Pemilih Akun Sendiri (Vidio, WeTV, Maxstream, Vision+) -->
             <div id="blkSlotPicker" class="field-group hidden" style="margin-bottom:10px;">
-              <label for="fSlotPicker" id="lblSlotPicker">Isi Cepat dari Slot Master Netflix (Slot Kosong di Atas)</label>
+              <label for="fSlotPicker" id="lblSlotPicker">Isi Cepat dari Akun Sendiri</label>
               <select id="fSlotPicker">
-                <option value="">-- Pilih slot (opsional) --</option>
+                <option value="">-- Pilih akun sendiri (opsional) --</option>
               </select>
             </div>
 
@@ -717,18 +878,20 @@
         blkAkun.classList.remove('hidden');
         wrapExpired.classList.remove('hidden');
 
-        if (isNetflix && nfSuggestions.length > 0) {
-          blkSlotPicker.classList.remove('hidden');
-          lblSlotPicker.textContent = 'Isi Cepat dari Slot Master Netflix (Prioritas: Kosong • Belum BEP • Aman Private)';
-          fSlotPicker.innerHTML = `<option value="">-- Pilih slot dari Master Netflix (opsional) --</option>` +
-            nfSuggestions.map((s, idx) => `<option value="nf:${idx}">${esc(s.label)}</option>`).join('');
+        const blkNfVp = document.getElementById('blkNetflixVisualPicker');
+        if (isNetflix && nfAccounts.length > 0) {
+          blkNfVp.classList.remove('hidden');
+          blkSlotPicker.classList.add('hidden');
+          renderVisualSlotPicker();
         } else if (!isNetflix && otherSuggs.length > 0) {
+          blkNfVp.classList.add('hidden');
           blkSlotPicker.classList.remove('hidden');
           lblSlotPicker.textContent = `Isi Cepat dari Akun Sendiri (${prodUpper})`;
           fSlotPicker.innerHTML = `<option value="">-- Pilih akun sendiri ${esc(prodUpper)} (opsional) --</option>` +
             otherSuggs.map((s, idx) => `<option value="oth:${idx}">${esc(s.label)}</option>`).join('');
           fSlotPicker._otherSuggs = otherSuggs;
         } else {
+          blkNfVp.classList.add('hidden');
           blkSlotPicker.classList.add('hidden');
         }
 
@@ -744,6 +907,7 @@
         blkProduk.classList.remove('hidden');
         wrapJenis.classList.add('hidden');
         wrapDurasi.classList.remove('hidden');
+        document.getElementById('blkNetflixVisualPicker').classList.add('hidden');
         blkSlotPicker.classList.add('hidden');
         blkAkun.classList.remove('hidden');
         blkProfilPin.classList.add('hidden');
@@ -760,6 +924,7 @@
         blkProduk.classList.remove('hidden');
         wrapJenis.classList.add('hidden');
         wrapDurasi.classList.add('hidden');
+        document.getElementById('blkNetflixVisualPicker').classList.add('hidden');
         blkSlotPicker.classList.add('hidden');
         blkAkun.classList.remove('hidden');
         blkProfilPin.classList.add('hidden');
@@ -770,12 +935,14 @@
           : `<strong>Mode Refund Supplier:</strong> Arus kas <b>Masuk</b>, otomatis <b>mengurangi Modal Stok</b> produk terkait di Dashboard.`;
       } else if (isIbu) {
         blkProduk.classList.add('hidden');
+        document.getElementById('blkNetflixVisualPicker').classList.add('hidden');
         blkSlotPicker.classList.add('hidden');
         blkAkun.classList.add('hidden');
         wrapExpired.classList.add('hidden');
         banner.innerHTML = `<strong>Mode Kuliner Ibu Intan (Nasi Kuning):</strong> Kolom akun digital disembunyikan. Masuk default ke <b>QRIS Nasi Kuning (Transit)</b>, keluar ke <b>BSI Intan</b>.`;
       } else {
         blkProduk.classList.add('hidden');
+        document.getElementById('blkNetflixVisualPicker').classList.add('hidden');
         blkSlotPicker.classList.add('hidden');
         blkAkun.classList.add('hidden');
         wrapExpired.classList.add('hidden');
@@ -921,19 +1088,171 @@
     fProfile.addEventListener('input', refreshGraceAndPinUI);
     fPin.addEventListener('input', refreshGraceAndPinUI);
 
-    // Pemilih Slot Master Netflix / Akun Sendiri
+    // ---- PILIHAN 1A: CONTROLLER VISUAL SLOT PICKER NETFLIX (GRID 2 TAHAP) ----
+    const vpState = {
+      filter: 'ALL',
+      search: '',
+      selectedEmail: (fEmail.value || '').trim().toLowerCase() || (nfAccounts[0] ? nfAccounts[0].ek : ''),
+      selectedProfName: (fProfile.value || '').trim().toLowerCase()
+    };
+
+    function renderVisualSlotPicker() {
+      const accWrap = document.getElementById('nfVpAccounts');
+      const profWrap = document.getElementById('nfVpProfiles');
+      const step2Title = document.getElementById('nfVpStep2Title');
+      const selBar = document.getElementById('nfVpSelectedBar');
+      if (!accWrap || !profWrap) return;
+
+      const q = vpState.search.trim().toLowerCase();
+      const filteredAccs = nfAccounts.filter(a => {
+        if (vpState.filter === 'EMPTY' && a.emptyCount === 0) return false;
+        if (vpState.filter === 'BEP' && a.isBep) return false;
+        if (vpState.filter === 'NONPRIV' && a.hasPrivate) return false;
+        if (q) {
+          const hay = (a.email + ' ' + a.caraBayar + ' ' + a.profiles.map(p => p.name + ' ' + p.pin).join(' ')).toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (filteredAccs.length > 0 && !filteredAccs.some(a => a.ek === vpState.selectedEmail)) {
+        vpState.selectedEmail = filteredAccs[0].ek;
+      }
+
+      if (!filteredAccs.length) {
+        accWrap.innerHTML = '<div class="muted" style="padding:10px;font-size:0.78rem;">Tidak ada akun induk yang cocok dengan filter ini.</div>';
+        profWrap.innerHTML = '';
+        return;
+      }
+
+      accWrap.innerHTML = filteredAccs.map(a => {
+        const isSel = a.ek === vpState.selectedEmail;
+        const barW = Math.min(100, Math.max(4, a.bepPct));
+        const bepCls = a.isBep ? 'is-bep' : 'not-bep';
+        return `
+          <button type="button" class="vp-acc-card acc-c-${a.colorIdx} ${isSel ? 'selected' : ''}" data-vp-acc="${esc(a.ek)}">
+            <div class="vp-acc-top">
+              <strong class="vp-acc-email sensitive-value">${esc(a.email)}</strong>
+              ${isSel ? '<span class="vp-check">&check;</span>' : ''}
+            </div>
+            <div class="vp-acc-badges">
+              <span class="badge-pill ${a.isOverCap ? 'terracotta' : (a.hasPrivate ? 'maroon' : 'sage')}">
+                ${a.hasPrivate ? '🔒 Private' : 'Normal'} ${a.bebanEfektif}/${a.maxCap}
+              </span>
+              <span class="badge-pill ${a.emptyCount > 0 ? 'sage' : 'butter'}">${a.emptyCount} Kosong</span>
+            </div>
+            <div class="vp-bep-track">
+              <div class="vp-bep-fill ${bepCls}" style="width:${barW}%;"></div>
+            </div>
+            <div class="vp-bep-meta">
+              <span>BEP ${a.bepPct}%</span>
+              <span class="${a.isBep ? 'text-sage' : 'text-terracotta'}">
+                ${a.isBep ? 'Untung ✓' : `Kurang ${Math.round(a.kurangBep / 1000)}rb`}
+              </span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      const activeAcc = filteredAccs.find(a => a.ek === vpState.selectedEmail) || filteredAccs[0];
+      if (step2Title) {
+        step2Title.innerHTML = `Pilih Profil &amp; PIN (<b class="sensitive-value">${esc(activeAcc.email)}</b>):`;
+      }
+
+      profWrap.innerHTML = activeAcc.profiles.map(p => {
+        const isPicked = vpState.selectedEmail === (fEmail.value || '').trim().toLowerCase() &&
+          p.name.toLowerCase() === (fProfile.value || '').trim().toLowerCase();
+        const stCls = p.isPrivateLocked ? 'locked' : (p.isEmpty ? 'empty' : (p.count >= 3 ? 'crowded' : 'used'));
+        const stBadge = p.isPrivateLocked
+          ? '<span class="badge-pill terracotta">🔒 PRIVATE</span>'
+          : (p.isEmpty
+              ? '<span class="badge-pill sage">✓ KOSONG</span>'
+              : `<span class="badge-pill ${p.count >= 3 ? 'terracotta' : 'butter'}">${p.count} user</span>`);
+
+        return `
+          <button type="button" class="vp-prof-card ${stCls} ${isPicked ? 'picked' : ''}"
+            data-vp-email="${esc(activeAcc.email)}"
+            data-vp-prof="${esc(p.name)}"
+            data-vp-pin="${esc(p.pin)}"
+            data-vp-locked="${p.isPrivateLocked ? '1' : '0'}">
+            <div class="vp-prof-head">
+              <span class="prof-pill p-${p.idx}">P${p.idx}</span>
+              <div class="vp-prof-name">
+                <b>${esc(p.name)}</b>
+                <small class="muted">PIN: ${esc(p.pin)}</small>
+              </div>
+            </div>
+            <div class="vp-prof-foot">
+              ${stBadge}
+              ${p.users.length ? `<small class="muted vp-prof-users">${esc(p.users.slice(0, 2).join(', '))}${p.users.length > 2 ? ' +' + (p.users.length - 2) : ''}</small>` : '<small class="text-sage">Siap diisi</small>'}
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      if (selBar) {
+        if (fEmail.value.trim() && fProfile.value.trim()) {
+          selBar.innerHTML = `<i data-lucide="check-circle-2"></i><span>Terpilih: <b class="sensitive-value">${esc(fEmail.value.trim())}</b> &rarr; <b>${esc(fProfile.value.trim())}</b> (PIN <b>${esc(fPin.value.trim() || '-')}</b>)</span>`;
+          selBar.classList.remove('hidden');
+        } else {
+          selBar.classList.add('hidden');
+        }
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    const nfVpFilters = document.getElementById('nfVpFilters');
+    if (nfVpFilters) {
+      nfVpFilters.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-vp-f]');
+        if (!b) return;
+        vpState.filter = b.dataset.vpF;
+        nfVpFilters.querySelectorAll('.vp-fbtn').forEach(x => x.classList.toggle('active', x === b));
+        renderVisualSlotPicker();
+      });
+    }
+
+    const nfVpSearch = document.getElementById('nfVpSearch');
+    if (nfVpSearch) {
+      nfVpSearch.addEventListener('input', (e) => {
+        vpState.search = e.target.value;
+        renderVisualSlotPicker();
+      });
+    }
+
+    const nfVpAccounts = document.getElementById('nfVpAccounts');
+    if (nfVpAccounts) {
+      nfVpAccounts.addEventListener('click', (e) => {
+        const card = e.target.closest('button[data-vp-acc]');
+        if (!card) return;
+        vpState.selectedEmail = card.dataset.vpAcc;
+        renderVisualSlotPicker();
+      });
+    }
+
+    const nfVpProfiles = document.getElementById('nfVpProfiles');
+    if (nfVpProfiles) {
+      nfVpProfiles.addEventListener('click', (e) => {
+        const card = e.target.closest('button[data-vp-prof]');
+        if (!card) return;
+        if (card.dataset.vpLocked === '1') {
+          if (!confirm(`Profil "${card.dataset.vpProf}" sedang terisi user PRIVATE. Tetap pilih profil ini?`)) return;
+        }
+        fEmail.value = card.dataset.vpEmail;
+        fPass.value = 'OTP (Send Code)';
+        fProfile.value = card.dataset.vpProf;
+        fPin.value = card.dataset.vpPin;
+        vpState.selectedProfName = card.dataset.vpProf.toLowerCase();
+        refreshGraceAndPinUI();
+        renderVisualSlotPicker();
+      });
+    }
+
+    // Pemilih Akun Sendiri (Non-Netflix)
     fSlotPicker.addEventListener('change', () => {
       const rawVal = fSlotPicker.value;
       if (!rawVal) return;
-      if (rawVal.startsWith('nf:')) {
-        const slot = nfSuggestions[Number(rawVal.slice(3))];
-        if (!slot) return;
-        fEmail.value = slot.email;
-        fPass.value = 'OTP (Send Code)';
-        fProfile.value = slot.profile;
-        fPin.value = slot.pin;
-        refreshGraceAndPinUI();
-      } else if (rawVal.startsWith('oth:')) {
+      if (rawVal.startsWith('oth:')) {
         const list = fSlotPicker._otherSuggs || [];
         const acc = list[Number(rawVal.slice(4))];
         if (!acc) return;
@@ -1137,9 +1456,12 @@
                 email_akun: payload.email_akun || '',
                 password: payload.password || '',
                 metode_bayar: 'Jago - Kantong Kookies Store',
-                catatan: `Stok untuk ${payload.nama_pihak || ''} (${payload.kode})`
+                catatan: `Stok untuk ${payload.nama_pihak || ''} [Ref: ${payload.kode}]`
               })
             });
+          }
+          if ((katLow === 'order' || katLow === 'renewal') && typeof KookieApp.celebratePetals === 'function') {
+            KookieApp.celebratePetals();
           }
           KookieApp.showToast(
             `Transaksi ${payload.kode} tersimpan & Format WA disalin!`,
@@ -1242,6 +1564,7 @@
           .eq('id', tx.id);
         if (error) throw error;
         close();
+        if (typeof KookieApp.celebratePetals === 'function') KookieApp.celebratePetals();
         KookieApp.showToast(`Piutang ${tx.kode} lunas & masuk ke ${metodeBaru}!`);
         await KookieApp.syncAllData(true);
       } catch (err) {
@@ -1258,7 +1581,17 @@
 
   window.KookieTx = {
     openCreate: (prefill = {}) => openTxModal(null, prefill),
+    openEdit: (txObj) => openTxModal(txObj, {}),
+    openLunasi: (txObj) => openLunasiPiutangModal(txObj),
+    openAlurView: (filter = 'CHAINED') => {
+      txState.viewMode = 'alur';
+      if (window.KookieFlow && typeof window.KookieFlow.setFilter === 'function') {
+        window.KookieFlow.setFilter(filter);
+      }
+      KookieApp.switchTab('transaksi');
+    },
     openPiutangList: () => {
+      txState.viewMode = 'table';
       txState.metode = 'Piutang (Belum Bayar)';
       txState.page = 1;
       KookieApp.switchTab('transaksi');

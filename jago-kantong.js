@@ -169,6 +169,7 @@
         const { error } = await KookieApp.sb.from('transaksi').insert(rows);
         if (error) throw error;
         close();
+        if (typeof KookieApp.celebratePetals === 'function') KookieApp.celebratePetals();
         KookieApp.showToast(`Tutup buku selesai! Modal ${fmt(keModal)} & Tabungan ${fmt(keTab)} berhasil dipindahkan.`);
         await KookieApp.syncAllData(true);
       } catch (err) {

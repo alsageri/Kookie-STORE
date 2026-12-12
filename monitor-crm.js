@@ -143,6 +143,9 @@
               <i data-lucide="layers"></i><span>Supplier (${supplierSlots.length})${countReorder > 0 ? ` &bull; ${countReorder} Re-order` : ''}</span>
             </button>
           </div>
+          <button type="button" id="btnMonOpenAlur" class="btn-pill" title="Lihat Alur Replace & Renewal">
+            <i data-lucide="git-branch"></i><span>Alur</span>
+          </button>
           ${addBtnHtml}
         </div>
       </div>
@@ -172,6 +175,14 @@
       });
     });
 
+    const btnMonAlur = document.getElementById('btnMonOpenAlur');
+    if (btnMonAlur) {
+      btnMonAlur.addEventListener('click', () => {
+        if (window.KookieTx && typeof window.KookieTx.openAlurView === 'function') {
+          window.KookieTx.openAlurView('CHAINED');
+        }
+      });
+    }
     const btnAddNf = document.getElementById('btnAddMasterNf');
     if (btnAddNf) btnAddNf.addEventListener('click', () => openMasterNfModal(null));
     const btnAddLain = document.getElementById('btnAddMasterLain');
@@ -363,6 +374,8 @@
           pin: btn.dataset.pin,
           metode_bayar: 'QRIS Kookies Store (Transit)'
         });
+      } else if (act === 'open-rundown') {
+        if (window.KookieFlow) window.KookieFlow.openRundownDrawer(Number(btn.dataset.txid));
       } else if (act === 'refund-cust') {
         const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
         if (!tx) return;
@@ -375,7 +388,7 @@
           nominal: Number(tx.nominal) || 0,
           arus_kas: 'Keluar',
           metode_bayar: 'Bank Jago',
-          catatan: `Refund dari ${tx.kode}${tx.profile && tx.profile !== '-' ? ' (' + tx.profile + ')' : ''}`
+          catatan: `Refund${tx.profile && tx.profile !== '-' ? ' (' + tx.profile + ')' : ''} [Ref: ${tx.kode}]`
         });
       } else if (act === 'buy-stock') {
         const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
@@ -388,7 +401,7 @@
           email_akun: tx.email_akun || '',
           password: tx.password || '',
           metode_bayar: 'Jago - Kantong Kookies Store',
-          catatan: `Stok lanjutan ${tx.nama_pihak || ''} (Exp Cust: ${tx.tgl_expired || '-'})`
+          catatan: `Stok lanjutan ${tx.nama_pihak || ''} (Exp Cust: ${tx.tgl_expired || '-'}) [Ref: ${tx.kode}]`
         });
       } else if (act === 'replace-acc') {
         const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
@@ -405,7 +418,7 @@
           nominal: 0,
           arus_kas: 'Keluar',
           metode_bayar: 'Bank Jago',
-          catatan: `Ganti akun dari ${oldRef} (${tx.kode})`
+          catatan: `Ganti akun dari ${oldRef} [Ref: ${tx.kode}]`
         });
       } else if (act === 'remind' || act === 'renew') {
         const tx = allSlots.find(x => Number(x.id) === Number(btn.dataset.txid));
@@ -426,7 +439,7 @@
             profile: tx.profile !== '-' ? tx.profile : '',
             pin: tx.pin !== '-' ? tx.pin : '',
             metode_bayar: 'QRIS Kookies Store (Transit)',
-            catatan: `Renewal dari ${tx.kode}`
+            catatan: `Renewal [Ref: ${tx.kode}]`
           });
         }
       }
@@ -843,6 +856,7 @@
                   <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
                   <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
                   <td class="num" style="white-space:nowrap;">
+                    <button type="button" class="btn-chip" data-ak-act="open-rundown" data-txid="${u.id}" title="Lihat Rundown Alur"><i data-lucide="git-branch"></i></button>
                     <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti ke akun Netflix lain (Replace)"><i data-lucide="repeat"></i> Ganti</button>
                     <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}" title="Refund Customer & kosongkan slot"><i data-lucide="undo-2"></i></button>
                     <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
@@ -1136,6 +1150,7 @@
               <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
               <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
               <td class="num" style="white-space:nowrap;">
+                <button type="button" class="btn-chip" data-ak-act="open-rundown" data-txid="${u.id}" title="Lihat Rundown Alur"><i data-lucide="git-branch"></i></button>
                 <button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}" title="Ganti akun"><i data-lucide="repeat"></i> Ganti</button>
                 <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}" title="Refund Customer"><i data-lucide="undo-2"></i></button>
                 <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
@@ -1318,6 +1333,7 @@
                     <td class="num" style="white-space:nowrap;">
                       ${showBuyStock ? `<button type="button" class="btn-chip ${a.needsReorder ? 'terracotta' : 'butter'}" data-ak-act="buy-stock" data-txid="${a.id}" title="Beli Stok Lanjutan ke Supplier">+ Beli Stok</button>` : ''}
                       ${a.status !== 'Kedaluwarsa' ? `<button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${a.id}" title="Refund Customer"><i data-lucide="undo-2"></i></button>` : ''}
+                      <button type="button" class="btn-chip" data-ak-act="open-rundown" data-txid="${a.id}" title="Lihat Rundown Alur"><i data-lucide="git-branch"></i></button>
                       <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${a.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
                       ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
                       <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${a.id}">Renew</button>

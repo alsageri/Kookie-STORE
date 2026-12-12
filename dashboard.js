@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.7 — DASHBOARD GLOBAL (MODE TABEL GLOBAL + MODE VISUAL KARTU)
+ * KOOKIE STORE HUB v3.8 — DASHBOARD GLOBAL (SEOUL DAISY × JAPANDI + MEMO HARIAN)
  * 0ms rendering dari memori lokal; menyimpan tampilan Visual lama lewat View Switcher.
  */
 
@@ -13,9 +13,26 @@
     tahun: new Date().getFullYear(),
     bulan: new Date().getMonth() + 1,
     viewMode: localStorage.getItem(STORAGE_KEYS.DASH_VIEW) || (window.innerWidth <= 900 ? 'visual' : 'table'),
+    memoCollapsed: false,
     chartHarian: null,
     chartProduk: null
   };
+
+  function getBilingualGreeting() {
+    const hr = new Date().getHours();
+    const rawName = (KookieApp.state.userEmail || 'Admin').split('@')[0] || 'Admin';
+    const name = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+    if (hr >= 4 && hr < 11) {
+      return { title: `Annyeong / Ohayou, ${name}`, sub: 'Semangat pagi — cek slot kosong & order masuk hari ini 🌼', tag: '안녕 • おはよう' };
+    }
+    if (hr >= 11 && hr < 15) {
+      return { title: `Annyeong / Konnichiwa, ${name}`, sub: 'Selamat siang — pantau stok supplier & antrean PIN 🌼', tag: '안녕 • こんにちは' };
+    }
+    if (hr >= 15 && hr < 18) {
+      return { title: `Konnichiwa / Hwaiting, ${name}`, sub: 'Selamat sore — waktunya cek QRIS transit & follow-up 🌷', tag: '화이팅 • こんにちは' };
+    }
+    return { title: `Sugohaesseoyo / Konbanwa, ${name}`, sub: 'Kerja hebat hari ini — cek rekap kas & laba bersih 🌙', tag: '수고했어요 • こんばんは' };
+  }
 
   function renderDashboard() {
     const container = document.getElementById('view-dashboard');
@@ -62,49 +79,70 @@
       alertParts.push(`<b class="text-maroon">${d.piutang.jumlahTrx} transaksi belum dibayar</b> (<span class="sensitive-value">${fmt(d.piutang.totalNominal)}</span>)`);
     }
 
+    const greet = getBilingualGreeting();
     const alertHtml = alertParts.length > 0 ? `
-      <div class="alert-banner">
-        <div>
-          <strong>Perhatian:</strong> Ada ${alertParts.join(' &bull; ')}.
-        </div>
-        <div class="controls-row">
-          ${induk.totalPerluPerhatian > 0 ? `
-            <button type="button" class="btn-chip ${induk.lewatTenggang > 0 ? 'terracotta' : 'maroon'}" id="btnJumpIndukDue">
-              <i data-lucide="calendar-clock"></i>
-              <span>Cek Induk (${induk.totalPerluPerhatian})</span>
-            </button>
-          ` : ''}
-          ${d.ringkasanAkun.expiredBelumBeres > 0 ? `
-            <button type="button" class="btn-chip terracotta" id="btnJumpExpiredPin">
-              <i data-lucide="key-round"></i>
-              <span>Cek Belum Ganti PIN (${d.ringkasanAkun.expiredBelumBeres})</span>
-            </button>
-          ` : ''}
-          ${d.piutang && d.piutang.jumlahTrx > 0 ? `
-            <button type="button" class="btn-chip maroon" id="btnJumpPiutang">
-              <i data-lucide="clock"></i>
-              <span>Cek Piutang (${d.piutang.jumlahTrx})</span>
-            </button>
-          ` : ''}
-          ${d.ringkasanAkun.wajibReorderSupplier > 0 ? `
-            <button type="button" class="btn-chip terracotta" id="btnJumpReorder">
-              <i data-lucide="package-plus"></i>
-              <span>Cek Re-order Supplier</span>
-            </button>
-          ` : ''}
-          <button type="button" class="btn-chip butter" id="btnJumpAkunSoon">
-            <i data-lucide="bell-ring"></i>
-            <span>Monitor Akun</span>
+      <div class="memo-sticky ${dashState.memoCollapsed ? 'collapsed' : ''}" id="dashMemoCard">
+        <div class="memo-head">
+          <div class="memo-title-wrap">
+            <span class="memo-pin">🌼</span>
+            <strong>Memo Harian Kookie</strong>
+            <span class="badge-pill butter">${alertParts.length} hal perlu dicek</span>
+          </div>
+          <button type="button" class="btn-chip" id="btnToggleMemo">
+            <i data-lucide="${dashState.memoCollapsed ? 'chevron-down' : 'chevron-up'}"></i>
+            <span>${dashState.memoCollapsed ? 'Buka Memo' : 'Lipat'}</span>
           </button>
         </div>
+        ${!dashState.memoCollapsed ? `
+          <div class="memo-body">
+            <div class="memo-text">Ada ${alertParts.join(' &bull; ')}.</div>
+            <div class="controls-row">
+              ${induk.totalPerluPerhatian > 0 ? `
+                <button type="button" class="btn-chip ${induk.lewatTenggang > 0 ? 'terracotta' : 'maroon'}" id="btnJumpIndukDue">
+                  <i data-lucide="calendar-clock"></i>
+                  <span>Cek Induk (${induk.totalPerluPerhatian})</span>
+                </button>
+              ` : ''}
+              ${d.ringkasanAkun.expiredBelumBeres > 0 ? `
+                <button type="button" class="btn-chip terracotta" id="btnJumpExpiredPin">
+                  <i data-lucide="key-round"></i>
+                  <span>Cek Belum Ganti PIN (${d.ringkasanAkun.expiredBelumBeres})</span>
+                </button>
+              ` : ''}
+              ${d.piutang && d.piutang.jumlahTrx > 0 ? `
+                <button type="button" class="btn-chip maroon" id="btnJumpPiutang">
+                  <i data-lucide="clock"></i>
+                  <span>Cek Piutang (${d.piutang.jumlahTrx})</span>
+                </button>
+              ` : ''}
+              ${d.ringkasanAkun.wajibReorderSupplier > 0 ? `
+                <button type="button" class="btn-chip terracotta" id="btnJumpReorder">
+                  <i data-lucide="package-plus"></i>
+                  <span>Cek Re-order Supplier</span>
+                </button>
+              ` : ''}
+              <button type="button" class="btn-chip butter" id="btnJumpAkunSoon">
+                <i data-lucide="bell-ring"></i>
+                <span>Monitor Akun</span>
+              </button>
+              <button type="button" class="btn-chip sage" id="btnJumpAlurFlow">
+                <i data-lucide="git-branch"></i>
+                <span>Alur Replace/Renew</span>
+              </button>
+            </div>
+          </div>
+        ` : ''}
       </div>
     ` : '';
 
     container.innerHTML = `
       <div class="section-bar">
         <div>
-          <div class="dash-greeting">Ringkasan Global &bull; ${esc(periodeLabel)}</div>
-          <p class="dash-meta">${d.totalTransaksi.toLocaleString('id-ID')} transaksi tersinkronisasi &bull; Mode: <b>${dashState.viewMode === 'table' ? 'Tabel Global' : 'Visual Kartu'}</b></p>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="dash-greeting">${esc(greet.title)}</div>
+            <span class="seoul-chip">${esc(greet.tag)}</span>
+          </div>
+          <p class="dash-meta">${esc(greet.sub)} &bull; Periode: <b>${esc(periodeLabel)}</b> (${d.totalTransaksi.toLocaleString('id-ID')} trx)</p>
         </div>
 
         <div class="controls-row">
@@ -624,6 +662,25 @@
         renderDashboard();
       });
     });
+
+    const btnMemo = document.getElementById('btnToggleMemo');
+    if (btnMemo) {
+      btnMemo.addEventListener('click', () => {
+        dashState.memoCollapsed = !dashState.memoCollapsed;
+        renderDashboard();
+      });
+    }
+
+    const btnAlur = document.getElementById('btnJumpAlurFlow');
+    if (btnAlur) {
+      btnAlur.addEventListener('click', () => {
+        if (window.KookieTx && typeof window.KookieTx.openAlurView === 'function') {
+          window.KookieTx.openAlurView('CHAINED');
+        } else {
+          KookieApp.switchTab('transaksi');
+        }
+      });
+    }
 
     const btnSoon = document.getElementById('btnJumpAkunSoon');
     if (btnSoon) btnSoon.addEventListener('click', () => KookieApp.switchTab('akun'));

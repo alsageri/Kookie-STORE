@@ -271,9 +271,9 @@
                 <th>Catatan</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="kkMutasiBody">
               ${visibleTxs.map(t => `
-                <tr>
+                <tr class="tx-clickable" data-open-rd="${t.id}" title="Klik untuk lihat Rundown Alur">
                   <td>${esc(t.tanggal)}</td>
                   <td class="font-bold">${esc(t.kode)}</td>
                   <td><span class="badge-pill ${badgeClassForKategori(t.kategori_transaksi)}">${esc(t.kategori_transaksi)}</span></td>
@@ -357,6 +357,15 @@
     if (kkPrev) kkPrev.addEventListener('click', () => { if (kookieState.page > 1) { kookieState.page--; renderKasKookie(); } });
     if (kkNext) kkNext.addEventListener('click', () => { if (kookieState.page < totalPages) { kookieState.page++; renderKasKookie(); } });
     if (kkToggleAll) kkToggleAll.addEventListener('click', () => { kookieState.showAll = !kookieState.showAll; kookieState.page = 1; renderKasKookie(); });
+
+    const kkBody = document.getElementById('kkMutasiBody');
+    if (kkBody) {
+      kkBody.addEventListener('click', (e) => {
+        if (e.target.closest('button, a')) return;
+        const tr = e.target.closest('tr[data-open-rd]');
+        if (tr && window.KookieFlow) window.KookieFlow.openRundownDrawer(Number(tr.dataset.openRd));
+      });
+    }
 
     if (window.lucide) lucide.createIcons();
   }
@@ -555,9 +564,9 @@
                 <th>Catatan</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="ibMutasiBody">
               ${visibleTxs.map(t => `
-                <tr>
+                <tr class="tx-clickable" data-open-rd="${t.id}" title="Klik untuk lihat Rundown Alur">
                   <td>${esc(t.tanggal)}</td>
                   <td class="font-bold">${esc(t.kode)}</td>
                   <td><span class="badge-pill ${badgeClassForKategori(t.kategori_transaksi)}">${esc(t.kategori_transaksi)}</span></td>
@@ -644,6 +653,15 @@
     if (ibPrev) ibPrev.addEventListener('click', () => { if (ibuState.page > 1) { ibuState.page--; renderKasIbu(); } });
     if (ibNext) ibNext.addEventListener('click', () => { if (ibuState.page < totalPages) { ibuState.page++; renderKasIbu(); } });
     if (ibToggleAll) ibToggleAll.addEventListener('click', () => { ibuState.showAll = !ibuState.showAll; ibuState.page = 1; renderKasIbu(); });
+
+    const ibBody = document.getElementById('ibMutasiBody');
+    if (ibBody) {
+      ibBody.addEventListener('click', (e) => {
+        if (e.target.closest('button, a')) return;
+        const tr = e.target.closest('tr[data-open-rd]');
+        if (tr && window.KookieFlow) window.KookieFlow.openRundownDrawer(Number(tr.dataset.openRd));
+      });
+    }
 
     if (window.lucide) lucide.createIcons();
   }
@@ -983,6 +1001,7 @@
         if (error) throw error;
 
         close();
+        if (typeof KookieApp.celebratePetals === 'function') KookieApp.celebratePetals();
         KookieApp.showToast(`Pencairan QRIS berhasil! ${KookieApp.formatRupiah(bersih)} masuk ke ${dstBank}` + (mdr > 0 ? ` (MDR ${KookieApp.formatRupiah(mdr)})` : ''));
         await KookieApp.syncAllData(true);
       } catch (err) {

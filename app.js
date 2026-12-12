@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.0 — CORE ENGINE (SUPABASE REALTIME + IN-MEMORY STORE)
+ * KOOKIE STORE HUB v3.8 — CORE ENGINE (SUPABASE REALTIME + SEOUL DAISY INTERACTIVE)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -7,6 +7,7 @@ const STORAGE_KEYS = {
   SUPA_URL: 'kookie_supa_url',
   SUPA_KEY: 'kookie_supa_key',
   PRIVACY: 'kookie_privacy_mode',
+  FLORAL: 'kookie_floral_mode',
   DASH_VIEW: 'kookie_dash_view'
 };
 
@@ -1291,6 +1292,37 @@ window.KookieApp = {
     } catch (_) {}
   },
 
+  celebratePetals() {
+    if (!document.body.classList.contains('floral-on')) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const layer = document.getElementById('petalLayer');
+    if (!layer) return;
+
+    const palette = ['#F4B6C2', '#F9E0A2', '#B7CEAD', '#F6D1C1', '#FFF8E8'];
+    const count = 16;
+    for (let i = 0; i < count; i++) {
+      const p = document.createElement('span');
+      p.className = 'burst-petal';
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.35 - 0.17);
+      const dist = 70 + Math.random() * 140;
+      const dx = Math.round(Math.cos(angle) * dist);
+      const dy = Math.round(Math.sin(angle) * dist - 55);
+      const rot = Math.round(Math.random() * 340 - 170);
+      const size = 9 + Math.round(Math.random() * 7);
+      p.style.setProperty('--dx', dx + 'px');
+      p.style.setProperty('--dy', dy + 'px');
+      p.style.setProperty('--rot', rot + 'deg');
+      p.style.width = size + 'px';
+      p.style.height = Math.round(size * 0.72) + 'px';
+      p.style.background = palette[i % palette.length];
+      p.style.left = (48 + (Math.random() * 16 - 8)) + '%';
+      p.style.top = (62 + (Math.random() * 10 - 5)) + '%';
+      p.style.animationDelay = (Math.random() * 0.12).toFixed(2) + 's';
+      layer.appendChild(p);
+      setTimeout(() => { if (p.parentNode) p.parentNode.removeChild(p); }, 1350);
+    }
+  },
+
   downloadCsv(filename, headers, rows) {
     const esc = (v) => {
       const s = String(v ?? '');
@@ -1377,6 +1409,7 @@ const authSecurity = {
 document.addEventListener('DOMContentLoaded', () => {
   if (window.lucide) lucide.createIcons();
   initPrivacyMode();
+  initFloralMode();
   initConnectionUI();
   initCaptchaUI();
   bindCoreEvents();
@@ -1658,6 +1691,8 @@ function bindCoreEvents() {
   });
 
   document.getElementById('btnPrivacy').addEventListener('click', togglePrivacyMode);
+  const btnFloral = document.getElementById('btnFloral');
+  if (btnFloral) btnFloral.addEventListener('click', toggleFloralMode);
 
   document.getElementById('btnRefresh').addEventListener('click', async () => {
     KookieApp.showToast('Menyinkronkan dari Supabase...');
@@ -1882,6 +1917,31 @@ function applyPrivacyUI(isOn) {
     icon.setAttribute('data-lucide', isOn ? 'eye-off' : 'eye');
     if (window.lucide) lucide.createIcons();
   }
+}
+
+// ==================== FLORAL MODE (SEOUL DAISY & CAMELLIA) ====================
+
+function initFloralMode() {
+  const saved = localStorage.getItem(STORAGE_KEYS.FLORAL);
+  // Default ON ('1') agar nuansa Seoul Daisy langsung aktif
+  applyFloralUI(saved === null ? true : saved === '1');
+}
+
+function toggleFloralMode() {
+  const next = !document.body.classList.contains('floral-on');
+  localStorage.setItem(STORAGE_KEYS.FLORAL, next ? '1' : '0');
+  applyFloralUI(next);
+  if (next) KookieApp.celebratePetals();
+  KookieApp.showToast(next ? 'Tema Bunga Seoul Daisy aktif 🌼' : 'Tema Bunga dimatikan (mode polos)');
+}
+
+function applyFloralUI(isOn) {
+  document.body.classList.toggle('floral-on', isOn);
+  const btn = document.getElementById('btnFloral');
+  const label = document.getElementById('floralLabel');
+  if (!btn || !label) return;
+  btn.classList.toggle('floral-active', isOn);
+  label.textContent = isOn ? 'Bunga: On' : 'Bunga: Off';
 }
 
 function showLoginAlert(msg) {
