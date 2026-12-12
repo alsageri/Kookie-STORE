@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.0 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v4.1 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -17,6 +17,7 @@ const TAB_TITLES = {
   'kas-kookie': 'Kas Kookie Store',
   'kas-ibu': 'Kas Ibu (Nasi Kuning)',
   'kas-pribadi': 'Kas Pribadi & Titipan',
+  'deposit-po': 'Deposit & Menunggu Akun (PO)',
   akun: 'Monitor Akun & Slot',
   pelanggan: 'Kontak (Cust & Supp)',
   pengaturan: 'Pengaturan & Migrasi',
@@ -54,6 +55,7 @@ const DEFAULT_SETTINGS = {
     kategori: [
       'Order', 'Stock', 'Replace', 'Renewal',
       'Refund Customer', 'Refund Supplier',
+      'Deposit Customer', 'Deposit Supplier',
       'Jualan Ibu Intan', 'Hutang Ibu Intan',
       'Settlement QRIS', 'Pindah Kantong Jago', 'Transfer Antar Kas',
       'Operasional', 'Titipan BCA', 'Arus Luar Bisnis'
@@ -71,6 +73,8 @@ const DEFAULT_SETTINGS = {
       'Jago - Kantong Kookies Store',
       'Jago - Kantong Tabungan',
       'Piutang (Belum Bayar)',
+      'Potong Deposit Customer',
+      'Potong Deposit Supplier',
       'Arsip Lama (Non-Kas)',
       'QRIS Nasi Kuning (Transit)',
       'BSI Intan',
@@ -170,7 +174,9 @@ window.KookieApp = {
   _cache: {
     slots: null,
     akunSummary: null,
-    masterDue: null
+    masterDue: null,
+    pendingPo: null,
+    depositSum: null
   },
 
   state: {
@@ -186,6 +192,8 @@ window.KookieApp = {
     this._cache.slots = null;
     this._cache.akunSummary = null;
     this._cache.masterDue = null;
+    this._cache.pendingPo = null;
+    this._cache.depositSum = null;
     this.state.dataVersion = (this.state.dataVersion || 0) + 1;
   },
 
@@ -360,6 +368,8 @@ window.KookieApp = {
             };
             ensureIn(merged.dropdowns.kategori, 'Refund Customer');
             ensureIn(merged.dropdowns.kategori, 'Refund Supplier');
+            ensureIn(merged.dropdowns.kategori, 'Deposit Customer');
+            ensureIn(merged.dropdowns.kategori, 'Deposit Supplier');
             ensureIn(merged.dropdowns.kategori, 'Pindah Kantong Jago');
             ensureIn(merged.dropdowns.kategori, 'Transfer Antar Kas');
             ensureIn(merged.dropdowns.kategori, 'Titipan BCA');
@@ -367,6 +377,8 @@ window.KookieApp = {
             ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Kookies Store', hiddenMetLow);
             ensureIn(merged.dropdowns.metode_bayar, 'Jago - Kantong Tabungan', hiddenMetLow);
             ensureIn(merged.dropdowns.metode_bayar, 'Piutang (Belum Bayar)', hiddenMetLow);
+            ensureIn(merged.dropdowns.metode_bayar, 'Potong Deposit Customer', hiddenMetLow);
+            ensureIn(merged.dropdowns.metode_bayar, 'Potong Deposit Supplier', hiddenMetLow);
             ensureIn(merged.dropdowns.metode_bayar, 'Arsip Lama (Non-Kas)', hiddenMetLow);
             ensureIn(merged.dropdowns.metode_bayar, 'Seabank Intan', hiddenMetLow);
             ensureIn(merged.dropdowns.metode_bayar, 'Tabungan Lebaran (BPR)', hiddenMetLow);
@@ -539,9 +551,24 @@ window.KookieApp = {
     return low.includes('arsip lama') || low.includes('non-kas') || low.includes('non kas');
   },
 
+  isDepositCustomerMethod(metode) {
+    const low = String(metode || '').toLowerCase();
+    return low.includes('potong deposit customer') || low === 'deposit customer';
+  },
+
+  isDepositSupplierMethod(metode) {
+    const low = String(metode || '').toLowerCase();
+    return low.includes('potong deposit supplier') || low === 'deposit supplier';
+  },
+
+  isNonCashMethod(metode) {
+    return this.isPiutangMethod(metode) || this.isArchiveMethod(metode) ||
+      this.isDepositCustomerMethod(metode) || this.isDepositSupplierMethod(metode);
+  },
+
   extractRefCodes(catatan) {
     const s = String(catatan || '');
-    const matches = s.match(/\b(?:ORD|STK|REP|RNW|RFC|RFS|NSK|IBU|HIB|STL|JGO|TRF|OPS|BCA|NON)-\d+(?:-[A-Z0-9]+)?\b/gi);
+    const matches = s.match(/\b(?:ORD|STK|REP|RNW|RFC|RFS|DPC|DPS|NSK|IBU|HIB|STL|JGO|TRF|OPS|BCA|NON)-\d+(?:-[A-Z0-9]+)?\b/gi);
     return matches ? Array.from(new Set(matches.map(m => m.toUpperCase()))) : [];
   },
 
@@ -699,10 +726,11 @@ window.KookieApp = {
       const nom = Number(t.nominal) || 0;
       const isPiutang = this.isPiutangMethod(t.metode_bayar);
       const isArchive = this.isArchiveMethod(t.metode_bayar);
+      const isPotongDeposit = this.isDepositCustomerMethod(t.metode_bayar) || this.isDepositSupplierMethod(t.metode_bayar);
 
-      // 1. Piutang & Arsip Lama (Non-Kas) dipisahkan dari rekening kas agar saldo bank tetap 100% cocok m-banking
-      if (isArchive) {
-        // Sengaja tidak mengubah saldo rekening maupun piutang (untuk input akun aktif masa lalu)
+      // 1. Piutang, Arsip Lama, dan Potong Deposit dipisahkan dari rekening bank agar saldo m-banking tetap 100% akurat
+      if (isArchive || isPotongDeposit) {
+        // Sengaja tidak mengubah saldo rekening bank (uang sudah masuk/keluar saat Deposit dicatat)
       } else if (isPiutang) {
         if (arusLow === 'masuk') {
           piutangTotal += nom;
@@ -916,8 +944,122 @@ window.KookieApp = {
         .sort((a, b) => b.omzet - a.omzet),
       trenHarian: Object.values(harianMap).sort((a, b) => a.tanggal.localeCompare(b.tanggal)),
       ringkasanAkun: akunSummary,
-      ringkasanInduk: indukSummary
+      ringkasanInduk: indukSummary,
+      pendingPo: this.computePendingPoSummary(),
+      deposits: this.computeDepositSummary()
     };
+  },
+
+  computePendingPoSummary() {
+    if (this._cache.pendingPo) return this._cache.pendingPo;
+    const txs = this.store.transaksi || [];
+    // Ambil Order / Renewal yang belum punya Email Akun ATAU belum punya Tgl Expired (dan bukan Naskun / Refund / Pelunasan DP duplikat)
+    const items = [];
+    let totalNominal = 0;
+
+    txs.forEach(t => {
+      const kl = String(t.kategori_transaksi || '').toLowerCase();
+      if (kl !== 'order' && kl !== 'renewal') return;
+      const prLow = String(t.nama_produk || '').trim().toLowerCase();
+      if (prLow === 'naskun' || prLow === 'jualan ibu intan') return;
+      const catLow = String(t.catatan || '').toLowerCase();
+      if (catLow.includes('pelunasan dp')) return;
+      const hasEmail = Boolean(String(t.email_akun || '').trim());
+      const hasExp = Boolean(String(t.tgl_expired || '').trim());
+      if (!hasEmail || !hasExp) {
+        items.push(t);
+        totalNominal += Number(t.nominal) || 0;
+      }
+    });
+
+    items.sort((a, b) => String(a.tanggal || '').localeCompare(String(b.tanggal || '')) || (Number(a.id) - Number(b.id)));
+    this._cache.pendingPo = { count: items.length, totalNominal, items };
+    return this._cache.pendingPo;
+  },
+
+  computeDepositSummary() {
+    if (this._cache.depositSum) return this._cache.depositSum;
+    const txs = this.store.transaksi || [];
+    const custMap = {};
+    const suppMap = {};
+    const customerHistory = [];
+    const supplierHistory = [];
+
+    const touchParty = (map, tx) => {
+      const wa = this.cleanPhone(tx.no_wa);
+      const nm = String(tx.nama_pihak || '').trim() || 'Tanpa Nama';
+      const key = wa ? ('wa:' + wa) : ('nm:' + nm.toLowerCase());
+      if (!map[key]) {
+        map[key] = { key, nama: nm, no_wa: wa, totalIn: 0, totalUsed: 0, totalOut: 0, saldo: 0, lastDate: '' };
+      }
+      const p = map[key];
+      if (!p.no_wa && wa) p.no_wa = wa;
+      if (tx.tanggal && (!p.lastDate || tx.tanggal > p.lastDate)) p.lastDate = tx.tanggal;
+      return p;
+    };
+
+    txs.forEach(t => {
+      const kl = String(t.kategori_transaksi || '').toLowerCase();
+      const arusLow = String(t.arus_kas || '').toLowerCase();
+      const nom = Number(t.nominal) || 0;
+
+      // Customer Deposit
+      if (kl === 'deposit customer') {
+        const p = touchParty(custMap, t);
+        if (arusLow === 'masuk') p.totalIn += nom;
+        else p.totalOut += nom;
+        customerHistory.push(t);
+      } else if (this.isDepositCustomerMethod(t.metode_bayar) && (kl === 'order' || kl === 'renewal')) {
+        const p = touchParty(custMap, t);
+        p.totalUsed += nom;
+        customerHistory.push(t);
+      }
+
+      // Supplier Deposit
+      if (kl === 'deposit supplier') {
+        const p = touchParty(suppMap, t);
+        if (arusLow === 'keluar') p.totalIn += nom; // kita setor ke supplier -> saldo kita di supplier bertambah
+        else p.totalOut += nom; // supplier kembalikan ke bank kita -> saldo di supplier berkurang
+        supplierHistory.push(t);
+      } else if (this.isDepositSupplierMethod(t.metode_bayar) && kl === 'stock') {
+        const p = touchParty(suppMap, t);
+        p.totalUsed += nom;
+        supplierHistory.push(t);
+      }
+    });
+
+    const finalize = (map) => Object.values(map).map(p => {
+      p.saldo = p.totalIn - p.totalUsed - p.totalOut;
+      return p;
+    }).sort((a, b) => (b.saldo - a.saldo) || a.nama.localeCompare(b.nama));
+
+    const customerList = finalize(custMap);
+    const supplierList = finalize(suppMap);
+
+    this._cache.depositSum = {
+      customerList,
+      supplierList,
+      customerHistory,
+      supplierHistory,
+      totalCustomerIn: customerList.reduce((s, x) => s + x.totalIn, 0),
+      totalCustomerUsed: customerList.reduce((s, x) => s + x.totalUsed, 0),
+      totalCustomerOut: customerList.reduce((s, x) => s + x.totalOut, 0),
+      totalCustomerSaldo: customerList.reduce((s, x) => s + Math.max(0, x.saldo), 0),
+      totalSupplierIn: supplierList.reduce((s, x) => s + x.totalIn, 0),
+      totalSupplierUsed: supplierList.reduce((s, x) => s + x.totalUsed, 0),
+      totalSupplierOut: supplierList.reduce((s, x) => s + x.totalOut, 0),
+      totalSupplierSaldo: supplierList.reduce((s, x) => s + Math.max(0, x.saldo), 0)
+    };
+    return this._cache.depositSum;
+  },
+
+  getPartyDepositBalance(type, nama, noWa = '') {
+    const dep = this.computeDepositSummary();
+    const list = type === 'supplier' ? dep.supplierList : dep.customerList;
+    const wa = this.cleanPhone(noWa);
+    const nmLow = String(nama || '').trim().toLowerCase();
+    const found = list.find(p => (wa && p.no_wa && p.no_wa === wa) || (nmLow && p.nama.toLowerCase() === nmLow));
+    return found ? found.saldo : 0;
   },
 
   computeMasterDueSummary() {
@@ -1384,6 +1526,8 @@ window.KookieApp = {
       'renewal': 'RNW',
       'refund customer': 'RFC',
       'refund supplier': 'RFS',
+      'deposit customer': 'DPC',
+      'deposit supplier': 'DPS',
       'jualan ibu intan': 'IBU',
       'hutang ibu intan': 'HIB',
       'settlement qris': 'STL',
@@ -1811,6 +1955,8 @@ window.KookieApp = {
       applyBadge('bnavBadgeAkun', akunAlertCount, akunTone);
       applyBadge('navBadgeTx', piutangCount, 'terracotta');
       applyBadge('bnavBadgeTx', piutangCount, 'terracotta');
+      const poCount = (this.computePendingPoSummary() || {}).count || 0;
+      applyBadge('navBadgeDepositPo', poCount, 'terracotta');
       if (window.KookieNotif && typeof window.KookieNotif.updateTopbarBadge === 'function') {
         window.KookieNotif.updateTopbarBadge();
       }

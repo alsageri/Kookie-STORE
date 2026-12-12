@@ -1158,7 +1158,7 @@
     const qSearch = String(pribadiState.search || '').trim().toLowerCase();
 
     const mutasiList = (KookieApp.store.transaksi || []).filter(t => {
-      if (KookieApp.isPiutangMethod(t.metode_bayar) || KookieApp.isArchiveMethod(t.metode_bayar)) return false;
+      if (KookieApp.isNonCashMethod(t.metode_bayar)) return false;
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
       const rekLow = String(t.metode_bayar || '').trim().toLowerCase();
       const isPersonalRow = katLow === 'arus luar bisnis' || katLow === 'titipan bca' || (pribadiRekSet.has(rekLow) && (katLow === 'transfer antar kas' || katLow === 'operasional'));

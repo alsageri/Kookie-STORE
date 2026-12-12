@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.2 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
+ * KOOKIE STORE HUB v4.1 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
  * 1. Slide-Over Drawer Rundown Alur (Order -> Stock -> Replace -> Renewal -> Refund) + Aksi Langsung Lengkap
  * 2. Slide-Over Drawer Profil Kontak (Customer / Supplier) — bisa dibuka dari klik nama di mana saja
  * 3. Slide-Over Drawer Akun Induk (Netflix 5 Profil + Akun Sendiri) — bisa dibuka dari klik email di mana saja
@@ -22,7 +22,7 @@
   const PAIR_KATS = new Set(['settlement qris', 'pindah kantong jago', 'transfer antar kas']);
   const IGNORED_CRM_KATS = new Set([
     'settlement qris', 'pindah kantong jago', 'transfer antar kas',
-    'titipan bca', 'arus luar bisnis', 'operasional', 'jualan ibu intan', 'hutang ibu intan'
+    'titipan bca', 'arus luar bisnis', 'deposit customer', 'deposit supplier', 'operasional', 'jualan ibu intan', 'hutang ibu intan'
   ]);
 
   let _indexCache = { version: -1, data: null };
@@ -85,7 +85,7 @@
 
   function extractRefCodes(catatan) {
     const s = String(catatan || '');
-    const matches = s.match(/\b(?:ORD|STK|REP|RNW|RFC|RFS|NSK|IBU|HIB|STL|JGO|TRF|OPS|BCA|NON)-\d+(?:-[A-Z0-9]+)?\b/gi);
+    const matches = s.match(/\b(?:ORD|STK|REP|RNW|RFC|RFS|DPC|DPS|NSK|IBU|HIB|STL|JGO|TRF|OPS|BCA|NON)-\d+(?:-[A-Z0-9]+)?\b/gi);
     return matches ? Array.from(new Set(matches.map(m => m.toUpperCase()))) : [];
   }
 
@@ -851,6 +851,11 @@
                 ${_drawerStack.length ? `<button type="button" class="btn-chip" id="btnBackCn"><i data-lucide="arrow-left"></i> Kembali</button>` : ''}
                 <span class="badge-pill ${tipeCls}">${esc(tipe)}</span>
                 ${isVip ? '<span class="badge-pill butter">VIP</span>' : ''}
+                ${(() => {
+                  const depBal = KookieApp.getPartyDepositBalance(tipe === 'Supplier' ? 'supplier' : 'customer', targetName, targetWa);
+                  if (depBal > 0) return `<span class="badge-pill sage sensitive-value">Deposit: ${fmt(depBal)}</span>`;
+                  return '';
+                })()}
               </div>
               <h3 class="drawer-title">${esc(targetName || targetWa)}</h3>
               <p class="drawer-sub">
@@ -1299,6 +1304,8 @@
       { id: 'act-bsi-mv', label: `Pindah Dana BSI Intan → Bank Jago (${fmt(dNow.ibuIntan.selisihUangKookieDiBsi)})`, sub: 'Transfer dana Kookie di BSI Intan tanpa ubah P&L', icon: 'repeat', run: () => window.KookieKas && window.KookieKas.openTransferBsiToJagoModal(dNow.ibuIntan, dNow.highlights.saldoBsiIntan) },
       { id: 'act-alur', label: 'Buka Alur & Jejak (Replace / Renewal)', sub: 'Lihat semua pelanggan berantai', icon: 'git-branch', run: () => window.KookieTx && window.KookieTx.openAlurView('CHAINED') },
       { id: 'act-piutang', label: `Cek Piutang Belum Bayar (${dNow.piutang.jumlahTrx})`, sub: 'Daftar tagihan customer belum transfer', icon: 'clock', run: () => window.KookieTx && window.KookieTx.openPiutangList() },
+      { id: 'act-po', label: 'Buka Menu Deposit & Menunggu Akun (PO)', sub: 'Antrean PO kirim akun, Deposit Customer & Deposit Supplier', icon: 'hourglass', run: () => window.KookieDepositPo && window.KookieDepositPo.open('po') },
+      { id: 'act-dep-supp-combo', label: 'Catat Transfer Stok + Sisa Deposit Supplier', sub: 'Simpan stok durasi pendek & sisa transfer ke deposit supplier', icon: 'split', run: () => window.KookieDepositPo && window.KookieDepositPo.openStockPlusDepositModal() },
       { id: 'act-notif', label: 'Buka Pusat Perhatian & Ritual Harian', sub: 'Radar live tanggungan hari ini & checklist ritual', icon: 'bell', run: () => window.KookieNotif && window.KookieNotif.openDrawer() },
       { id: 'act-gaji', label: 'Catat Gaji Bulanan (Bank BPR → Seabank)', sub: 'Gaji bersih BPR, Tab. Lebaran 2×250rb & kirim Seabank', icon: 'banknote', run: () => window.KookiePribadi && window.KookiePribadi.openGajiBulananModal() },
       { id: 'act-pribadi', label: 'Buka Kas Pribadi, Gaji & Titipan BCA', sub: 'BCA, Seabank Intan, BPR, Seabank, BSI Geri & Bank Jatim', icon: 'landmark', run: () => KookieApp.switchTab('kas-pribadi') },

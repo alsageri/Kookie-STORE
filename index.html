@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kookie Store Hub — v4.0</title>
+  <title>Kookie Store Hub — v4.1</title>
   <meta name="theme-color" content="#6E353B" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Kookie Store" />
-  <link rel="manifest" href="manifest.json?v=4.0" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg?v=4.0" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=4.0" />
+  <link rel="manifest" href="manifest.json?v=4.1" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=4.1" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=4.1" />
 
   <!-- Fonts: Fraunces (Editorial Serif) + Plus Jakarta Sans (Clean Tabular UI) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=4.0" />
+  <link rel="stylesheet" href="styles.css?v=4.1" />
 </head>
 <body>
   <!-- ==================== LAYAR LOGIN SUPABASE ==================== -->
@@ -27,7 +27,7 @@
         <div class="brand-logo">K</div>
         <div>
           <h1 class="brand-title">Kookie Store Hub</h1>
-          <p class="brand-sub">v4.0 Pro Connected &bull; Supabase Cloud</p>
+          <p class="brand-sub">v4.1 Pro Connected &bull; Supabase Cloud</p>
         </div>
       </div>
 
@@ -130,7 +130,7 @@
         <div class="brand-logo sm">K</div>
         <div>
           <div class="sidebar-title">Kookie Store</div>
-          <div class="sidebar-ver">Hub v4.0 Pro Connected</div>
+          <div class="sidebar-ver">Hub v4.1 Pro Connected</div>
         </div>
       </div>
 
@@ -161,6 +161,11 @@
         </button>
 
         <div class="nav-group-label">Operasional</div>
+        <button type="button" class="nav-item" data-tab="deposit-po">
+          <i data-lucide="hourglass"></i>
+          <span>Deposit &amp; PO</span>
+          <span id="navBadgeDepositPo" class="nav-badge hidden" title="Order menunggu kirim akun (PO)"></span>
+        </button>
         <button type="button" class="nav-item" data-tab="akun">
           <i data-lucide="tv-minimal-play"></i>
           <span>Monitor Akun</span>
@@ -250,6 +255,7 @@
         <section id="view-kas-kookie" class="view-section"></section>
         <section id="view-kas-ibu" class="view-section"></section>
         <section id="view-kas-pribadi" class="view-section"></section>
+        <section id="view-deposit-po" class="view-section"></section>
         <section id="view-akun" class="view-section"></section>
         <section id="view-pelanggan" class="view-section"></section>
         <section id="view-pengaturan" class="view-section"></section>
@@ -296,6 +302,10 @@
         <button type="button" id="btnCloseMobileMore" class="icon-btn"><i data-lucide="x"></i></button>
       </div>
       <div class="sheet-actions">
+        <button type="button" class="sheet-btn" data-tab-jump="deposit-po">
+          <i data-lucide="hourglass"></i>
+          <span>Deposit (Cust/Supp) &amp; Menunggu Akun (PO)</span>
+        </button>
         <button type="button" class="sheet-btn" data-tab-jump="kas-pribadi">
           <i data-lucide="landmark"></i>
           <span>Kas Pribadi, Gaji &amp; Titipan BCA</span>
@@ -329,18 +339,19 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <!-- Kookie Store Hub v4.0 Modules -->
-  <script src="config.js?v=4.0"></script>
-  <script src="app.js?v=4.0"></script>
-  <script src="dashboard.js?v=4.0"></script>
-  <script src="kas.js?v=4.0"></script>
-  <script src="kas-pribadi.js?v=4.0"></script>
-  <script src="jago-kantong.js?v=4.0"></script>
-  <script src="transaksi.js?v=4.0"></script>
-  <script src="rundown-flow.js?v=4.0"></script>
-  <script src="monitor-crm.js?v=4.0"></script>
-  <script src="pengaturan.js?v=4.0"></script>
-  <script src="panduan.js?v=4.0"></script>
-  <script src="notifikasi.js?v=4.0"></script>
+  <!-- Kookie Store Hub v4.1 Modules -->
+  <script src="config.js?v=4.1"></script>
+  <script src="app.js?v=4.1"></script>
+  <script src="dashboard.js?v=4.1"></script>
+  <script src="kas.js?v=4.1"></script>
+  <script src="kas-pribadi.js?v=4.1"></script>
+  <script src="jago-kantong.js?v=4.1"></script>
+  <script src="transaksi.js?v=4.1"></script>
+  <script src="deposit-po.js?v=4.1"></script>
+  <script src="rundown-flow.js?v=4.1"></script>
+  <script src="monitor-crm.js?v=4.1"></script>
+  <script src="pengaturan.js?v=4.1"></script>
+  <script src="panduan.js?v=4.1"></script>
+  <script src="notifikasi.js?v=4.1"></script>
 </body>
 </html>

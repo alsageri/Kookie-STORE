@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.2 — PUSAT NOTIFIKASI & RITUAL HARIAN GLOBAL
+ * KOOKIE STORE HUB v4.1 — PUSAT NOTIFIKASI & RITUAL HARIAN GLOBAL
  */
 
 (function () {
@@ -107,6 +107,35 @@
         desc: parts.join(' • '),
         actionLabel: 'Lihat Supplier',
         run: () => window.KookieMonitor && window.KookieMonitor.openWithFilter({ subTab: 'non-netflix', statusFilter: 'ALL' })
+      });
+    }
+
+    if (d.pendingPo && d.pendingPo.count > 0) {
+      alerts.push({
+        id: 'al-po',
+        priority: 1,
+        tone: 'terracotta',
+        urgent: true,
+        count: d.pendingPo.count,
+        title: `${d.pendingPo.count} Order PO Menunggu Kirim Akun`,
+        desc: `Total ${fmt(d.pendingPo.totalNominal)} sudah masuk — segera isi Email/Profil & hitung Expired dari tanggal kirim.`,
+        actionLabel: 'Kirim Akun',
+        run: () => window.KookieDepositPo && window.KookieDepositPo.open('po')
+      });
+    }
+
+    if (d.deposits && d.deposits.totalSupplierSaldo > 0) {
+      const cntSupp = d.deposits.supplierList.filter(x => x.saldo > 0).length;
+      alerts.push({
+        id: 'al-dep-supp',
+        priority: 3,
+        tone: 'sage',
+        urgent: false,
+        count: cntSupp,
+        title: `Sisa Deposit di Supplier: ${fmt(d.deposits.totalSupplierSaldo)} (${cntSupp} supp)`,
+        desc: 'Jangan lupa pakai metode "Potong Deposit Supplier" saat beli stok berikutnya agar sisa transfer tidak terlewat.',
+        actionLabel: 'Cek Deposit',
+        run: () => window.KookieDepositPo && window.KookieDepositPo.open('supp')
       });
     }
 

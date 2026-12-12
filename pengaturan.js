@@ -432,7 +432,7 @@
           nextDd._hidden_metode = nextDd._hidden_metode.filter(x => String(x).toLowerCase() !== val.toLowerCase());
         }
         const nextSaldo = Object.assign({}, KookieApp.store.pengaturan.saldo_awal || {});
-        if (!KookieApp.isPiutangMethod(val) && !KookieApp.isArchiveMethod(val) && nextSaldo[val] === undefined) {
+        if (!KookieApp.isNonCashMethod(val) && nextSaldo[val] === undefined) {
           nextSaldo[val] = 0;
         }
         await saveDropdownsAndSaldo(nextDd, nextSaldo, `Metode pembayaran "${val}" ditambahkan!`);
@@ -506,7 +506,7 @@
 
     document.getElementById('btnBackupAllJson').addEventListener('click', () => {
       KookieApp.downloadJson(`KookieStore_FullBackup_${KookieApp.todayISO()}.json`, {
-        version: '4.0',
+        version: '4.1',
         exportedAt: new Date().toISOString(),
         transaksi: KookieApp.store.transaksi,
         db_kontak: KookieApp.store.kontak,
@@ -762,7 +762,7 @@
         const nextSaldo = Object.assign({}, KookieApp.store.pengaturan.saldo_awal || {});
         const oldBal = Number(nextSaldo[oldVal] || 0);
         delete nextSaldo[oldVal];
-        if (!KookieApp.isPiutangMethod(newVal) && !KookieApp.isArchiveMethod(newVal)) {
+        if (!KookieApp.isNonCashMethod(newVal)) {
           nextSaldo[newVal] = oldBal;
         }
         upserts.push({ kunci: 'saldo_awal', nilai: nextSaldo });

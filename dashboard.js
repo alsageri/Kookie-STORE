@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.2 — DASHBOARD GLOBAL (3 PILAR KAS + DD-MM-YYYY) (SORTABLE + FULL CROSS-LINKED COMMAND CENTER)
+ * KOOKIE STORE HUB v4.1 — DASHBOARD GLOBAL (3 PILAR KAS + DD-MM-YYYY) (SORTABLE + FULL CROSS-LINKED COMMAND CENTER)
  * 0ms rendering dari memori lokal; menyimpan tampilan Visual lama lewat View Switcher.
  */
 
@@ -77,6 +77,9 @@
     if (d.ringkasanAkun.wajibReorderSupplier > 0) {
       alertParts.push(`<b class="text-terracotta">${d.ringkasanAkun.wajibReorderSupplier} akun Supplier</b> wajib re-order stok`);
     }
+    if (d.pendingPo && d.pendingPo.count > 0) {
+      alertParts.push(`<b class="text-terracotta">${d.pendingPo.count} order PO menunggu kirim akun</b>`);
+    }
     if (d.piutang && d.piutang.jumlahTrx > 0) {
       alertParts.push(`<b class="text-maroon">${d.piutang.jumlahTrx} transaksi belum dibayar</b> (<span class="sensitive-value">${fmt(d.piutang.totalNominal)}</span>)`);
     }
@@ -109,6 +112,12 @@
                 <button type="button" class="btn-chip terracotta" id="btnJumpExpiredPin">
                   <i data-lucide="key-round"></i>
                   <span>Cek Belum Ganti PIN (${d.ringkasanAkun.expiredBelumBeres})</span>
+                </button>
+              ` : ''}
+              ${d.pendingPo && d.pendingPo.count > 0 ? `
+                <button type="button" class="btn-chip terracotta" id="btnJumpPendingPo">
+                  <i data-lucide="hourglass"></i>
+                  <span>Menunggu Akun (${d.pendingPo.count})</span>
                 </button>
               ` : ''}
               ${d.piutang && d.piutang.jumlahTrx > 0 ? `
@@ -305,6 +314,20 @@
                     <td class="font-bold text-terracotta">Piutang Pelanggan (Belum Bayar &bull; Di Luar Kas)</td>
                     <td colspan="3" class="muted">${d.piutang.jumlahTrx} transaksi aktif belum dibayar customer — tidak masuk saldo bank</td>
                     <td class="num font-bold text-terracotta sensitive-value">${fmt(d.piutang.totalNominal)}</td>
+                  </tr>
+                ` : ''}
+                ${d.deposits && d.deposits.totalCustomerSaldo > 0 ? `
+                  <tr class="tx-clickable" data-dash-dep="cust" title="Klik untuk buka menu Deposit Customer" style="background:#FDF6F7;">
+                    <td class="font-bold text-maroon">Deposit Customer Aktif (Titipan Belanja di Kas Kookie)</td>
+                    <td colspan="3" class="muted">Sudah masuk saldo bank, belum jadi Omzet sampai dipakai order</td>
+                    <td class="num font-bold text-maroon sensitive-value">${fmt(d.deposits.totalCustomerSaldo)}</td>
+                  </tr>
+                ` : ''}
+                ${d.deposits && d.deposits.totalSupplierSaldo > 0 ? `
+                  <tr class="tx-clickable" data-dash-dep="supp" title="Klik untuk buka menu Deposit Supplier" style="background:#F4F9F2;">
+                    <td class="font-bold text-sage">Saldo Deposit Mengendap di Supplier (Aset Stok)</td>
+                    <td colspan="3" class="muted">Sisa transfer ke supplier yang siap dipakai beli stok (Potong Deposit Supplier)</td>
+                    <td class="num font-bold text-sage sensitive-value">${fmt(d.deposits.totalSupplierSaldo)}</td>
                   </tr>
                 ` : ''}
               </tbody>
@@ -715,6 +738,14 @@
       });
     }
 
+    const btnPo = document.getElementById('btnJumpPendingPo');
+    if (btnPo) {
+      btnPo.addEventListener('click', () => {
+        if (window.KookieDepositPo) window.KookieDepositPo.open('po');
+        else KookieApp.switchTab('deposit-po');
+      });
+    }
+
     const btnPiutang = document.getElementById('btnJumpPiutang');
     if (btnPiutang) {
       btnPiutang.addEventListener('click', () => {
@@ -819,6 +850,11 @@
         const piutangTr = e.target.closest('tr[data-dash-piutang]');
         if (piutangTr && window.KookieTx) {
           window.KookieTx.openPiutangList();
+          return;
+        }
+        const depTr = e.target.closest('tr[data-dash-dep]');
+        if (depTr && window.KookieDepositPo) {
+          window.KookieDepositPo.open(depTr.dataset.dashDep);
           return;
         }
 

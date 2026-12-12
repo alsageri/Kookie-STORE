@@ -1971,7 +1971,7 @@
     // Hitung statistik CRM per nama/WA dari transaksi (Refund mengurangi nominal bersih; kategori internal diabaikan)
     const ignoredKats = new Set([
       'settlement qris', 'pindah kantong jago', 'transfer antar kas',
-      'titipan bca', 'arus luar bisnis', 'operasional', 'jualan ibu intan', 'hutang ibu intan'
+      'titipan bca', 'arus luar bisnis', 'deposit customer', 'deposit supplier', 'operasional', 'jualan ibu intan', 'hutang ibu intan'
     ]);
     const statsByKey = {};
     txs.forEach(t => {

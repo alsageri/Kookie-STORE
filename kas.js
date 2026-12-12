@@ -107,7 +107,7 @@
     const qSearch = String(kookieState.search || '').trim().toLowerCase();
     const kookieTxs = (KookieApp.store.transaksi || []).filter(t => {
       if (!KookieApp.isKookieAccount(t.metode_bayar)) return false;
-      if (KookieApp.isPiutangMethod(t.metode_bayar) || KookieApp.isArchiveMethod(t.metode_bayar)) return false;
+      if (KookieApp.isNonCashMethod(t.metode_bayar)) return false;
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
       if (!kookieState.showNonBisnis && (katLow === 'arus luar bisnis' || katLow === 'titipan bca')) return false;
       const tgl = String(t.tanggal || '');
@@ -492,7 +492,7 @@
 
     const qSearch = String(ibuState.search || '').trim().toLowerCase();
     const ibuTxs = (KookieApp.store.transaksi || []).filter(t => {
-      if (KookieApp.isPiutangMethod(t.metode_bayar) || KookieApp.isArchiveMethod(t.metode_bayar)) return false;
+      if (KookieApp.isNonCashMethod(t.metode_bayar)) return false;
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
       if (!ibuState.showNonBisnis && (katLow === 'arus luar bisnis' || katLow === 'titipan bca')) return false;
       const isIbuTx = katLow.includes('ibu') || KookieApp.isIbuAccount(t.metode_bayar);

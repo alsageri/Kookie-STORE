@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.0 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
+ * KOOKIE STORE HUB v4.1 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -33,8 +33,8 @@
     const kl = String(t.kategori_transaksi || '').toLowerCase();
     if (kl === 'jualan ibu intan' || kl === 'hutang ibu intan' || KookieApp.isIbuAccount(t.metode_bayar)) return 'Ibu';
     if (kl === 'titipan bca' || kl === 'arus luar bisnis') return 'Pribadi';
-    if (kl === 'order' || kl === 'renewal' || kl === 'replace' || kl === 'stock' || kl === 'refund customer' || kl === 'refund supplier' || kl === 'operasional' || kl === 'pindah kantong jago') return 'Kookie';
-    if (KookieApp.isKookieAccount(t.metode_bayar) || KookieApp.isPiutangMethod(t.metode_bayar) || KookieApp.isArchiveMethod(t.metode_bayar)) return 'Kookie';
+    if (kl === 'order' || kl === 'renewal' || kl === 'replace' || kl === 'stock' || kl === 'refund customer' || kl === 'refund supplier' || kl === 'operasional' || kl === 'pindah kantong jago' || kl === 'deposit customer' || kl === 'deposit supplier') return 'Kookie';
+    if (KookieApp.isKookieAccount(t.metode_bayar) || KookieApp.isNonCashMethod(t.metode_bayar)) return 'Kookie';
     return 'Pribadi';
   }
 
@@ -227,6 +227,8 @@
                 ${quickKatBtn('__REFUND__', 'Refund')}
                 ${quickKatBtn('__TRANSFER__', 'Transfer / QRIS')}
                 ${quickKatBtn('Arus Luar Bisnis', 'Luar Bisnis')}
+                ${quickKatBtn('Deposit Customer', 'Dep. Cust')}
+                ${quickKatBtn('Deposit Supplier', 'Dep. Supp')}
                 ${quickKatBtn('Titipan BCA', 'Titipan BCA')}
               </div>
             </div>
@@ -299,9 +301,9 @@
                 const katLow = String(t.kategori_transaksi || '').toLowerCase();
                 const isSub = katLow === 'order' || katLow === 'renewal' || katLow === 'replace';
                 const isPiutang = KookieApp.isPiutangMethod(t.metode_bayar);
-                const badgeCls = katLow === 'order' || katLow === 'renewal' || katLow === 'jualan ibu intan' || katLow === 'refund supplier'
+                const badgeCls = katLow === 'order' || katLow === 'renewal' || katLow === 'jualan ibu intan' || katLow === 'refund supplier' || katLow === 'deposit customer'
                   ? 'sage'
-                  : (katLow === 'settlement qris' || katLow === 'pindah kantong jago' || katLow === 'transfer antar kas' ? 'butter' : (katLow === 'stock' || katLow === 'hutang ibu intan' || katLow === 'refund customer' ? 'terracotta' : (katLow === 'titipan bca' || katLow === 'arus luar bisnis' ? 'maroon' : '')));
+                  : (katLow === 'settlement qris' || katLow === 'pindah kantong jago' || katLow === 'transfer antar kas' ? 'butter' : (katLow === 'stock' || katLow === 'hutang ibu intan' || katLow === 'refund customer' || katLow === 'deposit supplier' ? 'terracotta' : (katLow === 'titipan bca' || katLow === 'arus luar bisnis' ? 'maroon' : '')));
                 const hasMaster = t.email_akun ? KookieApp.findOwnedMaster(t.nama_produk, t.email_akun) : null;
                 const akunDetail = t.email_akun
                   ? `<div class="muted sensitive-value" style="font-size:0.72rem;">${hasMaster
@@ -331,7 +333,7 @@
                       ${akunDetail}
                     </td>
                     <td>${t.tgl_expired ? esc(KookieApp.formatDateID(t.tgl_expired)) : '<span class="muted">-</span>'}</td>
-                    <td>${isPiutang ? '<span class="badge-pill terracotta">Belum Bayar</span>' : (KookieApp.isArchiveMethod(t.metode_bayar) ? '<span class="badge-pill">Arsip (Non-Kas)</span>' : `<small>${esc(t.metode_bayar || '-')}</small>`)}</td>
+                    <td>${isPiutang ? '<span class="badge-pill terracotta">Belum Bayar</span>' : (KookieApp.isArchiveMethod(t.metode_bayar) ? '<span class="badge-pill">Arsip (Non-Kas)</span>' : (KookieApp.isDepositCustomerMethod(t.metode_bayar) ? '<span class="badge-pill sage">Potong Dep. Cust</span>' : (KookieApp.isDepositSupplierMethod(t.metode_bayar) ? '<span class="badge-pill butter">Potong Dep. Supp</span>' : `<small>${esc(t.metode_bayar || '-')}</small>`)))}</td>
                     <td class="num font-bold ${isIn ? 'text-sage' : 'text-terracotta'} sensitive-value">
                       ${isIn ? '+' : '-'}${fmt(t.nominal)}
                     </td>
@@ -676,7 +678,7 @@
     const initDur = isEdit ? (editTx.durasi || '1 Bulan') : (prefill.durasi || '1 Bulan');
     const initProd = isEdit ? (editTx.nama_produk || 'NETFLIX') : (prefill.nama_produk || (initKat.toLowerCase().includes('ibu') ? 'Naskun' : 'NETFLIX'));
     const initKode = isEdit ? editTx.kode : KookieApp.generateNextKode(initKat);
-    const initExp = isEdit ? (editTx.tgl_expired || '') : (prefill.tgl_expired || KookieApp.calcExpiredDate(initTgl, initDur));
+    const initExp = isEdit ? (editTx.tgl_expired || (prefill.fulfillPo ? KookieApp.calcExpiredDate(KookieApp.todayISO(), initDur) : '')) : (prefill.isPoMode ? '' : (prefill.tgl_expired !== undefined ? prefill.tgl_expired : KookieApp.calcExpiredDate(initTgl, initDur)));
 
     const defaultMetaForKat = (kat) => {
       const low = String(kat || '').toLowerCase();
@@ -685,6 +687,8 @@
       if (low === 'stock') return { arus: 'Keluar', metode: 'Bank Jago', tipeKontak: 'Supplier' };
       if (low === 'refund customer') return { arus: 'Keluar', metode: 'Bank Jago', tipeKontak: 'Customer' };
       if (low === 'refund supplier') return { arus: 'Masuk', metode: 'Bank Jago', tipeKontak: 'Supplier' };
+      if (low === 'deposit customer') return { arus: 'Masuk', metode: 'QRIS Kookies Store (Transit)', tipeKontak: 'Customer' };
+      if (low === 'deposit supplier') return { arus: 'Keluar', metode: 'Jago - Kantong Kookies Store', tipeKontak: 'Supplier' };
       if (low === 'jualan ibu intan') return { arus: 'Masuk', metode: 'QRIS Nasi Kuning (Transit)', tipeKontak: 'Internal' };
       if (low === 'hutang ibu intan') return { arus: 'Keluar', metode: 'BSI Intan', tipeKontak: 'Internal' };
       if (low === 'titipan bca') return { arus: 'Masuk', metode: 'BCA', tipeKontak: 'Internal' };
@@ -759,6 +763,21 @@
                 <label for="fDurasi">Durasi (Auto Expired)</label>
                 <select id="fDurasi">${optList(dd.durasi, initDur)}</select>
               </div>
+            </div>
+
+            <!-- Mode PO / Menunggu Akun & Tombol Hitung Exp dari Hari Kirim -->
+            <div id="blkPoHelper" class="hidden" style="margin-bottom:10px;padding:8px 11px;border-radius:10px;background:var(--butter-soft);border:1px solid #E5C878;font-size:0.77rem;">
+              ${!isEdit ? `
+                <label class="checkbox-row" style="font-weight:600;color:#6B4D0B;">
+                  <input id="chkPoMode" type="checkbox" ${prefill.isPoMode ? 'checked' : ''} />
+                  <span>Mode Menunggu Akun / PO (bayar dulu, Email &amp; Expired diisi nanti saat akun ready)</span>
+                </label>
+              ` : `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#6B4D0B;">
+                  <span><b>Kirim Akun PO:</b> Tgl Transaksi tetap terkunci di <b>${esc(KookieApp.formatDateID(editTx.tanggal))}</b> (sesuai m-banking).</span>
+                  <button type="button" class="btn-chip maroon" id="btnCalcExpToday"><i data-lucide="calendar-check"></i> Hitung Exp dari Hari Ini</button>
+                </div>
+              `}
             </div>
 
             <!-- PILIHAN 1A: VISUAL SLOT PICKER NETFLIX (GRID 2 TAHAP) -->
@@ -927,6 +946,8 @@
       const isStock = katLow === 'stock';
       const isRefundCust = katLow === 'refund customer';
       const isRefundSupp = katLow === 'refund supplier';
+      const isDepositCust = katLow === 'deposit customer';
+      const isDepositSupp = katLow === 'deposit supplier';
       const isRefund = isRefundCust || isRefundSupp;
       const isIbu = katLow.includes('ibu');
       const isNetflix = prodUpper === 'NETFLIX';
@@ -950,10 +971,10 @@
       // Label pihak & tampil/sembunyi WA
       const lblNama = document.getElementById('lblNamaPihak');
       const wrapWa = document.getElementById('wrapWa');
-      if (isSub || isRefundCust) {
+      if (isSub || isRefundCust || isDepositCust) {
         lblNama.textContent = 'Nama Customer (db_kontak)';
         wrapWa.classList.remove('hidden');
-      } else if (isStock || isRefundSupp) {
+      } else if (isStock || isRefundSupp || isDepositSupp) {
         lblNama.textContent = (isStock && isNetflix) ? 'Sumber / Supplier Induk Netflix' : 'Nama Supplier (db_kontak)';
         wrapWa.classList.remove('hidden');
       } else if (isIbu) {
@@ -1047,6 +1068,15 @@
         blkAkun.classList.add('hidden');
         wrapExpired.classList.add('hidden');
         banner.innerHTML = `<strong>Mode Kuliner Ibu Intan (Nasi Kuning):</strong> Kolom akun digital disembunyikan. Masuk default ke <b>QRIS Nasi Kuning (Transit)</b>, keluar ke <b>BSI Intan</b>.`;
+      } else if (isDepositCust || isDepositSupp) {
+        blkProduk.classList.add('hidden');
+        document.getElementById('blkNetflixVisualPicker').classList.add('hidden');
+        blkSlotPicker.classList.add('hidden');
+        blkAkun.classList.add('hidden');
+        wrapExpired.classList.add('hidden');
+        banner.innerHTML = isDepositCust
+          ? `<strong>Mode Deposit Customer:</strong> Arus kas <b>Masuk</b> (menambah saldo bank &amp; saldo deposit customer, <b>belum dihitung Omzet</b>). Jika mengembalikan sisa deposit ke customer, ubah Arus Kas ke <b>Keluar</b>.`
+          : `<strong>Mode Deposit Supplier:</strong> Arus kas <b>Keluar</b> (mengurangi saldo bank &amp; menambah saldo mengendap di supplier, <b>belum dihitung Modal Stok</b>). Jika supplier transfer balik, ubah Arus Kas ke <b>Masuk</b>.`;
       } else {
         blkProduk.classList.add('hidden');
         document.getElementById('blkNetflixVisualPicker').classList.add('hidden');
@@ -1054,6 +1084,12 @@
         blkAkun.classList.add('hidden');
         wrapExpired.classList.add('hidden');
         banner.innerHTML = `<strong>Mode ${esc(kat)}:</strong> Pencatatan arus kas ringkas.`;
+      }
+
+      const blkPoHelper = document.getElementById('blkPoHelper');
+      if (blkPoHelper) {
+        const showPo = (katLow === 'order' || katLow === 'renewal') && (!isEdit || Boolean(prefill.fulfillPo) || !editTx.email_akun || !editTx.tgl_expired);
+        blkPoHelper.classList.toggle('hidden', !showPo);
       }
 
       if (!isEdit) {
@@ -1228,6 +1264,13 @@
       refreshGraceAndPinUI();
       if (fExp.dataset.userEdited) return;
 
+      // Mode PO / Menunggu Akun membiarkan Tgl Expired kosong dulu sampai akun diserahkan
+      const chkPo = document.getElementById('chkPoMode');
+      if (chkPo && chkPo.checked) {
+        fExp.value = '';
+        KookieApp.refreshDatePreviews(root);
+        return;
+      }
       // Replace mempertahankan expired lama
       if (katLow === 'replace' && prefill && prefill.tgl_expired) {
         fExp.value = prefill.tgl_expired;
@@ -1269,6 +1312,7 @@
     fNom.addEventListener('input', () => {
       fNom.dataset.userEdited = '1';
       if (fNomHint) fNomHint.classList.add('hidden');
+      refreshMetodeHint();
     });
     fExp.addEventListener('input', () => { fExp.dataset.userEdited = '1'; });
     chkUseGraceAnchor.addEventListener('change', () => {
@@ -1282,12 +1326,60 @@
       const mh = document.getElementById('fMetodeHint');
       if (!mh) return;
       if (KookieApp.isArchiveMethod(fMetode.value)) {
+        mh.style.color = 'var(--maroon)';
         mh.textContent = 'Arsip Lama: Akun masuk Monitor Akun tanpa mengubah saldo BCA / Jago saat ini.';
+        mh.classList.remove('hidden');
+      } else if (KookieApp.isDepositCustomerMethod(fMetode.value)) {
+        const bal = KookieApp.getPartyDepositBalance('customer', fNama.value, fWa.value);
+        const nom = Number(fNom.value) || 0;
+        mh.style.color = nom > bal ? 'var(--terracotta)' : 'var(--sage)';
+        mh.textContent = `Saldo Deposit Customer ini: ${KookieApp.formatRupiah(bal)}` + (nom > bal ? ' (Kurang!)' : ' (Cukup ✓ — Bank tidak berubah)');
+        mh.classList.remove('hidden');
+      } else if (KookieApp.isDepositSupplierMethod(fMetode.value)) {
+        const bal = KookieApp.getPartyDepositBalance('supplier', fNama.value, fWa.value);
+        const nom = Number(fNom.value) || 0;
+        mh.style.color = nom > bal ? 'var(--terracotta)' : 'var(--sage)';
+        mh.textContent = `Sisa Deposit di Supplier ini: ${KookieApp.formatRupiah(bal)}` + (nom > bal ? ' (Melebihi sisa!)' : ' (Cukup ✓ — Bank tidak berubah)');
         mh.classList.remove('hidden');
       } else {
         mh.classList.add('hidden');
       }
     };
+
+    const chkPoEl = document.getElementById('chkPoMode');
+    if (chkPoEl) {
+      chkPoEl.addEventListener('change', () => {
+        if (chkPoEl.checked) {
+          fEmail.value = '';
+          fPass.value = '';
+          fProfile.value = '';
+          fPin.value = '';
+          fExp.value = '';
+          if (!fCatatan.value.trim()) fCatatan.value = 'Menunggu kirim akun (PO)';
+          KookieApp.refreshDatePreviews(root);
+        } else {
+          delete fExp.dataset.userEdited;
+          recalculateExpired();
+        }
+      });
+    }
+    const btnCalcToday = document.getElementById('btnCalcExpToday');
+    if (btnCalcToday) {
+      btnCalcToday.addEventListener('click', () => {
+        const nextExp = KookieApp.calcExpiredDate(KookieApp.todayISO(), fDurasi.value || '1 Bulan');
+        if (nextExp) {
+          fExp.value = nextExp;
+          fExp.dataset.userEdited = '1';
+          const oldC = fCatatan.value.trim();
+          const sentNote = `Akun dikirim ${KookieApp.todayID()}`;
+          if (!oldC.includes(sentNote)) {
+            fCatatan.value = oldC ? `${oldC} | ${sentNote}` : sentNote;
+          }
+          KookieApp.refreshDatePreviews(root);
+          KookieApp.showToast(`Expired dihitung dari hari ini: ${KookieApp.formatDateID(nextExp)}`);
+        }
+      });
+    }
     fMetode.addEventListener('change', refreshMetodeHint);
     fProd.addEventListener('change', () => applyDynamicMode(false));
     fJenis.addEventListener('change', autoSuggestPrice);
@@ -1474,7 +1566,7 @@
     const renderKontakDropdown = () => {
       const q = fNama.value.trim().toLowerCase();
       const katLow = fKat.value.toLowerCase();
-      const targetTipe = (katLow === 'stock' || katLow === 'refund supplier') ? 'Supplier' : ((katLow === 'order' || katLow === 'renewal' || katLow === 'replace' || katLow === 'refund customer') ? 'Customer' : 'ALL');
+      const targetTipe = (katLow === 'stock' || katLow === 'refund supplier' || katLow === 'deposit supplier') ? 'Supplier' : ((katLow === 'order' || katLow === 'renewal' || katLow === 'replace' || katLow === 'refund customer' || katLow === 'deposit customer') ? 'Customer' : 'ALL');
 
       let list = (KookieApp.store.kontak || []).filter(k => {
         if (targetTipe !== 'ALL' && k.tipe !== targetTipe) return false;
@@ -1501,13 +1593,14 @@
     };
 
     fNama.addEventListener('focus', renderKontakDropdown);
-    fNama.addEventListener('input', renderKontakDropdown);
+    fNama.addEventListener('input', () => { renderKontakDropdown(); refreshMetodeHint(); });
     fKontakList.addEventListener('mousedown', (e) => {
       const item = e.target.closest('.combo-item');
       if (!item) return;
       fNama.value = item.dataset.kNama;
       if (item.dataset.kWa) fWa.value = item.dataset.kWa;
       fKontakList.classList.add('hidden');
+      refreshMetodeHint();
     });
     fNama.addEventListener('blur', () => {
       setTimeout(() => fKontakList.classList.add('hidden'), 180);
@@ -1568,11 +1661,12 @@
         }
 
         // Auto-simpan kontak baru ke db_kontak jika Customer atau Supplier
-        if ((isSub || isStock || isRefund) && payload.nama_pihak) {
+        const isDepositParty = katLow === 'deposit customer' || katLow === 'deposit supplier';
+        if ((isSub || isStock || isRefund || isDepositParty) && payload.nama_pihak) {
           await KookieApp.upsertContactIfNew({
             nama: payload.nama_pihak,
             no_wa: payload.no_wa,
-            tipe: (isStock || isRefundSupp) ? 'Supplier' : 'Customer'
+            tipe: (isStock || isRefundSupp || katLow === 'deposit supplier') ? 'Supplier' : 'Customer'
           });
         }
 
@@ -1715,7 +1809,7 @@
   function openLunasiPiutangModal(tx) {
     const esc = KookieApp.escapeHtml;
     const dd = KookieApp.store.pengaturan.dropdowns || {};
-    const validMethods = (dd.metode_bayar || []).filter(m => !KookieApp.isPiutangMethod(m) && !KookieApp.isArchiveMethod(m));
+    const validMethods = (dd.metode_bayar || []).filter(m => !KookieApp.isPiutangMethod(m) && !KookieApp.isArchiveMethod(m) && !KookieApp.isDepositSupplierMethod(m));
     const defMetode = validMethods.includes('QRIS Kookies Store (Transit)') ? 'QRIS Kookies Store (Transit)' : (validMethods[0] || 'Bank Jago');
 
     const root = document.getElementById('modalRoot');
@@ -1797,7 +1891,7 @@
 
   window.KookieTx = {
     openCreate: (prefill = {}) => openTxModal(null, prefill),
-    openEdit: (txObj) => openTxModal(txObj, {}),
+    openEdit: (txObj, prefill = {}) => openTxModal(txObj, prefill),
     openLunasi: (txObj) => openLunasiPiutangModal(txObj),
     copyFormatWA: (txObj) => copyFormatWA(txObj),
     openFiltered: (opts = {}) => {
