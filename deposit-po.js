@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.1 — MENU DEPOSIT (CUSTOMER & SUPPLIER) & MENUNGGU AKUN (PO)
+ * KOOKIE STORE HUB v4.3 — MENU DEPOSIT (CUSTOMER & SUPPLIER) & MENUNGGU AKUN (PO)
  * - Sub-Tab 1: Menunggu Akun / PO (Order & Renewal yang sudah bayar/DP tapi Email atau Tgl Expired belum diisi)
  *   + Tombol 1-klik "Kirim / Isi Akun" (otomatis hitung Expired dari Tgl Kirim hari ini tanpa ubah Tgl Transfer!)
  *   + Tombol 1-klik "+ Pelunasan DP" untuk Skenario B (DP sebagian)
@@ -50,7 +50,7 @@
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <div class="dash-greeting">Deposit &amp; Menunggu Akun (PO)</div>
-            <span class="seoul-chip">📦 v4.1 Deposit &amp; PO</span>
+            <span class="seoul-chip">📦 v4.3 Deposit &amp; PO</span>
           </div>
           <p class="dash-meta">
             Menunggu Kirim Akun: <b class="${poCount > 0 ? 'text-terracotta' : 'text-sage'}">${poCount} order</b> &bull;
@@ -641,14 +641,18 @@
                 <datalist id="dlSpdSupp">${suppliers.map(s => `<option value="${esc(s.nama)}"></option>`).join('')}</datalist>
               </div>
               <div class="field-group">
+                <label for="spdWa">No. WA Supplier (Auto-simpan)</label>
+                <input id="spdWa" type="text" value="${esc(prefill.no_wa || '')}" placeholder="08xxx / 628xxx (opsional)" />
+              </div>
+            </div>
+
+            <div class="form-grid-3" style="margin-bottom:10px;">
+              <div class="field-group">
                 <label for="spdRek">Keluar dari Rekening</label>
                 <select id="spdRek">
                   ${validReks.map(r => `<option value="${esc(r)}" ${r === 'Jago - Kantong Kookies Store' ? 'selected' : ''}>${esc(r)}</option>`).join('')}
                 </select>
               </div>
-            </div>
-
-            <div class="form-grid-3" style="margin-bottom:10px;">
               <div class="field-group">
                 <label for="spdTotalTf">Total Uang Ditransfer (Rp)</label>
                 <input id="spdTotalTf" type="number" min="1" step="1" placeholder="Mis. 50000" required />
@@ -657,10 +661,10 @@
                 <label for="spdHargaStok">Harga Stok yang Didapat (Rp)</label>
                 <input id="spdHargaStok" type="number" min="0" step="1" placeholder="Mis. 20000" required />
               </div>
-              <div class="field-group">
-                <label>Sisa Jadi Deposit Supplier</label>
-                <input id="spdSisaPrev" type="text" value="Rp 0" readonly style="font-weight:700;color:var(--sage);" />
-              </div>
+            </div>
+            <div class="field-group" style="margin-bottom:10px;">
+              <label>Sisa Uang yang Masuk Deposit Supplier (Otomatis)</label>
+              <input id="spdSisaPrev" type="text" value="Rp 0" readonly style="font-weight:700;color:var(--sage);" />
             </div>
 
             <div class="form-grid-3" style="margin-bottom:10px;">
@@ -725,6 +729,15 @@
       inpExp.value = KookieApp.calcExpiredDate(inpTgl.value, selDur.value);
       KookieApp.refreshDatePreviews(root);
     };
+    const inpSpdSupp = document.getElementById('spdSupp');
+    const inpSpdWa = document.getElementById('spdWa');
+    if (inpSpdSupp && inpSpdWa) {
+      inpSpdSupp.addEventListener('change', () => {
+        const nm = inpSpdSupp.value.trim().toLowerCase();
+        const f = suppliers.find(k => k.nama.trim().toLowerCase() === nm);
+        if (f && f.no_wa && !inpSpdWa.value.trim()) inpSpdWa.value = f.no_wa;
+      });
+    }
     inpTot.addEventListener('input', updSisa);
     inpStok.addEventListener('input', updSisa);
     inpTgl.addEventListener('change', updExp);
@@ -746,7 +759,8 @@
 
       const suppName = document.getElementById('spdSupp').value.trim();
       const foundK = suppliers.find(k => k.nama.trim().toLowerCase() === suppName.toLowerCase());
-      const suppWa = foundK ? KookieApp.cleanPhone(foundK.no_wa) : '';
+      const typedWa = KookieApp.cleanPhone(document.getElementById('spdWa') ? document.getElementById('spdWa').value : '');
+      const suppWa = typedWa || (foundK ? KookieApp.cleanPhone(foundK.no_wa) : '');
       const rek = document.getElementById('spdRek').value;
       const tgl = inpTgl.value;
       const prod = document.getElementById('spdProd').value;

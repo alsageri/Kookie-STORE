@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.2 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v4.3 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -165,6 +165,14 @@ const DEFAULT_PERSONAL_PLANNER = {
   utang_cicilan: []
 };
 
+
+const DEFAULT_CRM_TIERS = {
+  silver:   { label: 'Silver',   minTrx: 2, minSpend: 50000,  mode: 'OR' },
+  gold:     { label: 'Gold',     minTrx: 0, minSpend: 200000, mode: 'SPEND' },
+  platinum: { label: 'Platinum', minTrx: 3, minSpend: 500000, mode: 'AND' },
+  member:   { label: 'Member' }
+};
+
 window.KookieApp = {
   sb: null,
   realtimeChannel: null,
@@ -205,7 +213,80 @@ window.KookieApp = {
     masterMeta: {},
     pinCleared: {},
     personalPlanner: JSON.parse(JSON.stringify(DEFAULT_PERSONAL_PLANNER)),
+    crmTiers: JSON.parse(JSON.stringify(DEFAULT_CRM_TIERS)),
     pengaturan: JSON.parse(JSON.stringify(DEFAULT_SETTINGS))
+  },
+
+  getDefaultCrmTiers() {
+    return JSON.parse(JSON.stringify(DEFAULT_CRM_TIERS));
+  },
+
+  mergeCrmTiers(saved) {
+    const def = this.getDefaultCrmTiers();
+    if (!saved || typeof saved !== 'object') return def;
+    return {
+      member:   Object.assign({}, def.member, saved.member || {}),
+      silver:   Object.assign({}, def.silver, saved.silver || {}),
+      gold:     Object.assign({}, def.gold, saved.gold || {}),
+      platinum: Object.assign({}, def.platinum, saved.platinum || {})
+    };
+  },
+
+  getCustomerTier(totalTrx, totalNominal) {
+    const cfg = this.store.crmTiers || DEFAULT_CRM_TIERS;
+    const trx = Number(totalTrx) || 0;
+    const nom = Math.max(0, Number(totalNominal) || 0);
+
+    const checkRule = (rule) => {
+      if (!rule) return false;
+      const minT = Number(rule.minTrx) || 0;
+      const minS = Number(rule.minSpend) || 0;
+      const mode = String(rule.mode || 'OR').toUpperCase();
+      if (nom <= 0 && trx <= 0) return false;
+      if (mode === 'SPEND') return minS > 0 && nom >= minS;
+      if (mode === 'AND') {
+        const okT = minT > 0 ? trx >= minT : true;
+        const okS = minS > 0 ? nom >= minS : true;
+        return okT && okS && (minT > 0 || minS > 0);
+      }
+      // OR
+      return (minT > 0 && trx >= minT) || (minS > 0 && nom >= minS);
+    };
+
+    const nextHint = (nextRule, nextName) => {
+      const needS = Math.max(0, (Number(nextRule.minSpend) || 0) - nom);
+      const needT = Math.max(0, (Number(nextRule.minTrx) || 0) - trx);
+      const mode = String(nextRule.mode || 'OR').toUpperCase();
+      if (mode === 'SPEND') return `Kurang ${this.formatRupiah(needS)} untuk naik ke ${nextName}`;
+      if (mode === 'AND') {
+        const parts = [];
+        if (needS > 0) parts.push(this.formatRupiah(needS));
+        if (needT > 0) parts.push(`${needT}x transaksi`);
+        return parts.length ? `Kurang ${parts.join(' & ')} untuk naik ke ${nextName}` : `Siap naik ke ${nextName}`;
+      }
+      const parts = [];
+      if (needS > 0) parts.push(this.formatRupiah(needS));
+      if (needT > 0) parts.push(`${needT}x transaksi`);
+      return parts.length ? `Kurang ${parts.join(' atau ')} untuk naik ke ${nextName}` : `Siap naik ke ${nextName}`;
+    };
+
+    if (nom > 0 && checkRule(cfg.platinum)) {
+      return { id: 'platinum', rank: 4, label: cfg.platinum.label || 'Platinum', cls: 'tier-platinum', nextHint: 'Tier Tertinggi (Prioritas Utama)' };
+    }
+    if (nom > 0 && checkRule(cfg.gold)) {
+      return { id: 'gold', rank: 3, label: cfg.gold.label || 'Gold', cls: 'tier-gold', nextHint: nextHint(cfg.platinum, cfg.platinum.label || 'Platinum') };
+    }
+    if (nom > 0 && checkRule(cfg.silver)) {
+      return { id: 'silver', rank: 2, label: cfg.silver.label || 'Silver', cls: 'tier-silver', nextHint: nextHint(cfg.gold, cfg.gold.label || 'Gold') };
+    }
+    return { id: 'member', rank: 1, label: (cfg.member && cfg.member.label) || 'Member', cls: 'tier-member', nextHint: nextHint(cfg.silver, cfg.silver.label || 'Silver') };
+  },
+
+  isSecondProfileTx(tx) {
+    if (!tx) return false;
+    const kode = String(tx.kode || '').trim().toUpperCase();
+    const cat = String(tx.catatan || '').toLowerCase();
+    return /-P2$/i.test(kode) || cat.includes('profil 2 (paket 2 profil)');
   },
 
   getDefaultPersonalPlanner() {
@@ -342,6 +423,7 @@ window.KookieApp = {
       let loadedMasterMeta = {};
       let loadedPinCleared = {};
       let loadedPersonalPlanner = null;
+      let loadedCrmTiers = null;
       let hiddenMetodes = [];
       let hiddenProduks = [];
       setRows.forEach(row => {
@@ -401,6 +483,8 @@ window.KookieApp = {
             loadedPinCleared = row.nilai;
           } else if (row.kunci === 'personal_planner' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
             loadedPersonalPlanner = row.nilai;
+          } else if (row.kunci === 'crm_tiers' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
+            loadedCrmTiers = row.nilai;
           }
         }
       });
@@ -414,6 +498,7 @@ window.KookieApp = {
       this.store.masterMeta = loadedMasterMeta;
       this.store.pinCleared = loadedPinCleared;
       this.store.personalPlanner = this.mergePersonalPlanner(loadedPersonalPlanner);
+      this.store.crmTiers = this.mergeCrmTiers(loadedCrmTiers);
       this.state.isLoaded = true;
       this.state.lastSyncAt = new Date();
       this.invalidateCache();
@@ -478,22 +563,36 @@ window.KookieApp = {
     const cleanWa = this.cleanPhone(no_wa);
     if (!cleanName) return null;
 
-    // Cek di memori dulu (prioritas No WA jika ada, lalu Nama + Tipe)
-    const exists = this.store.kontak.find(k => {
-      if (cleanWa && k.no_wa && this.cleanPhone(k.no_wa) === cleanWa) return true;
-      return k.nama.trim().toLowerCase() === cleanName.toLowerCase() && k.tipe === tipe;
-    });
+    // 1. Cek kecocokan Nama + Tipe dulu
+    const byNameTipe = this.store.kontak.find(
+      k => k.nama.trim().toLowerCase() === cleanName.toLowerCase() && k.tipe === tipe
+    );
+    // 2. Cek kecocokan Nomor WA di seluruh kontak (db_kontak bisa punya unique constraint pada no_wa)
+    const byWa = cleanWa
+      ? this.store.kontak.find(k => this.cleanPhone(k.no_wa) === cleanWa)
+      : null;
 
-    if (exists) {
-      // Jika kontak sudah ada tapi nomor WA sebelumnya kosong dan sekarang ada, lengkapi otomatis
-      if (cleanWa && !exists.no_wa) {
-        const { error } = await this.sb
-          .from('db_kontak')
-          .update({ no_wa: cleanWa })
-          .eq('id', exists.id);
-        if (!error) exists.no_wa = cleanWa;
+    if (byNameTipe) {
+      const existingWa = this.cleanPhone(byNameTipe.no_wa);
+      if (cleanWa && !existingWa) {
+        if (byWa && Number(byWa.id) !== Number(byNameTipe.id)) {
+          this.showToast(`Info Kontak: No WA ${cleanWa} sudah dipakai "${byWa.nama}" (${byWa.tipe}).`);
+        } else {
+          const { error } = await this.sb
+            .from('db_kontak')
+            .update({ no_wa: cleanWa })
+            .eq('id', byNameTipe.id);
+          if (!error) byNameTipe.no_wa = cleanWa;
+        }
       }
-      return exists;
+      return byNameTipe;
+    }
+
+    if (byWa) {
+      if (byWa.tipe !== tipe) {
+        this.showToast(`Info Kontak: No WA ${cleanWa} sudah terdaftar sebagai "${byWa.nama}" (${byWa.tipe}). Ubah tipenya di menu Kontak jika perlu.`, { duration: 6000 });
+      }
+      return byWa;
     }
 
     const payload = {
@@ -508,6 +607,11 @@ window.KookieApp = {
       this.store.kontak.push(data);
       this.store.kontak.sort((a, b) => a.nama.localeCompare(b.nama));
       return data;
+    }
+    if (error) {
+      // Fallback: jika gagal karena constraint unik no_wa kosong '', coba simpan ulang atau kabari user
+      console.warn('upsertContactIfNew error:', error);
+      this.showToast(`Kontak "${cleanName}" gagal auto-simpan: ${error.message}`, { duration: 5500 });
     }
     return null;
   },
@@ -597,6 +701,7 @@ window.KookieApp = {
     if (kunci === 'master_meta') this.store.masterMeta = nilai;
     if (kunci === 'pin_cleared') this.store.pinCleared = nilai;
     if (kunci === 'personal_planner') this.store.personalPlanner = this.mergePersonalPlanner(nilai);
+    if (kunci === 'crm_tiers') this.store.crmTiers = this.mergeCrmTiers(nilai);
     if (kunci === 'saldo_awal') this.store.pengaturan.saldo_awal = nilai;
     if (kunci === 'parameter') this.store.pengaturan.parameter = nilai;
     if (kunci === 'dropdowns') this.store.pengaturan.dropdowns = nilai;
@@ -1301,6 +1406,8 @@ window.KookieApp = {
       if (rep.tgl_expired && t.tgl_expired && String(rep.tgl_expired) !== String(t.tgl_expired)) {
         return false;
       }
+      // Jangan matikan profil ke-2 (-P2) oleh Replace tanpa referensi kode/email eksplisit
+      if (isNetflix && this.isSecondProfileTx(t)) return false;
       return true;
     };
 
@@ -1578,13 +1685,13 @@ window.KookieApp = {
     const amount = numMatch ? parseInt(numMatch[1], 10) : 0;
     if (!amount) return '';
 
-    if (low.includes('hari')) {
+    if (low.includes('hari') || /\bhr\b/.test(low)) {
       d.setDate(d.getDate() + amount);
-    } else if (low.includes('minggu')) {
+    } else if (low.includes('minggu') || /\bmgg\b/.test(low)) {
       d.setDate(d.getDate() + amount * 7);
-    } else if (low.includes('bulan')) {
+    } else if (low.includes('bulan') || /\bbln\b/.test(low)) {
       d.setMonth(d.getMonth() + amount);
-    } else if (low.includes('tahun')) {
+    } else if (low.includes('tahun') || /\bthn\b/.test(low)) {
       d.setFullYear(d.getFullYear() + amount);
     } else {
       return '';

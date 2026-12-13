@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.0 — PENGATURAN, MIGRASI CSV, BACKUP FULL JSON & RESTORE AMAN
+ * KOOKIE STORE HUB v4.3 — PENGATURAN, MIGRASI CSV, BACKUP FULL JSON & RESTORE AMAN
  */
 
 (function () {
@@ -177,6 +177,60 @@
                 <b>Info:</b> Menambah Metode Bayar baru otomatis memunculkannya di <b>Saldo Awal</b> (kartu 1). Pengelompokan unit kas mengenali kata kunci <code>Jago/Kookie</code> (Kookie Store), <code>BSI Intan/Nasi Kuning/Tunai Ibu</code> (Kas Ibu), dan lainnya ke <b>Kas Pribadi</b>.
               </div>
             ` : ''}
+          </div>
+
+          <div class="clay-card">
+            <div class="section-head">
+              <div>
+                <h3 class="section-title">5. Tier Pelanggan (Member / Silver / Gold / Platinum)</h3>
+                <p class="section-sub">Atur syarat transaksi &amp; minimal belanja bersih untuk kenaikan tier otomatis di CRM Kontak</p>
+              </div>
+              <span class="badge-pill tier-platinum">4 Tier</span>
+            </div>
+            ${(() => {
+              const ct = KookieApp.store.crmTiers || KookieApp.getDefaultCrmTiers();
+              const rowTier = (key, badgeCls) => {
+                const r = ct[key] || {};
+                return `
+                  <div class="form-grid-4" style="margin-bottom:8px;align-items:end;">
+                    <div class="field-group">
+                      <label><span class="badge-pill ${badgeCls}">${esc(r.label || key)}</span></label>
+                      <input id="ctLbl_${key}" type="text" value="${esc(r.label || key)}" required />
+                    </div>
+                    <div class="field-group">
+                      <label for="ctTrx_${key}">Min. Transaksi</label>
+                      <input id="ctTrx_${key}" type="number" min="0" step="1" value="${Number(r.minTrx) || 0}" />
+                    </div>
+                    <div class="field-group">
+                      <label for="ctSpend_${key}">Min. Belanja (Rp)</label>
+                      <input id="ctSpend_${key}" type="number" min="0" step="1000" value="${Number(r.minSpend) || 0}" />
+                    </div>
+                    <div class="field-group">
+                      <label for="ctMode_${key}">Aturan</label>
+                      <select id="ctMode_${key}">
+                        <option value="OR" ${r.mode === 'OR' ? 'selected' : ''}>ATAU (Salah satu)</option>
+                        <option value="SPEND" ${r.mode === 'SPEND' ? 'selected' : ''}>Nominal Wajib</option>
+                        <option value="AND" ${r.mode === 'AND' ? 'selected' : ''}>DAN (Keduanya)</option>
+                      </select>
+                    </div>
+                  </div>
+                `;
+              };
+              return `
+                <form id="formCrmTiers">
+                  <div class="field-group" style="margin-bottom:10px;">
+                    <label for="ctLbl_member">Label Tier Dasar (Default semua customer baru)</label>
+                    <input id="ctLbl_member" type="text" value="${esc((ct.member && ct.member.label) || 'Member')}" required />
+                  </div>
+                  ${rowTier('silver', 'tier-silver')}
+                  ${rowTier('gold', 'tier-gold')}
+                  ${rowTier('platinum', 'tier-platinum')}
+                  <button type="submit" id="btnSaveCrmTiers" class="btn-primary sm full-width">
+                    <i data-lucide="save"></i><span>Simpan Pengaturan Tier Pelanggan</span>
+                  </button>
+                </form>
+              `;
+            })()}
           </div>
         </div>
 
@@ -481,6 +535,38 @@
       });
     }
 
+    const formCrmTiers = document.getElementById('formCrmTiers');
+    if (formCrmTiers) {
+      formCrmTiers.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('btnSaveCrmTiers');
+        btn.disabled = true;
+        const readRow = (k, defLbl) => ({
+          label: (document.getElementById('ctLbl_' + k).value || '').trim() || defLbl,
+          minTrx: Math.max(0, Math.round(Number(document.getElementById('ctTrx_' + k).value) || 0)),
+          minSpend: Math.max(0, Math.round(Number(document.getElementById('ctSpend_' + k).value) || 0)),
+          mode: document.getElementById('ctMode_' + k).value || 'OR'
+        });
+        const nextTiers = {
+          member: { label: (document.getElementById('ctLbl_member').value || '').trim() || 'Member' },
+          silver: readRow('silver', 'Silver'),
+          gold: readRow('gold', 'Gold'),
+          platinum: readRow('platinum', 'Platinum')
+        };
+        try {
+          KookieApp.state.pauseRealtime = true;
+          await KookieApp.savePengaturanKey('crm_tiers', nextTiers);
+          KookieApp.showToast('Pengaturan Tier Pelanggan berhasil disimpan!');
+          await KookieApp.syncAllData(true);
+        } catch (err) {
+          KookieApp.showToast('Gagal menyimpan tier: ' + err.message);
+          btn.disabled = false;
+        } finally {
+          KookieApp.state.pauseRealtime = false;
+        }
+      });
+    }
+
     // Backup tombol
     document.getElementById('btnBackupAllCsv').addEventListener('click', () => {
       const txs = KookieApp.store.transaksi || [];
@@ -506,7 +592,7 @@
 
     document.getElementById('btnBackupAllJson').addEventListener('click', () => {
       KookieApp.downloadJson(`KookieStore_FullBackup_${KookieApp.todayISO()}.json`, {
-        version: '4.2',
+        version: '4.3',
         exportedAt: new Date().toISOString(),
         transaksi: KookieApp.store.transaksi,
         db_kontak: KookieApp.store.kontak,
@@ -515,6 +601,7 @@
         master_meta: KookieApp.store.masterMeta || {},
         pin_cleared: KookieApp.store.pinCleared || {},
         personal_planner: KookieApp.store.personalPlanner || {},
+        crm_tiers: KookieApp.store.crmTiers || {},
         pengaturan: KookieApp.store.pengaturan
       });
       KookieApp.showToast('Backup Full JSON lengkap (termasuk Akun Sendiri & Cara Bayar) diunduh!');
@@ -1003,6 +1090,9 @@ Data transaksi yang sudah ada tidak akan dihapus.`)) {
         }
         if (backup.personal_planner && typeof backup.personal_planner === 'object' && !Array.isArray(backup.personal_planner)) {
           upserts.push({ kunci: 'personal_planner', nilai: backup.personal_planner });
+        }
+        if (backup.crm_tiers && typeof backup.crm_tiers === 'object' && !Array.isArray(backup.crm_tiers)) {
+          upserts.push({ kunci: 'crm_tiers', nilai: backup.crm_tiers });
         }
         if (upserts.length) {
           const { error } = await KookieApp.sb.from('pengaturan').upsert(upserts, { onConflict: 'kunci' });

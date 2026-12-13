@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.2 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
+ * KOOKIE STORE HUB v4.3 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
  * 1. Slide-Over Drawer Rundown Alur (Order -> Stock -> Replace -> Renewal -> Refund) + Aksi Langsung Lengkap
  * 2. Slide-Over Drawer Profil Kontak (Customer / Supplier) — bisa dibuka dari klik nama di mana saja
  * 3. Slide-Over Drawer Akun Induk (Netflix 5 Profil + Akun Sendiri) — bisa dibuka dari klik email di mana saja
@@ -826,7 +826,7 @@
       if (kl === 'refund customer' || kl === 'refund supplier') totalNominal -= nom;
       else if (kl !== 'replace') {
         totalNominal += nom;
-        totalTrx++;
+        if (!KookieApp.isSecondProfileTx(t)) totalTrx++;
       }
     });
     totalNominal = Math.max(0, totalNominal);
@@ -840,7 +840,7 @@
     });
 
     const tipe = (kontakRec && kontakRec.tipe) || (myTxs.some(t => String(t.kategori_transaksi || '').toLowerCase() === 'stock') ? 'Supplier' : 'Customer');
-    const isVip = tipe === 'Customer' && totalNominal > 0 && (totalTrx >= 3 || totalNominal >= 100000);
+    const tierInfo = tipe === 'Customer' ? KookieApp.getCustomerTier(totalTrx, totalNominal) : null;
     const tipeCls = tipe === 'Customer' ? 'sage' : (tipe === 'Supplier' ? 'maroon' : 'butter');
 
     const root = document.getElementById('drawerRoot') || document.getElementById('modalRoot');
@@ -852,7 +852,7 @@
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 ${_drawerStack.length ? `<button type="button" class="btn-chip" id="btnBackCn"><i data-lucide="arrow-left"></i> Kembali</button>` : ''}
                 <span class="badge-pill ${tipeCls}">${esc(tipe)}</span>
-                ${isVip ? '<span class="badge-pill butter">VIP</span>' : ''}
+                ${tierInfo ? `<span class="badge-pill ${esc(tierInfo.cls)}" title="${esc(tierInfo.nextHint)}">${esc(tierInfo.label)}</span>` : ''}
                 ${(() => {
                   const depBal = KookieApp.getPartyDepositBalance(tipe === 'Supplier' ? 'supplier' : 'customer', targetName, targetWa);
                   if (depBal > 0) return `<span class="badge-pill sage sensitive-value">Deposit: ${fmt(depBal)}</span>`;
@@ -863,6 +863,7 @@
               <p class="drawer-sub">
                 ${targetWa ? esc(targetWa) : 'Nomor WA belum tersimpan'}
                 ${kontakRec && kontakRec.catatan ? ` &bull; ${esc(kontakRec.catatan)}` : ''}
+                ${tierInfo ? `<br/><span style="color:var(--maroon);font-weight:600;">${esc(tierInfo.nextHint)}</span>` : ''}
               </p>
             </div>
             <button type="button" class="icon-btn" id="btnCloseCn" title="Tutup"><i data-lucide="x"></i></button>

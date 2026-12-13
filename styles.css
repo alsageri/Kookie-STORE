@@ -2997,3 +2997,28 @@ body.floral-on .topbar {
   .networth-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cc-card-grid { grid-template-columns: 1fr; }
 }
+
+
+/* ==========================================================================
+   KOOKIE STORE HUB v4.3 — 4-TIER PELANGGAN (MEMBER / SILVER / GOLD / PLATINUM)
+   ========================================================================== */
+.badge-pill.tier-member {
+  background: #F1ECE6;
+  color: #6B5C50;
+  border: 1px solid #DDD2C7;
+}
+.badge-pill.tier-silver {
+  background: linear-gradient(135deg, #EEF2F6 0%, #DCE4EC 100%);
+  color: #3B4C5E;
+  border: 1px solid #BCC8D4;
+}
+.badge-pill.tier-gold {
+  background: linear-gradient(135deg, #FDF2CF 0%, #F4DA8E 100%);
+  color: #6E4D07;
+  border: 1px solid #DFB953;
+}
+.badge-pill.tier-platinum {
+  background: linear-gradient(135deg, #6E353B 0%, #3F1D21 100%);
+  color: #FCE6B0;
+  border: 1px solid #59262B;
+}

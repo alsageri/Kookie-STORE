@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.2 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
+ * KOOKIE STORE HUB v4.3 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
  * - Sub-tab 1: Kontrol Netflix (1 Akun = 1 Warna, Numbering Profil 1-5 beda warna, Pivot Email×Jenis×Profil, Cara Bayar tampil, Quick PIN, Masa Tenggang, Antrean Expired)
  * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+) + Tracking Asal Usul Nomor HP + Cara Bayar + BEP
  * - Sub-tab 3: Order Supplier (Dual-Expiry + Metode Bayar)
@@ -37,9 +37,13 @@
 
   const kontakState = {
     tipe: 'ALL',
+    tier: 'ALL', // 'ALL' | 'platinum' | 'gold' | 'silver' | 'member'
     sortCol: 'nama', // 'nama' | 'tipe' | 'transaksi' | 'belanja' | 'terakhir'
     sortDir: 'asc',
-    search: ''
+    search: '',
+    page: 1,
+    pageSize: 100,
+    showAll: false
   };
 
   // ==================== 1. MODUL MONITOR AKUN (TABEL) ====================
@@ -958,6 +962,7 @@
                   <td><span class="prof-pill p-${i}">${i}</span> <b>${esc(pName)}</b> ${pinBtnHtml}</td>
                   <td class="font-bold">
                     <button type="button" class="entity-link" data-ak-contact="${esc(u.nama_pihak || '')}" data-ak-wa="${esc(u.no_wa || '')}" title="Buka Profil Kontak">${esc(u.nama_pihak || '-')}</button>
+                    ${KookieApp.isSecondProfileTx(u) ? ' <span class="badge-pill maroon" style="font-size:0.65rem;">Profil 2</span>' : (String(u.catatan || '').toLowerCase().includes('paket 2 profil') ? ' <span class="badge-pill maroon" style="font-size:0.65rem;">2 Profil</span>' : '')}
                     ${u.isUnpaid ? ` <button type="button" class="btn-chip sage" style="margin-left:4px;padding:1px 6px;font-size:0.68rem;" data-ak-act="lunasi-slot" data-txid="${u.id}" title="Lunasi Piutang Langsung">Belum Bayar • Lunasi</button>` : ''}
                   </td>
                   <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
@@ -1991,7 +1996,7 @@
         if (isRefund) {
           st.nominal -= nom;
         } else if (!isReplace) {
-          st.trx += 1;
+          if (!KookieApp.isSecondProfileTx(t)) st.trx += 1;
           st.nominal += nom;
           if (t.nama_produk && t.nama_produk !== '-') {
             st.favMap[t.nama_produk] = (st.favMap[t.nama_produk] || 0) + 1;
@@ -2009,13 +2014,21 @@
       let fav = '-';
       let maxC = 0;
       Object.keys(st.favMap).forEach(p => { if (st.favMap[p] > maxC) { maxC = st.favMap[p]; fav = p; } });
-      return { ...k, totalTrx: st.trx, totalNominal: Math.max(0, st.nominal), lastDate: st.lastDate, fav };
+      const totNom = Math.max(0, st.nominal);
+      const tierInfo = k.tipe === 'Customer' ? KookieApp.getCustomerTier(st.trx, totNom) : null;
+      return { ...k, totalTrx: st.trx, totalNominal: totNom, lastDate: st.lastDate, fav, tierInfo };
     });
+
+    const tierCounts = { platinum: 0, gold: 0, silver: 0, member: 0 };
+    enriched.forEach(k => { if (k.tierInfo) tierCounts[k.tierInfo.id]++; });
 
     const q = String(kontakState.search || '').trim().toLowerCase();
     let filtered = enriched.filter(k => {
       if (kontakState.tipe !== 'ALL' && k.tipe !== kontakState.tipe) return false;
-      if (q && !(k.nama + ' ' + k.no_wa + ' ' + k.catatan + ' ' + k.fav).toLowerCase().includes(q)) return false;
+      if (kontakState.tier !== 'ALL') {
+        if (!k.tierInfo || k.tierInfo.id !== kontakState.tier) return false;
+      }
+      if (q && !(k.nama + ' ' + k.no_wa + ' ' + k.catatan + ' ' + k.fav + ' ' + (k.tierInfo ? k.tierInfo.label : '')).toLowerCase().includes(q)) return false;
       return true;
     });
 
@@ -2052,10 +2065,29 @@
       </div>
 
       <div class="clay-card">
+        ${(() => {
+          const cfg = KookieApp.store.crmTiers || {};
+          const lbl = (k, def) => (cfg[k] && cfg[k].label) || def;
+          const tPill = (id, name, cnt) => `
+            <button type="button" class="flow-pill ${kontakState.tier === id ? 'active' : ''}" data-kn-tier="${id}">
+              ${esc(name)} <span>${cnt}</span>
+            </button>
+          `;
+          return `
+            <div class="flow-pills-row" style="margin-bottom:10px;padding-bottom:10px;border-bottom:1px dashed var(--border);">
+              ${tPill('ALL', 'Semua Tier', filtered.length)}
+              ${tPill('platinum', '💎 ' + lbl('platinum', 'Platinum'), tierCounts.platinum)}
+              ${tPill('gold', '🥇 ' + lbl('gold', 'Gold'), tierCounts.gold)}
+              ${tPill('silver', '🥈 ' + lbl('silver', 'Silver'), tierCounts.silver)}
+              ${tPill('member', lbl('member', 'Member'), tierCounts.member)}
+            </div>
+          `;
+        })()}
+
         <div class="filter-bar">
           <div class="search-wrap">
             <i data-lucide="search"></i>
-            <input id="knSearch" type="text" value="${esc(kontakState.search)}" placeholder="Cari nama customer/supplier, nomor WA, atau produk..." />
+            <input id="knSearch" type="text" value="${esc(kontakState.search)}" placeholder="Cari nama customer/supplier, nomor WA, tier, atau produk..." />
           </div>
           <select id="knTipe" class="clay-select">
             <option value="ALL" ${kontakState.tipe === 'ALL' ? 'selected' : ''}>Semua Tipe</option>
@@ -2070,53 +2102,72 @@
             <option value="transaksi:desc" ${kontakState.sortCol === 'transaksi' && kontakState.sortDir === 'desc' ? 'selected' : ''}>Urut: Transaksi Terbanyak</option>
             <option value="terakhir:desc" ${kontakState.sortCol === 'terakhir' && kontakState.sortDir === 'desc' ? 'selected' : ''}>Urut: Terbaru Transaksi</option>
           </select>
-          ${(kontakState.tipe !== 'ALL' || q || kontakState.sortCol !== 'nama' || kontakState.sortDir !== 'asc')
+          ${(kontakState.tipe !== 'ALL' || kontakState.tier !== 'ALL' || q || kontakState.sortCol !== 'nama' || kontakState.sortDir !== 'asc')
             ? `<button type="button" id="knReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>`
             : ''}
         </div>
 
-        <div class="table-scroll">
-          <table class="clay-table dense sticky-actions" id="kontakMainTable">
-            <thead>
-              <tr>
-                ${KookieApp.sortTh('Nama', 'nama', kontakState.sortCol, kontakState.sortDir)}
-                ${KookieApp.sortTh('Tipe', 'tipe', kontakState.sortCol, kontakState.sortDir)}
-                <th>Nomor WhatsApp</th>
-                ${KookieApp.sortTh('Transaksi', 'transaksi', kontakState.sortCol, kontakState.sortDir, 'num')}
-                ${KookieApp.sortTh('Total Nominal', 'belanja', kontakState.sortCol, kontakState.sortDir, 'num')}
-                ${KookieApp.sortTh('Favorit / Terakhir', 'terakhir', kontakState.sortCol, kontakState.sortDir)}
-                <th class="num">Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="tbodyKontak">
-              ${filtered.slice(0, 300).map(k => {
-                const isVip = k.tipe === 'Customer' && k.totalNominal > 0 && (k.totalTrx >= 3 || k.totalNominal >= 100000);
-                const tipeCls = k.tipe === 'Customer' ? 'sage' : (k.tipe === 'Supplier' ? 'maroon' : 'butter');
-                const waClean = KookieApp.cleanPhone(k.no_wa);
-                return `
-                  <tr class="tx-clickable" data-kn-open="${k.id}" title="Klik baris untuk buka Profil & Riwayat Lengkap">
-                    <td class="font-bold">
-                      ${esc(k.nama)}
-                      ${isVip ? '<span class="badge-pill butter" style="margin-left:4px;">VIP</span>' : ''}
-                      ${k.catatan ? `<div class="muted" style="font-size:0.71rem;">${esc(k.catatan)}</div>` : ''}
-                    </td>
-                    <td><span class="badge-pill ${tipeCls}">${esc(k.tipe)}</span></td>
-                    <td>${waClean ? esc(waClean) : '<span class="muted">-</span>'}</td>
-                    <td class="num">${k.totalTrx}x</td>
-                    <td class="num font-bold sensitive-value">${fmt(k.totalNominal)}</td>
-                    <td><small>${esc(k.fav)} &bull; ${esc(KookieApp.formatDateID(k.lastDate))}</small></td>
-                    <td class="num" style="white-space:nowrap;">
-                      ${waClean ? `<a href="https://wa.me/${esc(waClean)}" target="_blank" rel="noopener" class="btn-chip sage" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
-                      <button type="button" class="btn-chip maroon" data-kn-act="newtx" data-id="${k.id}" title="Buat Transaksi">+</button>
-                      <button type="button" class="btn-chip" data-kn-act="edit" data-id="${k.id}" title="Edit"><i data-lucide="pencil"></i></button>
-                      <button type="button" class="btn-chip terracotta" data-kn-act="del" data-id="${k.id}" title="Hapus"><i data-lucide="trash-2"></i></button>
-                    </td>
+        ${(() => {
+          const totalPages = Math.max(1, Math.ceil(filtered.length / kontakState.pageSize));
+          if (kontakState.page > totalPages) kontakState.page = totalPages;
+          const startIdx = kontakState.showAll ? 0 : (kontakState.page - 1) * kontakState.pageSize;
+          const pageRows = kontakState.showAll ? filtered : filtered.slice(startIdx, startIdx + kontakState.pageSize);
+          return `
+            <div class="table-scroll">
+              <table class="clay-table dense sticky-actions" id="kontakMainTable">
+                <thead>
+                  <tr>
+                    ${KookieApp.sortTh('Nama & Tier', 'nama', kontakState.sortCol, kontakState.sortDir)}
+                    ${KookieApp.sortTh('Tipe', 'tipe', kontakState.sortCol, kontakState.sortDir)}
+                    <th>Nomor WhatsApp</th>
+                    ${KookieApp.sortTh('Transaksi', 'transaksi', kontakState.sortCol, kontakState.sortDir, 'num')}
+                    ${KookieApp.sortTh('Total Nominal', 'belanja', kontakState.sortCol, kontakState.sortDir, 'num')}
+                    ${KookieApp.sortTh('Favorit / Terakhir', 'terakhir', kontakState.sortCol, kontakState.sortDir)}
+                    <th class="num">Aksi</th>
                   </tr>
-                `;
-              }).join('') || '<tr><td colspan="7" class="empty-cell">Belum ada kontak di <code>db_kontak</code>. Klik <b>Tarik dari Riwayat Transaksi</b> atau <b>+ Tambah Kontak</b>.</td></tr>'}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody id="tbodyKontak">
+                  ${pageRows.map(k => {
+                    const tipeCls = k.tipe === 'Customer' ? 'sage' : (k.tipe === 'Supplier' ? 'maroon' : 'butter');
+                    const waClean = KookieApp.cleanPhone(k.no_wa);
+                    return `
+                      <tr class="tx-clickable" data-kn-open="${k.id}" title="Klik baris untuk buka Profil & Riwayat Lengkap">
+                        <td class="font-bold">
+                          ${esc(k.nama)}
+                          ${k.tierInfo ? `<span class="badge-pill ${esc(k.tierInfo.cls)}" style="margin-left:4px;" title="${esc(k.tierInfo.nextHint)}">${esc(k.tierInfo.label)}</span>` : ''}
+                          ${k.catatan ? `<div class="muted" style="font-size:0.71rem;">${esc(k.catatan)}</div>` : ''}
+                        </td>
+                        <td><span class="badge-pill ${tipeCls}">${esc(k.tipe)}</span></td>
+                        <td>${waClean ? esc(waClean) : '<span class="muted">-</span>'}</td>
+                        <td class="num">${k.totalTrx}x</td>
+                        <td class="num font-bold sensitive-value">${fmt(k.totalNominal)}</td>
+                        <td><small>${esc(k.fav)} &bull; ${esc(KookieApp.formatDateID(k.lastDate))}</small></td>
+                        <td class="num" style="white-space:nowrap;">
+                          ${waClean ? `<a href="https://wa.me/${esc(waClean)}" target="_blank" rel="noopener" class="btn-chip sage" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
+                          <button type="button" class="btn-chip maroon" data-kn-act="newtx" data-id="${k.id}" title="Buat Transaksi">+</button>
+                          <button type="button" class="btn-chip" data-kn-act="edit" data-id="${k.id}" title="Edit"><i data-lucide="pencil"></i></button>
+                          <button type="button" class="btn-chip terracotta" data-kn-act="del" data-id="${k.id}" title="Hapus"><i data-lucide="trash-2"></i></button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('') || '<tr><td colspan="7" class="empty-cell">Belum ada kontak yang sesuai filter.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+            ${filtered.length > kontakState.pageSize ? `
+              <div class="pagination-bar">
+                <span class="muted">${kontakState.showAll ? `Menampilkan semua ${filtered.length} kontak` : `Halaman ${kontakState.page} dari ${totalPages} (${filtered.length} kontak)`}</span>
+                <div class="controls-row">
+                  ${!kontakState.showAll ? `
+                    <button type="button" class="btn-pill" id="knPrev" ${kontakState.page <= 1 ? 'disabled' : ''}>&larr; Sebelumnya</button>
+                    <button type="button" class="btn-pill" id="knNext" ${kontakState.page >= totalPages ? 'disabled' : ''}>Berikutnya &rarr;</button>
+                  ` : ''}
+                  <button type="button" class="btn-pill" id="knToggleAll">${kontakState.showAll ? 'Per 100 Baris' : `Tampilkan Semua (${filtered.length})`}</button>
+                </div>
+              </div>
+            ` : ''}
+          `;
+        })()}
       </div>
     `;
 
@@ -2136,7 +2187,22 @@
         }
       }, 220);
     });
-    document.getElementById('knTipe').addEventListener('change', (e) => { kontakState.tipe = e.target.value; renderKontak(); });
+    container.querySelectorAll('[data-kn-tier]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        kontakState.tier = btn.dataset.knTier;
+        if (kontakState.tier !== 'ALL') kontakState.tipe = 'Customer';
+        kontakState.page = 1;
+        renderKontak();
+      });
+    });
+    const knPrev = document.getElementById('knPrev');
+    const knNext = document.getElementById('knNext');
+    const knToggleAll = document.getElementById('knToggleAll');
+    if (knPrev) knPrev.addEventListener('click', () => { if (kontakState.page > 1) { kontakState.page--; renderKontak(); } });
+    if (knNext) knNext.addEventListener('click', () => { kontakState.page++; renderKontak(); });
+    if (knToggleAll) knToggleAll.addEventListener('click', () => { kontakState.showAll = !kontakState.showAll; kontakState.page = 1; renderKontak(); });
+
+    document.getElementById('knTipe').addEventListener('change', (e) => { kontakState.tipe = e.target.value; if (kontakState.tipe !== 'Customer' && kontakState.tipe !== 'ALL') kontakState.tier = 'ALL'; kontakState.page = 1; renderKontak(); });
     document.getElementById('knSort').addEventListener('change', (e) => {
       const [c, d] = e.target.value.split(':');
       kontakState.sortCol = c;
@@ -2147,6 +2213,8 @@
     if (knReset) {
       knReset.addEventListener('click', () => {
         kontakState.tipe = 'ALL';
+        kontakState.tier = 'ALL';
+        kontakState.page = 1;
         kontakState.search = '';
         kontakState.sortCol = 'nama';
         kontakState.sortDir = 'asc';
