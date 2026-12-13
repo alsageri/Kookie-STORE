@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.5.1 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
+ * KOOKIE STORE HUB v4.5.2 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -755,20 +755,8 @@
       const maxCap = hasPrivate ? 6 : 10;
       const isOverCap = bebanEfektif >= maxCap;
 
-      const modal = Number(m.modal_siklus) || 186000;
-      let omzetSiklus = 0;
-      allTxs.forEach(t => {
-        if (String(t.email_akun || '').trim().toLowerCase() !== ek) return;
-        if (m.tgl_mulai_siklus && String(t.tanggal || '') < String(m.tgl_mulai_siklus)) return;
-        const k = String(t.kategori_transaksi || '').toLowerCase();
-        const nom = Number(t.nominal) || 0;
-        if (k === 'order' || k === 'renewal') omzetSiklus += nom;
-        else if (k === 'refund customer') omzetSiklus -= nom;
-      });
-
-      const bepPct = modal > 0 ? Math.round((omzetSiklus / modal) * 100) : 100;
-      const isBep = omzetSiklus >= modal;
-      const kurangBep = Math.max(0, modal - omzetSiklus);
+      const fin = KookieApp.computeMasterFinancials(m, true);
+      const { modal, omzetSiklus, bepPct, isBep, kurangBep } = fin;
       const caraBayar = String((metaMap[ek] && metaMap[ek].cara_bayar) || m.catatan || '').trim();
 
       const profiles = [];
@@ -990,7 +978,7 @@
               `}
             </div>
 
-            <!-- PILIHAN 1A: VISUAL SLOT PICKER NETFLIX + DAFTAR PROFIL TERPILIH TERPADU (v4.5.1) -->
+            <!-- PILIHAN 1A: VISUAL SLOT PICKER NETFLIX + DAFTAR PROFIL TERPILIH TERPADU (v4.5.2) -->
             <div id="blkNetflixVisualPicker" class="nf-vpicker hidden">
               <div class="nf-vp-head">
                 <div class="nf-vp-title">
@@ -1703,10 +1691,17 @@
         KookieApp.refreshDatePreviews(root);
         return;
       }
-      // Replace mempertahankan expired lama
-      if (katLow === 'replace' && prefill && prefill.tgl_expired) {
-        fExp.value = prefill.tgl_expired;
-        return;
+      // Replace mempertahankan expired lama (tidak melompat saat tanggal transaksi dimundurkan/diubah)
+      if (katLow === 'replace') {
+        if (prefill && prefill.tgl_expired) {
+          fExp.value = prefill.tgl_expired;
+          KookieApp.refreshDatePreviews(root);
+          return;
+        }
+        if (fExp.value) {
+          KookieApp.refreshDatePreviews(root);
+          return;
+        }
       }
       // Stock Akun Induk (Mode Masa Tenggang) menghitung dari jatuh tempo lama, bukan tanggal bayar!
       const grace = getGraceAnchorDate();

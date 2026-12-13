@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.4 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
+ * KOOKIE STORE HUB v4.5.2 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
  * - Sub-tab 1: Kontrol Netflix (1 Akun = 1 Warna, Numbering Profil 1-5 beda warna, Pivot Email×Jenis×Profil, Cara Bayar tampil, Quick PIN, Masa Tenggang, Antrean Expired)
  * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+) + Tracking Asal Usul Nomor HP + Cara Bayar + BEP
  * - Sub-tab 3: Order Supplier (Dual-Expiry + Metode Bayar)
@@ -25,6 +25,7 @@
     nfViewMode: 'detail', // 'detail' | 'pivot'
     statusFilter: 'ALL',
     nfSortBy: 'default', // 'default' | 'exp_asc' | 'bep_asc' | 'load_asc' | 'empty_desc' | 'email_asc'
+    ownedProdFilter: 'ALL',
     ownedSortBy: 'default', // 'default' | 'exp_asc' | 'bep_asc' | 'prod_asc' | 'users_desc'
     suppSortCol: 'priority', // 'priority' | 'produk' | 'customer' | 'exp_cust' | 'exp_supp' | 'modal'
     suppSortDir: 'asc',
@@ -242,6 +243,10 @@
     if (nfSortEl) {
       nfSortEl.addEventListener('change', (e) => { akunState.nfSortBy = e.target.value; renderMonitorAkun(); });
     }
+    const ownedProdEl = document.getElementById('ownedProdSel');
+    if (ownedProdEl) {
+      ownedProdEl.addEventListener('change', (e) => { akunState.ownedProdFilter = e.target.value; renderMonitorAkun(); });
+    }
     const ownedSortEl = document.getElementById('ownedSortSel');
     if (ownedSortEl) {
       ownedSortEl.addEventListener('change', (e) => { akunState.ownedSortBy = e.target.value; renderMonitorAkun(); });
@@ -262,6 +267,7 @@
         akunState.statusFilter = 'ALL';
         akunState.onlyNeedPin = false;
         akunState.nfSortBy = 'default';
+        akunState.ownedProdFilter = 'ALL';
         akunState.ownedSortBy = 'default';
         akunState.suppSortCol = 'priority';
         akunState.suppSortDir = 'asc';
@@ -827,17 +833,8 @@
           const pn = String(m['profil_' + i] || `Profil ${i}`).trim().toLowerCase();
           if (!actFor.some(s => String(s.profile || '').trim().toLowerCase() === pn)) emptyProfs++;
         }
-        const modal = Number(m.modal_siklus) || 186000;
-        let omz = 0;
-        allTxs.forEach(t => {
-          if (String(t.email_akun || '').toLowerCase() !== ek) return;
-          if (m.tgl_mulai_siklus && String(t.tanggal || '') < String(m.tgl_mulai_siklus)) return;
-          const k = String(t.kategori_transaksi || '').toLowerCase();
-          const nom = Number(t.nominal) || 0;
-          if (k === 'order' || k === 'renewal') omz += nom;
-          else if (k === 'refund customer') omz -= nom;
-        });
-        nfMetaByEmail[ek] = { loadEff, emptyProfs, bepPct: modal > 0 ? (omz / modal) : 1, exp: m.tgl_exp_induk || '9999-12-31' };
+        const fin = KookieApp.computeMasterFinancials(m, true);
+        nfMetaByEmail[ek] = { loadEff, emptyProfs, bepPct: fin.bepPct / 100, exp: m.tgl_exp_induk || '9999-12-31', fin };
       });
 
       const sortedNfMasters = [...filteredMasters];
@@ -864,28 +861,10 @@
         const dueInfo = KookieApp.getMasterDueInfo(m.tgl_exp_induk, 7);
         const payInfo = getMasterPayInfo(m);
 
-        // Hitung omzet siklus ini & laba kumulatif cash
-        const modal = Number(m.modal_siklus) || 186000;
-        let omzetSiklus = 0, omzetTotal = 0, modalTotal = 0;
-        allTxs.forEach(t => {
-          if (String(t.email_akun || '').toLowerCase() !== ek) return;
-          const k = String(t.kategori_transaksi || '').toLowerCase();
-          const nom = Number(t.nominal) || 0;
-          if (k === 'order' || k === 'renewal') {
-            omzetTotal += nom;
-            if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) omzetSiklus += nom;
-          } else if (k === 'refund customer') {
-            omzetTotal -= nom;
-            if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) omzetSiklus -= nom;
-          } else if (k === 'stock') {
-            modalTotal += nom;
-          } else if (k === 'refund supplier') {
-            modalTotal -= nom;
-          }
-        });
-        const selisihBep = omzetSiklus - modal;
-        const isBep = selisihBep >= 0;
-        const labaCash = omzetTotal - (modalTotal || modal);
+        // Hitung BEP Siklus (Prorata Lintas Siklus) & Laba Kumulatif Cash
+        const fin = (nfMetaByEmail[ek] && nfMetaByEmail[ek].fin) || KookieApp.computeMasterFinancials(m, true);
+        const { modal, omzetSiklus, omzetTotal, modalTotal, selisihBep, isBep, labaCash } = fin;
+        const bepTooltip = `Prorata Siklus Ini: ${fmt(omzetSiklus)} / Modal ${fmt(modal)} | Total Kumulatif: Omzet ${fmt(omzetTotal)} − Modal ${fmt(modalTotal)} = ${fmt(labaCash)}`;
 
         rowsHtml += `
           <tr class="nf-group-row ${accHeadCls}">
@@ -903,7 +882,7 @@
                 </div>
                 <div class="nf-metrics-inline">
                   <span>Siklus: <b>${esc(KookieApp.formatDateID(m.tgl_mulai_siklus))}</b> &rarr; <b>${esc(KookieApp.formatDateID(m.tgl_exp_induk))}</b></span>
-                  <span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>
+                  <span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value" title="${esc(bepTooltip)}">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>
                   <span class="muted">Laba Cash: <b class="sensitive-value">${fmt(labaCash)}</b></span>
                   <button type="button" class="btn-chip sage" data-ak-act="renew-master" data-mid="${m.id}" title="Catat bayar bulanan (otomatis lanjutkan jatuh tempo masa tenggang)"><i data-lucide="calendar-plus"></i> Perpanjang Induk</button>
                   <button type="button" class="btn-chip" data-ak-act="edit-master" data-mid="${m.id}"><i data-lucide="pencil"></i> Edit</button>
@@ -1030,8 +1009,10 @@
                   ? `<button type="button" class="btn-chip sage" data-ak-act="mark-cleared" data-txid="${u.id}"><i data-lucide="check"></i> Beres</button>`
                   : `<button type="button" class="btn-chip butter" data-ak-act="replace-acc" data-txid="${u.id}"><i data-lucide="repeat"></i> Ganti</button>
                      <button type="button" class="btn-chip terracotta" data-ak-act="refund-cust" data-txid="${u.id}"><i data-lucide="undo-2"></i></button>`}
-                <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}"><i data-lucide="bell-ring"></i></button>
+                <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
                 <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+                <button type="button" class="btn-chip" data-ak-act="edit-tx" data-txid="${u.id}" title="Edit Transaksi"><i data-lucide="pencil"></i></button>
+                <button type="button" class="btn-chip terracotta" data-ak-act="del-tx" data-txid="${u.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i></button>
               </td>
             </tr>
           `;
@@ -1158,9 +1139,11 @@
       return s.needsPinReset;
     };
 
+    const ownedProdList = Array.from(new Set(activeMasters.map(m => String(m.produk || '').trim().toUpperCase()).filter(Boolean))).sort();
     const filteredMasters = activeMasters.filter(m => {
       const pk = String(m.produk || '').trim().toLowerCase();
       const ek = String(m.email_akun || '').trim().toLowerCase();
+      if (akunState.ownedProdFilter !== 'ALL' && pk !== akunState.ownedProdFilter.toLowerCase()) return false;
       const slotsForM = allSlots.filter(s => String(s.nama_produk || '').trim().toLowerCase() === pk && String(s.email_akun || '').trim().toLowerCase() === ek);
       if (akunState.onlyNeedPin && !slotsForM.some(isPendingExpired)) return false;
       if (!q) return true;
@@ -1185,9 +1168,21 @@
       ownedColorByKey[key] = i;
     });
 
+    const ownedFinMap = {};
+    filteredMasters.forEach(m => {
+      const mk = `${String(m.produk || '').trim().toLowerCase()}|${String(m.email_akun || '').trim().toLowerCase()}`;
+      ownedFinMap[mk] = KookieApp.computeMasterFinancials(m, false);
+    });
+
     const sortedOwned = [...filteredMasters];
     if (akunState.ownedSortBy === 'exp_asc') {
       sortedOwned.sort((a, b) => String(a.tgl_exp_induk || '9999-12-31').localeCompare(String(b.tgl_exp_induk || '9999-12-31')));
+    } else if (akunState.ownedSortBy === 'bep_asc') {
+      sortedOwned.sort((a, b) => {
+        const fa = ownedFinMap[`${String(a.produk || '').trim().toLowerCase()}|${String(a.email_akun || '').trim().toLowerCase()}`];
+        const fb = ownedFinMap[`${String(b.produk || '').trim().toLowerCase()}|${String(b.email_akun || '').trim().toLowerCase()}`];
+        return ((fa ? fa.bepPct : 100) - (fb ? fb.bepPct : 100));
+      });
     } else if (akunState.ownedSortBy === 'prod_asc') {
       sortedOwned.sort((a, b) => String(a.produk || '').localeCompare(String(b.produk || '')) || String(a.email_akun || '').localeCompare(String(b.email_akun || '')));
     } else if (akunState.ownedSortBy === 'users_desc') {
@@ -1206,27 +1201,9 @@
       const maxCap = Number(m.max_user) || 5;
       const dueInfo = KookieApp.getMasterDueInfo(m.tgl_exp_induk, 7);
 
-      const modal = Number(m.modal_siklus) || 0;
-      let omzetSiklus = 0, omzetTotal = 0, modalTotal = 0;
-      allTxs.forEach(t => {
-        if (String(t.nama_produk || '').trim().toLowerCase() !== pk || String(t.email_akun || '').trim().toLowerCase() !== ek) return;
-        const k = String(t.kategori_transaksi || '').toLowerCase();
-        const nom = Number(t.nominal) || 0;
-        if (k === 'order' || k === 'renewal') {
-          omzetTotal += nom;
-          if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) omzetSiklus += nom;
-        } else if (k === 'refund customer') {
-          omzetTotal -= nom;
-          if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) omzetSiklus -= nom;
-        } else if (k === 'stock') {
-          modalTotal += nom;
-        } else if (k === 'refund supplier') {
-          modalTotal -= nom;
-        }
-      });
-      const selisihBep = omzetSiklus - modal;
-      const isBep = selisihBep >= 0;
-      const labaCash = omzetTotal - (modalTotal || modal);
+      const fin = ownedFinMap[`${pk}|${ek}`] || KookieApp.computeMasterFinancials(m, false);
+      const { modal, omzetSiklus, omzetTotal, modalTotal, selisihBep, isBep, labaCash } = fin;
+      const bepTooltip = `Prorata Siklus Ini: ${fmt(omzetSiklus)} / Modal ${fmt(modal)} | Total Kumulatif: Omzet ${fmt(omzetTotal)} − Modal ${fmt(modalTotal)} = ${fmt(labaCash)}`;
       const accColor = (stableIdx % 6) + 1;
       const accHeadCls = `nf-acc-head-${accColor}`;
       const accRowCls = `nf-acc-row-${accColor}`;
@@ -1237,9 +1214,9 @@
         <tr class="nf-group-row ${accHeadCls}">
           <td colspan="6">
             <div class="nf-head-flex">
-              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+              <div class="nf-head-info">
                 <span class="prof-pill p-${((stableIdx % 5) + 1)}" style="width:auto;padding:0 8px;">${esc(m.produk)}</span>
-                <strong class="sensitive-value">${esc(m.email_akun)}</strong>
+                <button type="button" class="entity-link sensitive-value" style="font-weight:700;" data-ak-master-prod="${esc(m.produk)}" data-ak-master-email="${esc(m.email_akun)}" title="Klik untuk buka Detail Akun Induk & Riwayat Perpanjangan">${esc(m.email_akun)}</button>
                 ${m.password ? `<small class="muted sensitive-value">Pass: ${esc(m.password)}</small>` : ''}
                 <span class="badge-pill ${activeForM.length > maxCap ? 'terracotta' : 'sage'}">${activeForM.length}/${maxCap} user</span>
                 ${hasOrigin ? `<span class="badge-pill origin-badge sensitive-value" title="Asal Usul Nomor HP Pembelian"><i data-lucide="smartphone"></i> Asal No: ${esc(m.asal_nomor || '-')}${m.sumber_nomor ? ' (' + esc(m.sumber_nomor) + ')' : ''}</span>` : ''}
@@ -1250,12 +1227,12 @@
               </div>
               <div class="nf-metrics-inline">
                 <span>Siklus: <b>${esc(KookieApp.formatDateID(m.tgl_mulai_siklus))}</b> &rarr; <b>${esc(KookieApp.formatDateID(m.tgl_exp_induk))}</b></span>
-                ${modal > 0 ? `<span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>` : ''}
-                <span class="muted">Laba: <b class="sensitive-value">${fmt(labaCash)}</b></span>
+                ${modal > 0 ? `<span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value" title="${esc(bepTooltip)}">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>` : ''}
+                <span class="muted" title="${esc(bepTooltip)}">Laba Total: <b class="${labaCash >= 0 ? 'text-sage' : 'text-terracotta'} sensitive-value">${fmt(labaCash)}</b></span>
                 <button type="button" class="btn-chip maroon" data-ak-act="fill-other-slot" data-mid="${esc(m.id)}"><i data-lucide="plus"></i> Isi User</button>
                 <button type="button" class="btn-chip sage" data-ak-act="renew-master-lain" data-mid="${esc(m.id)}" title="Catat bayar bulanan & lanjutkan jatuh tempo"><i data-lucide="calendar-plus"></i> Perpanjang</button>
-                <button type="button" class="btn-chip" data-ak-act="edit-master-lain" data-mid="${esc(m.id)}"><i data-lucide="pencil"></i></button>
-                <button type="button" class="btn-chip terracotta" data-ak-act="del-master-lain" data-mid="${esc(m.id)}"><i data-lucide="trash-2"></i></button>
+                <button type="button" class="btn-chip" data-ak-act="edit-master-lain" data-mid="${esc(m.id)}" title="Edit Akun Induk"><i data-lucide="pencil"></i></button>
+                <button type="button" class="btn-chip terracotta" data-ak-act="del-master-lain" data-mid="${esc(m.id)}" title="Hapus Akun Induk"><i data-lucide="trash-2"></i></button>
               </div>
             </div>
           </td>
@@ -1277,8 +1254,10 @@
             <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
             <td class="num" style="white-space:nowrap;">
               <button type="button" class="btn-chip sage" data-ak-act="mark-cleared" data-txid="${u.id}"><i data-lucide="check"></i> Beres</button>
-              ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip"><i data-lucide="message-circle"></i></a>` : ''}
+              ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
               <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+              <button type="button" class="btn-chip" data-ak-act="edit-tx" data-txid="${u.id}" title="Edit Transaksi"><i data-lucide="pencil"></i></button>
+              <button type="button" class="btn-chip terracotta" data-ak-act="del-tx" data-txid="${u.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i></button>
             </td>
           </tr>
         `;
@@ -1314,6 +1293,8 @@
                 <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
                 ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
                 <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+                <button type="button" class="btn-chip" data-ak-act="edit-tx" data-txid="${u.id}" title="Edit Transaksi"><i data-lucide="pencil"></i></button>
+                <button type="button" class="btn-chip terracotta" data-ak-act="del-tx" data-txid="${u.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i></button>
               </td>
             </tr>
           `;
@@ -1360,9 +1341,14 @@
             <i data-lucide="search"></i>
             <input id="akunSearchInp" type="text" value="${esc(akunState.search)}" placeholder="Cari produk, email, asal nomor HP, sumber nomor, cara bayar, atau customer..." />
           </div>
+          <select id="ownedProdSel" class="clay-select" aria-label="Filter Produk Akun Sendiri">
+            <option value="ALL" ${akunState.ownedProdFilter === 'ALL' ? 'selected' : ''}>Semua Produk (${ownedProdList.length})</option>
+            ${ownedProdList.map(p => `<option value="${esc(p)}" ${akunState.ownedProdFilter === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+          </select>
           <select id="ownedSortSel" class="clay-select" aria-label="Urutkan Akun Sendiri">
             <option value="default" ${akunState.ownedSortBy === 'default' ? 'selected' : ''}>Urut: Default</option>
             <option value="exp_asc" ${akunState.ownedSortBy === 'exp_asc' ? 'selected' : ''}>Urut: Exp Induk Terdekat</option>
+            <option value="bep_asc" ${akunState.ownedSortBy === 'bep_asc' ? 'selected' : ''}>Urut: BEP Terendah</option>
             <option value="prod_asc" ${akunState.ownedSortBy === 'prod_asc' ? 'selected' : ''}>Urut: Produk A–Z</option>
             <option value="users_desc" ${akunState.ownedSortBy === 'users_desc' ? 'selected' : ''}>Urut: User Terbanyak</option>
           </select>
@@ -1370,7 +1356,7 @@
             <input id="chkShowOldExpired" type="checkbox" ${akunState.showOldExpired ? 'checked' : ''} />
             <span>Sertakan Expired &gt;14h</span>
           </label>
-          ${(q || akunState.ownedSortBy !== 'default') ? `<button type="button" id="btnAkunReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>` : ''}
+          ${(q || akunState.ownedProdFilter !== 'ALL' || akunState.ownedSortBy !== 'default') ? `<button type="button" id="btnAkunReset" class="btn-chip terracotta"><i data-lucide="rotate-ccw"></i> Reset</button>` : ''}
         </div>
         <div class="table-scroll">
           <table class="clay-table dense sticky-actions">

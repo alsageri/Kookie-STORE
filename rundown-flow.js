@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.5.1 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
+ * KOOKIE STORE HUB v4.5.2 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
  * 1. Slide-Over Drawer Rundown Alur (Order -> Stock -> Replace -> Renewal -> Refund) + Aksi Langsung Lengkap
  * 2. Slide-Over Drawer Profil Kontak (Customer / Supplier) — bisa dibuka dari klik nama di mana saja
  * 3. Slide-Over Drawer Akun Induk (Netflix 5 Profil + Akun Sendiri) — bisa dibuka dari klik email di mana saja
@@ -273,7 +273,6 @@
       seedEmails.forEach(em => {
         const stocks = idx.stockByEmailProd[`${em}|${prodLow}`] || [];
         stocks.forEach(st => {
-          if (KookieApp.findOwnedMaster(st.nama_produk, st.email_akun)) return;
           if (minDate && st.tanggal && st.tanggal < minDate) return;
           if (maxDate && st.tanggal && st.tanggal > maxDate) return;
           chainMap[String(st.id)] = st;
@@ -602,7 +601,7 @@
               <button type="button" class="btn-chip butter" id="btnRdReplace"><i data-lucide="repeat"></i><span>+ Replace</span></button>
               <button type="button" class="btn-chip maroon" id="btnRdRenew"><i data-lucide="refresh-cw"></i><span>+ Renew</span></button>
               ${(isNetflix && ownedMaster && latest.profile && latest.profile !== '-') ? `<button type="button" class="btn-chip terracotta" id="btnRdQuickPin"><i data-lucide="key-round"></i><span>Ganti PIN</span></button>` : ''}
-              ${(!isNetflix && !isOwnedOther) ? `<button type="button" class="btn-chip terracotta" id="btnRdStock"><i data-lucide="package-plus"></i><span>+ Stok</span></button>` : ''}
+              ${!isNetflix ? `<button type="button" class="btn-chip terracotta" id="btnRdStock" title="${isOwnedOther ? 'Catat Stok / Perpanjang Akun Induk' : 'Catat Belanja Stok Supplier'}"><i data-lucide="package-plus"></i><span>+ Stok</span></button>` : ''}
               <button type="button" class="btn-chip terracotta" id="btnRdRefund"><i data-lucide="undo-2"></i><span>Refund</span></button>
               ${chain.customerWa ? `<a href="https://wa.me/${esc(chain.customerWa)}" target="_blank" rel="noopener" class="btn-chip sage"><i data-lucide="message-circle"></i><span>WA</span></a>` : ''}
             ` : ''}
@@ -728,15 +727,29 @@
     if (btnStk) {
       btnStk.addEventListener('click', () => {
         closeDrawerAll();
-        window.KookieTx && window.KookieTx.openCreate({
+        const mItem = (ownedMaster && ownedMaster.item) ? ownedMaster.item : null;
+        const anchor = mItem && mItem.tgl_exp_induk ? mItem.tgl_exp_induk : '';
+        const durDef = isOwnedOther ? '1 Bulan' : (latest.durasi && latest.durasi !== '-' ? latest.durasi : '1 Bulan');
+        const prefillObj = {
           kategori_transaksi: 'Stock',
           nama_produk: chain.produk,
-          durasi: latest.durasi && latest.durasi !== '-' ? latest.durasi : '1 Bulan',
+          durasi: durDef,
           email_akun: latest.email_akun || '',
-          password: latest.password || '',
+          password: isOwnedOther ? '' : (latest.password || ''),
           metode_bayar: 'Jago - Kantong Kookies Store',
-          catatan: `Stok untuk ${chain.customerName} [Ref: ${latest.kode}]`
-        });
+          catatan: isOwnedOther
+            ? `Perpanjang akun sendiri ${chain.produk} ${latest.email_akun || ''} [Ref: ${latest.kode}]`
+            : `Stok untuk ${chain.customerName} [Ref: ${latest.kode}]`
+        };
+        if (mItem) {
+          prefillObj.nama_pihak = `${chain.produk} Induk (Perpanjangan)`;
+          if (Number(mItem.modal_siklus) > 0) prefillObj.nominal = Number(mItem.modal_siklus);
+          if (anchor) {
+            prefillObj.anchorMulai = anchor;
+            prefillObj.tgl_expired = KookieApp.calcExpiredDate(anchor, durDef);
+          }
+        }
+        window.KookieTx && window.KookieTx.openCreate(prefillObj);
       });
     }
 
@@ -1076,25 +1089,14 @@
     const activeSlots = slotsForM.filter(s => s.status !== 'Kedaluwarsa');
     const needPinSlots = slotsForM.filter(s => s.needsPinReset);
 
-    const modal = Number(m.modal_siklus) || (isNf ? 186000 : 0);
-    let omzetSiklus = 0, omzetTotal = 0, modalTotal = 0;
-    allTxs.forEach(t => {
-      if (String(t.email_akun || '').trim().toLowerCase() !== ek) return;
-      if (!isNf && String(t.nama_produk || '').trim().toLowerCase() !== pk) return;
+    const fin = KookieApp.computeMasterFinancials(m, isNf);
+    const { modal, omzetSiklus, omzetTotal, modalTotal, bepPct, isBep, labaCash } = fin;
+    const masterStocks = allTxs.filter(t => {
+      if (String(t.email_akun || '').trim().toLowerCase() !== ek) return false;
+      if (!isNf && String(t.nama_produk || '').trim().toLowerCase() !== pk) return false;
       const k = String(t.kategori_transaksi || '').toLowerCase();
-      const nom = Number(t.nominal) || 0;
-      if (k === 'order' || k === 'renewal') {
-        omzetTotal += nom;
-        if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) omzetSiklus += nom;
-      } else if (k === 'refund customer') {
-        omzetTotal -= nom;
-        if (!m.tgl_mulai_siklus || String(t.tanggal || '') >= String(m.tgl_mulai_siklus)) omzetSiklus -= nom;
-      } else if (k === 'stock') modalTotal += nom;
-      else if (k === 'refund supplier') modalTotal -= nom;
-    });
-    const bepPct = modal > 0 ? Math.round((omzetSiklus / modal) * 100) : 100;
-    const isBep = omzetSiklus >= modal;
-    const labaCash = omzetTotal - (modalTotal || modal);
+      return k === 'stock' || k === 'refund supplier';
+    }).sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')) || (Number(b.id) - Number(a.id)));
     const dueInfo = KookieApp.getMasterDueInfo(m.tgl_exp_induk, 7);
     const meta = (KookieApp.store.masterMeta && KookieApp.store.masterMeta[ek]) || {};
     const caraBayar = String(meta.cara_bayar || m.cara_bayar || m.catatan || '').trim();
@@ -1178,7 +1180,7 @@
 
           <div class="rd-kpi-strip">
             <div class="rd-kpi">
-              <span>Status BEP (${bepPct}%)</span>
+              <span>BEP Siklus Prorata (${bepPct}%)</span>
               <strong class="${isBep ? 'text-sage' : 'text-terracotta'} sensitive-value">${isBep ? 'Untung +' + fmt(omzetSiklus - modal) : 'Kurang ' + fmt(modal - omzetSiklus)}</strong>
             </div>
             <div class="rd-kpi">
@@ -1193,6 +1195,35 @@
 
           <div class="drawer-body" id="msDrawerBody">
             ${bodyContent}
+            <div class="rd-section-label" style="margin-top:16px;">
+              <i data-lucide="history"></i>
+              <span>Riwayat Perpanjangan &amp; Stok Induk (${masterStocks.length})</span>
+            </div>
+            <div class="mini-cards-stack">
+              ${masterStocks.map(st => {
+                const isRf = String(st.kategori_transaksi || '').toLowerCase() === 'refund supplier';
+                return `
+                  <div class="mini-tx-row">
+                    <div style="min-width:0;flex:1;">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span class="badge-pill ${isRf ? 'sage' : 'terracotta'}" style="font-size:0.64rem;padding:1px 6px;">${esc(st.kategori_transaksi)}</span>
+                        <b>${esc(st.kode)}</b>
+                        <small class="muted">${esc(KookieApp.formatDateID(st.tanggal))}</small>
+                      </div>
+                      <div class="muted" style="font-size:0.73rem;margin-top:2px;">
+                        ${esc(st.metode_bayar || '-')}${st.tgl_expired ? ` &bull; Exp: <b>${esc(KookieApp.formatDateID(st.tgl_expired))}</b>` : ''}
+                      </div>
+                      ${st.catatan ? `<div class="muted" style="font-size:0.71rem;margin-top:2px;">${esc(st.catatan)}</div>` : ''}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+                      <b class="${isRf ? 'text-sage' : 'text-terracotta'} sensitive-value" style="font-size:0.78rem;">${isRf ? '+' : '-'}${fmt(st.nominal)}</b>
+                      <button type="button" class="btn-chip" data-ms-tx-edit="${st.id}" title="Edit"><i data-lucide="pencil"></i></button>
+                      <button type="button" class="btn-chip terracotta" data-ms-tx-del="${st.id}" title="Hapus"><i data-lucide="trash-2"></i></button>
+                    </div>
+                  </div>
+                `;
+              }).join('') || '<div class="muted" style="font-size:0.78rem;padding:6px 0;">Belum ada riwayat Stock / Perpanjangan untuk akun induk ini.</div>'}
+            </div>
           </div>
 
           <div class="drawer-foot">
@@ -1206,7 +1237,25 @@
 
     bindDrawerShell('msBackdrop', 'btnCloseMs', 'btnBackMs');
 
-    document.getElementById('msDrawerBody').addEventListener('click', (e) => {
+    document.getElementById('msDrawerBody').addEventListener('click', async (e) => {
+      const edStBtn = e.target.closest('[data-ms-tx-edit]');
+      if (edStBtn) {
+        const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(edStBtn.dataset.msTxEdit));
+        if (tx && window.KookieTx) {
+          closeDrawerAll();
+          window.KookieTx.openEdit(tx);
+        }
+        return;
+      }
+      const dlStBtn = e.target.closest('[data-ms-tx-del]');
+      if (dlStBtn) {
+        const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(dlStBtn.dataset.msTxDel));
+        if (tx && window.KookieTx) {
+          closeDrawerAll();
+          await window.KookieTx.deleteTx(tx);
+        }
+        return;
+      }
       const pinBtn = e.target.closest('[data-ms-pin]');
       if (pinBtn) {
         closeDrawerAll();

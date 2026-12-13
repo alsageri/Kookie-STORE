@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.5 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v4.5.2 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -1261,27 +1261,122 @@ window.KookieApp = {
     cutoffDate.setDate(cutoffDate.getDate() - 365);
     const cutoffISO = this.toISODate(cutoffDate);
 
+    let hasInitialSub12m = false;
     let replaceCount12m = 0;
     txs.forEach(t => {
       if (excludeTxId !== null && Number(t.id) === Number(excludeTxId)) return;
-      const katLow = String(t.kategori_transaksi || '').toLowerCase();
-      if (katLow !== 'replace') return;
       const pr = String(t.nama_produk || '').toLowerCase();
       if (!pr.includes('youtube')) return;
       if (t.tanggal && String(t.tanggal) < cutoffISO) return;
       const tEm = String(t.email_akun || '').trim().toLowerCase();
-      if (tEm === em) {
-        replaceCount12m++;
-      }
+      if (tEm !== em) return;
+      const katLow = String(t.kategori_transaksi || '').toLowerCase();
+      if (katLow === 'order' || katLow === 'renewal') hasInitialSub12m = true;
+      else if (katLow === 'replace') replaceCount12m++;
     });
 
-    const familyUsed = 1 + replaceCount12m;
+    // Email baru yang pertama kali masuk via Replace baru terhitung Family 1/2 (bukan langsung 2/2)
+    const totalJoins = (hasInitialSub12m ? 1 : 0) + replaceCount12m;
+    const familyUsed = Math.max(1, totalJoins);
     return {
       email: em,
       replaceCount12m,
       familyUsed,
-      limitReached: replaceCount12m >= 1,
-      remainingReinvites: Math.max(0, 1 - replaceCount12m)
+      limitReached: totalJoins >= 2,
+      remainingReinvites: Math.max(0, 2 - familyUsed)
+    };
+  },
+
+  /**
+   * Hitung BEP Siklus (Prorata Lintas Siklus) & Laba Total (Kumulatif Cash) untuk Akun Induk (Netflix & Akun Sendiri)
+   */
+  computeMasterFinancials(m, isNf = false) {
+    const allTxs = this.store.transaksi || [];
+    const ek = String((m && m.email_akun) || '').trim().toLowerCase();
+    const pk = isNf ? 'netflix' : String((m && m.produk) || '').trim().toLowerCase();
+    const modal = Number(m && m.modal_siklus) || (isNf ? 186000 : 0);
+
+    const parseMs = (iso) => {
+      if (!iso) return NaN;
+      const d = new Date(String(iso).trim() + 'T00:00:00');
+      return d.getTime();
+    };
+    const DAY_MS = 86400000;
+    const cycStartMs = parseMs(m && m.tgl_mulai_siklus);
+    let cycEndMs = parseMs(m && m.tgl_exp_induk);
+    if (!isNaN(cycStartMs) && (isNaN(cycEndMs) || cycEndMs <= cycStartMs)) {
+      cycEndMs = cycStartMs + 30 * DAY_MS;
+    }
+
+    let omzetSiklus = 0;
+    let omzetSiklusCash = 0;
+    let omzetTotal = 0;
+    let modalTotal = 0;
+    let stockCount = 0;
+
+    allTxs.forEach(t => {
+      if (String(t.email_akun || '').trim().toLowerCase() !== ek) return;
+      if (!isNf && String(t.nama_produk || '').trim().toLowerCase() !== pk) return;
+      const k = String(t.kategori_transaksi || '').toLowerCase();
+      const nom = Number(t.nominal) || 0;
+
+      if (k === 'order' || k === 'renewal') {
+        omzetTotal += nom;
+        if (isNaN(cycStartMs)) {
+          omzetSiklus += nom;
+          omzetSiklusCash += nom;
+        } else {
+          if (String(t.tanggal || '') >= String(m.tgl_mulai_siklus || '')) {
+            omzetSiklusCash += nom;
+          }
+          const subStartMs = parseMs(t.tanggal);
+          const subEndMs = parseMs(t.tgl_expired);
+          if (!isNaN(subStartMs) && !isNaN(subEndMs) && subEndMs > subStartMs) {
+            const subDays = Math.max(1, Math.round((subEndMs - subStartMs) / DAY_MS));
+            const ovStart = Math.max(subStartMs, cycStartMs);
+            const ovEnd = Math.min(subEndMs, cycEndMs);
+            const ovDays = Math.max(0, Math.round((ovEnd - ovStart) / DAY_MS));
+            if (ovDays > 0) {
+              omzetSiklus += Math.round(nom * (ovDays / subDays));
+            }
+          } else if (String(t.tanggal || '') >= String(m.tgl_mulai_siklus || '')) {
+            omzetSiklus += nom;
+          }
+        }
+      } else if (k === 'refund customer') {
+        omzetTotal -= nom;
+        if (isNaN(cycStartMs) || String(t.tanggal || '') >= String(m.tgl_mulai_siklus || '')) {
+          omzetSiklus -= nom;
+          omzetSiklusCash -= nom;
+        }
+      } else if (k === 'stock') {
+        modalTotal += nom;
+        stockCount++;
+      } else if (k === 'refund supplier') {
+        modalTotal -= nom;
+      }
+    });
+
+    const selisihBep = omzetSiklus - modal;
+    const isBep = selisihBep >= 0;
+    const kurangBep = Math.max(0, modal - omzetSiklus);
+    const bepPct = modal > 0 ? Math.round((omzetSiklus / modal) * 100) : 100;
+    const effectiveModalTotal = modalTotal > 0 ? modalTotal : modal;
+    const labaCash = omzetTotal - effectiveModalTotal;
+
+    return {
+      modal,
+      omzetSiklus,
+      omzetSiklusCash,
+      omzetTotal,
+      modalTotal: effectiveModalTotal,
+      stockCount,
+      selisihBep,
+      isBep,
+      kurangBep,
+      bepPct,
+      labaCash,
+      isTotalBep: labaCash >= 0
     };
   },
 

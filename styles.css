@@ -156,8 +156,8 @@ body.privacy-on .sensitive-value:hover {
 .btn-chip.maroon { background: var(--maroon); border-color: var(--maroon); color: #FFF; }
 .btn-chip.terracotta { background: var(--terracotta-soft); border-color: #E7B7A8; color: var(--terracotta); }
 .btn-chip.butter { background: var(--butter-soft); border-color: var(--butter); color: #7C5909; }
-.btn-chip i, .btn-pill i, .btn-primary i { width: 15px; height: 15px; }
-.btn-chip i { width: 13px; height: 13px; }
+.btn-chip i, .btn-chip svg, .btn-pill i, .btn-pill svg, .btn-primary i, .btn-primary svg { width: 15px; height: 15px; flex-shrink: 0; }
+.btn-chip i, .btn-chip svg { width: 13px; height: 13px; flex-shrink: 0; }
 
 .icon-btn {
   display: inline-flex;
@@ -367,7 +367,7 @@ body.privacy-on .sensitive-value:hover {
   cursor: pointer;
   transition: all 0.14s ease;
 }
-.nav-item i { width: 17px; height: 17px; flex-shrink: 0; }
+.nav-item i, .nav-item svg { width: 17px; height: 17px; flex-shrink: 0; }
 .nav-item:hover { background: var(--bg-soft); color: var(--text-main); }
 .nav-item.active {
   background: var(--maroon);
@@ -533,7 +533,7 @@ body.privacy-on .sensitive-value:hover {
   color: var(--text-muted);
   cursor: pointer;
 }
-.vs-btn i { width: 14px; height: 14px; }
+.vs-btn i, .vs-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
 .vs-btn.active {
   background: var(--maroon);
   color: #FFF;
@@ -719,7 +719,9 @@ body.privacy-on .sensitive-value:hover {
   flex: 1;
   min-width: 210px;
 }
-.search-wrap i {
+.search-wrap i,
+.search-wrap svg {
+  pointer-events: none;
   position: absolute;
   left: 10px;
   top: 50%;
@@ -833,7 +835,7 @@ body.privacy-on .sensitive-value:hover {
   color: var(--text-muted);
   cursor: pointer;
 }
-.subtab-btn i { width: 14px; height: 14px; }
+.subtab-btn i, .subtab-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
 .subtab-btn.active { background: var(--maroon); color: #FFF; }
 
 /* ==================== MODALS & SHEETS ==================== */
@@ -1006,7 +1008,7 @@ body.privacy-on .sensitive-value:hover {
     padding: 4px 2px;
     cursor: pointer;
   }
-  .bnav-item i { width: 18px; height: 18px; }
+  .bnav-item i, .bnav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
   .bnav-item.active { color: var(--maroon); }
   .toast { bottom: 74px; right: 12px; left: 12px; max-width: none; text-align: center; }
 }
@@ -3543,4 +3545,40 @@ html, body {
     flex: 0 0 auto;
     white-space: nowrap;
   }
+}
+
+
+/* ==========================================================================
+   KOOKIE STORE HUB v4.5.2 — POLISH MONITOR AKUN & ICON ALIGNMENT
+   ========================================================================== */
+.origin-badge i, .origin-badge svg,
+.pay-badge i, .pay-badge svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+.nf-head-flex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+.nf-head-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.nf-metrics-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.clay-table td.num .btn-chip + .btn-chip,
+.clay-table td.num .btn-chip + a.btn-chip,
+.clay-table td.num a.btn-chip + .btn-chip {
+  margin-left: 2px;
 }
