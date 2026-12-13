@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v3.9.3 — MANAJEMEN KAS TERPISAH (KOOKIE STORE & KAS IBU + DD-MM-YYYY) & TERPADU (SORTABLE + CROSS-LINKED):
+ * KOOKIE STORE HUB v4.4 — MANAJEMEN KAS TERPISAH (KOOKIE STORE & KAS IBU + DD-MM-YYYY) & TERPADU (SORTABLE + CROSS-LINKED):
  * 1. Kas Kookie Store (3 Kantong Bank Jago terpadu + QRIS Kookies Store Transit + BCA/BSI Geri/Seabank)
  * 2. Kas Ibu / Nasi Kuning (BSI Intan + QRIS Nasi Kuning Transit + Tunai Ibu + Pindah Dana BSI Intan -> Bank Jago 1-Klik)
  * Dilengkapi Modal Cairkan QRIS (Settlement), Filter Anti-Piutang, Pencarian Anti-Blur, dan Pagination Mutasi.
@@ -323,6 +323,7 @@
                 ${KookieApp.sortTh('Masuk', 'masuk', kookieState.sortCol, kookieState.sortDir, 'num')}
                 ${KookieApp.sortTh('Keluar', 'keluar', kookieState.sortCol, kookieState.sortDir, 'num')}
                 <th>Catatan</th>
+                <th class="num">Aksi</th>
               </tr>
             </thead>
             <tbody id="kkMutasiBody">
@@ -336,8 +337,12 @@
                   <td class="num text-sage font-bold sensitive-value">${t.arus_kas === 'Masuk' ? fmt(t.nominal) : '-'}</td>
                   <td class="num text-terracotta font-bold sensitive-value">${t.arus_kas === 'Keluar' ? fmt(t.nominal) : '-'}</td>
                   <td class="muted">${esc(t.catatan || '-')}</td>
+                  <td class="num" style="white-space:nowrap;">
+                    <button type="button" class="btn-chip" data-kas-edit="${t.id}" title="Edit Transaksi"><i data-lucide="pencil"></i></button>
+                    <button type="button" class="btn-chip terracotta" data-kas-del="${t.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i></button>
+                  </td>
                 </tr>
-              `).join('') || '<tr><td colspan="8" class="empty-cell">Tidak ada mutasi kas Kookie Store pada filter ini.</td></tr>'}
+              `).join('') || '<tr><td colspan="9" class="empty-cell">Tidak ada mutasi kas Kookie Store pada filter ini.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -460,7 +465,19 @@
 
     const kkBody = document.getElementById('kkMutasiBody');
     if (kkBody) {
-      kkBody.addEventListener('click', (e) => {
+      kkBody.addEventListener('click', async (e) => {
+        const edBtn = e.target.closest('[data-kas-edit]');
+        if (edBtn) {
+          const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(edBtn.dataset.kasEdit));
+          if (tx && window.KookieTx) window.KookieTx.openEdit(tx);
+          return;
+        }
+        const dlBtn = e.target.closest('[data-kas-del]');
+        if (dlBtn) {
+          const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(dlBtn.dataset.kasDel));
+          if (tx && window.KookieTx) await window.KookieTx.deleteTx(tx);
+          return;
+        }
         const cBtn = e.target.closest('[data-kas-contact]');
         if (cBtn) {
           e.stopPropagation();
@@ -692,6 +709,7 @@
                 ${KookieApp.sortTh('Masuk', 'masuk', ibuState.sortCol, ibuState.sortDir, 'num')}
                 ${KookieApp.sortTh('Keluar', 'keluar', ibuState.sortCol, ibuState.sortDir, 'num')}
                 <th>Catatan</th>
+                <th class="num">Aksi</th>
               </tr>
             </thead>
             <tbody id="ibMutasiBody">
@@ -705,8 +723,12 @@
                   <td class="num text-sage font-bold sensitive-value">${t.arus_kas === 'Masuk' ? fmt(t.nominal) : '-'}</td>
                   <td class="num text-terracotta font-bold sensitive-value">${t.arus_kas === 'Keluar' ? fmt(t.nominal) : '-'}</td>
                   <td class="muted">${esc(t.catatan || '-')}</td>
+                  <td class="num" style="white-space:nowrap;">
+                    <button type="button" class="btn-chip" data-kas-edit="${t.id}" title="Edit Transaksi"><i data-lucide="pencil"></i></button>
+                    <button type="button" class="btn-chip terracotta" data-kas-del="${t.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i></button>
+                  </td>
                 </tr>
-              `).join('') || '<tr><td colspan="8" class="empty-cell">Belum ada mutasi kas Ibu Intan pada filter ini.</td></tr>'}
+              `).join('') || '<tr><td colspan="9" class="empty-cell">Belum ada mutasi kas Ibu Intan pada filter ini.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -832,7 +854,19 @@
 
     const ibBody = document.getElementById('ibMutasiBody');
     if (ibBody) {
-      ibBody.addEventListener('click', (e) => {
+      ibBody.addEventListener('click', async (e) => {
+        const edBtn = e.target.closest('[data-kas-edit]');
+        if (edBtn) {
+          const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(edBtn.dataset.kasEdit));
+          if (tx && window.KookieTx) window.KookieTx.openEdit(tx);
+          return;
+        }
+        const dlBtn = e.target.closest('[data-kas-del]');
+        if (dlBtn) {
+          const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(dlBtn.dataset.kasDel));
+          if (tx && window.KookieTx) await window.KookieTx.deleteTx(tx);
+          return;
+        }
         if (e.target.closest('button, a')) return;
         const tr = e.target.closest('tr[data-open-rd]');
         if (tr && window.KookieFlow) window.KookieFlow.openRundownDrawer(Number(tr.dataset.openRd));

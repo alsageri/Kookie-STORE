@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.3 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v4.4 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -2081,6 +2081,7 @@ window.KookieApp = {
       applyBadge('bnavBadgeTx', piutangCount, 'terracotta');
       const poCount = (this.computePendingPoSummary() || {}).count || 0;
       applyBadge('navBadgeDepositPo', poCount, 'terracotta');
+      applyBadge('bnavBadgeMore', poCount, 'terracotta');
       if (window.KookieNotif && typeof window.KookieNotif.updateTopbarBadge === 'function') {
         window.KookieNotif.updateTopbarBadge();
       }
@@ -2558,6 +2559,16 @@ function bindCoreEvents() {
 
   document.getElementById('btnLogoutDesktop').addEventListener('click', () => KookieApp.logout());
   document.getElementById('btnLogoutMobile').addEventListener('click', () => KookieApp.logout());
+  const mobF = document.getElementById('btnMobSheetFloral');
+  if (mobF) mobF.addEventListener('click', () => { toggleFloralMode(); });
+  const mobP = document.getElementById('btnMobSheetPrivacy');
+  if (mobP) mobP.addEventListener('click', () => { togglePrivacyMode(); });
+  const mobL = document.getElementById('btnMobSheetLogout');
+  if (mobL) mobL.addEventListener('click', () => {
+    const ms = document.getElementById('mobileMoreSheet');
+    if (ms) ms.classList.add('hidden');
+    KookieApp.logout();
+  });
 
   // Auto-reconnect Supabase Realtime & refresh saat kembali dari aplikasi lain (HP/PWA) atau jaringan pulih
   const handleResumeConnection = () => {

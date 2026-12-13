@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.3 — MENU DEPOSIT (CUSTOMER & SUPPLIER) & MENUNGGU AKUN (PO)
+ * KOOKIE STORE HUB v4.4 — MENU DEPOSIT (CUSTOMER & SUPPLIER) & MENUNGGU AKUN (PO)
  * - Sub-Tab 1: Menunggu Akun / PO (Order & Renewal yang sudah bayar/DP tapi Email atau Tgl Expired belum diisi)
  *   + Tombol 1-klik "Kirim / Isi Akun" (otomatis hitung Expired dari Tgl Kirim hari ini tanpa ubah Tgl Transfer!)
  *   + Tombol 1-klik "+ Pelunasan DP" untuk Skenario B (DP sebagian)
@@ -50,7 +50,7 @@
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <div class="dash-greeting">Deposit &amp; Menunggu Akun (PO)</div>
-            <span class="seoul-chip">📦 v4.3 Deposit &amp; PO</span>
+            <span class="seoul-chip">📦 v4.4 Deposit &amp; PO</span>
           </div>
           <p class="dash-meta">
             Menunggu Kirim Akun: <b class="${poCount > 0 ? 'text-terracotta' : 'text-sage'}">${poCount} order</b> &bull;
@@ -184,6 +184,8 @@
                       <button type="button" class="btn-chip sage" data-dp-pelunasan="${t.id}" title="Catat tambahan pelunasan DP di tanggal berbeda">+ Pelunasan DP</button>
                       ${waClean ? `<a href="https://wa.me/${esc(waClean)}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
                       <button type="button" class="btn-chip" data-dp-rd="${t.id}" title="Lihat Rundown"><i data-lucide="git-branch"></i></button>
+                      <button type="button" class="btn-chip" data-dp-edit="${t.id}" title="Edit Transaksi"><i data-lucide="pencil"></i></button>
+                      <button type="button" class="btn-chip terracotta" data-dp-del="${t.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i></button>
                     </td>
                   </tr>
                 `;
@@ -295,7 +297,7 @@
         <div class="table-scroll">
           <table class="clay-table dense">
             <thead>
-              <tr><th>Tanggal</th><th>Kode</th><th>Jenis</th><th>Customer</th><th>Produk / Metode</th><th class="num">Nominal</th><th>Catatan</th></tr>
+              <tr><th>Tanggal</th><th>Kode</th><th>Jenis</th><th>Customer</th><th>Produk / Metode</th><th class="num">Nominal</th><th>Catatan</th><th class="num">Aksi</th></tr>
             </thead>
             <tbody>
               ${hist.slice(0, 100).map(t => {
@@ -313,9 +315,13 @@
                     <td><small>${isDep ? esc(t.metode_bayar || '-') : `${esc(t.nama_produk || '-')} &bull; Potong Deposit`}</small></td>
                     <td class="num font-bold ${isTopup ? 'text-sage' : 'text-terracotta'} sensitive-value">${isTopup ? '+' : '-'}${fmt(t.nominal)}</td>
                     <td class="muted">${esc(t.catatan || '-')}</td>
+                    <td class="num" style="white-space:nowrap;">
+                      <button type="button" class="btn-chip" data-dp-edit="${t.id}" title="Edit"><i data-lucide="pencil"></i></button>
+                      <button type="button" class="btn-chip terracotta" data-dp-del="${t.id}" title="Hapus"><i data-lucide="trash-2"></i></button>
+                    </td>
                   </tr>
                 `;
-              }).join('') || '<tr><td colspan="7" class="empty-cell">Belum ada riwayat mutasi deposit customer.</td></tr>'}
+              }).join('') || '<tr><td colspan="8" class="empty-cell">Belum ada riwayat mutasi deposit customer.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -426,7 +432,7 @@
         <div class="table-scroll">
           <table class="clay-table dense">
             <thead>
-              <tr><th>Tanggal</th><th>Kode</th><th>Jenis</th><th>Supplier</th><th>Produk / Metode</th><th class="num">Nominal</th><th>Catatan</th></tr>
+              <tr><th>Tanggal</th><th>Kode</th><th>Jenis</th><th>Supplier</th><th>Produk / Metode</th><th class="num">Nominal</th><th>Catatan</th><th class="num">Aksi</th></tr>
             </thead>
             <tbody>
               ${hist.slice(0, 100).map(t => {
@@ -444,9 +450,13 @@
                     <td><small>${isDep ? esc(t.metode_bayar || '-') : `${esc(t.nama_produk || '-')} (${esc(t.email_akun || '-')})`}</small></td>
                     <td class="num font-bold ${isSetor ? 'text-sage' : 'text-terracotta'} sensitive-value">${isSetor ? '+' : '-'}${fmt(t.nominal)}</td>
                     <td class="muted">${esc(t.catatan || '-')}</td>
+                    <td class="num" style="white-space:nowrap;">
+                      <button type="button" class="btn-chip" data-dp-edit="${t.id}" title="Edit"><i data-lucide="pencil"></i></button>
+                      <button type="button" class="btn-chip terracotta" data-dp-del="${t.id}" title="Hapus"><i data-lucide="trash-2"></i></button>
+                    </td>
                   </tr>
                 `;
-              }).join('') || '<tr><td colspan="7" class="empty-cell">Belum ada riwayat mutasi deposit supplier.</td></tr>'}
+              }).join('') || '<tr><td colspan="8" class="empty-cell">Belum ada riwayat mutasi deposit supplier.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -515,7 +525,7 @@
       });
     }
 
-    host.addEventListener('click', (e) => {
+    host.addEventListener('click', async (e) => {
       if (e.target.closest('#btnPoCreateInside')) { openPoForm(); return; }
       if (e.target.closest('#btnDpCustTopup')) { openCustDepositForm(); return; }
       if (e.target.closest('#btnDpSuppTopup')) { openSuppDepositForm(); return; }
@@ -599,8 +609,20 @@
         return;
       }
 
+      const edBtn = e.target.closest('[data-dp-edit]');
+      if (edBtn) {
+        const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(edBtn.dataset.dpEdit));
+        if (tx && window.KookieTx) window.KookieTx.openEdit(tx);
+        return;
+      }
+      const dlBtn = e.target.closest('[data-dp-del]');
+      if (dlBtn) {
+        const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(dlBtn.dataset.dpDel));
+        if (tx && window.KookieTx) await window.KookieTx.deleteTx(tx);
+        return;
+      }
       const rdBtn = e.target.closest('[data-dp-rd]');
-      if (rdBtn && !e.target.closest('a')) {
+      if (rdBtn && !e.target.closest('button, a')) {
         window.KookieFlow && window.KookieFlow.openRundownDrawer(Number(rdBtn.dataset.dpRd));
       }
     });

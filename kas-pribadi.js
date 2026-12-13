@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.0 — KAS PRIBADI & ADVANCED FINANCIAL PLANNER
+ * KOOKIE STORE HUB v4.4 — KAS PRIBADI & ADVANCED FINANCIAL PLANNER
  * Terisolasi 100% dari Omzet/Laba Kookie Store dan Hak Bersih Kuliner Ibu Intan.
  * 5 Sub-Tab Lengkap dengan Akses Edit Penuh:
  * 1. Ringkasan & Net Worth (Net Worth, Monthly/Annual Summary, Gaji BPR->Seabank, Simulasi Gaji & Kookie)
@@ -391,7 +391,7 @@
     });
   }
 
-  // ==================== RENDER UTAMA KAS PRIBADI v4.0 ====================
+  // ==================== RENDER UTAMA KAS PRIBADI v4.4 ====================
 
   function renderKasPribadi() {
     const container = document.getElementById('view-kas-pribadi');
@@ -425,7 +425,7 @@
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <div class="dash-greeting">Kas Pribadi &amp; Financial Planner</div>
-            <span class="seoul-chip">🌸 v4.0 Editable</span>
+            <span class="seoul-chip">🌸 v4.4 Editable</span>
           </div>
           <p class="dash-meta">Terisolasi 100% dari Kookie Store &amp; Kas Ibu &bull; Periode: <b>${esc(periodeLabel)}</b></p>
         </div>
@@ -1272,6 +1272,7 @@
                 ${KookieApp.sortTh('Masuk', 'masuk', pribadiState.sortCol, pribadiState.sortDir, 'num')}
                 ${KookieApp.sortTh('Keluar', 'keluar', pribadiState.sortCol, pribadiState.sortDir, 'num')}
                 <th>Catatan</th>
+                <th class="num">Aksi</th>
               </tr>
             </thead>
             <tbody id="prbMutasiBody">
@@ -1292,9 +1293,13 @@
                     <td class="num text-sage font-bold sensitive-value">${t.arus_kas === 'Masuk' ? fmt(t.nominal) : '-'}</td>
                     <td class="num text-terracotta font-bold sensitive-value">${t.arus_kas === 'Keluar' ? fmt(t.nominal) : '-'}</td>
                     <td class="muted">${esc(t.catatan || '-')}</td>
+                    <td class="num" style="white-space:nowrap;">
+                      <button type="button" class="btn-chip" data-p4-tx-edit="${t.id}" title="Edit Transaksi"><i data-lucide="pencil"></i></button>
+                      <button type="button" class="btn-chip terracotta" data-p4-tx-del="${t.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i></button>
+                    </td>
                   </tr>
                 `;
-              }).join('') || '<tr><td colspan="8" class="empty-cell">Belum ada mutasi pribadi pada filter ini.</td></tr>'}
+              }).join('') || '<tr><td colspan="9" class="empty-cell">Belum ada mutasi pribadi pada filter ini.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -1315,7 +1320,7 @@
     `;
   }
 
-  // ==================== EVENT BINDING KAS PRIBADI v4.0 ====================
+  // ==================== EVENT BINDING KAS PRIBADI v4.4 ====================
 
   function bindKasPribadiEvents(container, d, planner, ps) {
     document.getElementById('prbGlobalBulan').addEventListener('change', (e) => {
@@ -1464,6 +1469,35 @@
         return;
       }
 
+      const p4EdTx = e.target.closest('[data-p4-tx-edit]');
+      if (p4EdTx) {
+        const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(p4EdTx.dataset.p4TxEdit));
+        if (tx) {
+          if (String(tx.kategori_transaksi || '').toLowerCase() === 'arus luar bisnis') {
+            const cl = classifyPersonalTx(tx, planner);
+            openPersonalTxModal({
+              tanggal: tx.tanggal,
+              flowType: cl.flowType,
+              posName: cl.posName !== '-' ? cl.posName : '',
+              nominal: tx.nominal,
+              arus_kas: tx.arus_kas,
+              metode_bayar: tx.metode_bayar,
+              nama_pihak: tx.nama_pihak,
+              catatan: tx.catatan
+            }, tx);
+          } else if (window.KookieTx) {
+            window.KookieTx.openEdit(tx);
+          }
+        }
+        return;
+      }
+      const p4DelTx = e.target.closest('[data-p4-tx-del]');
+      if (p4DelTx) {
+        const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(p4DelTx.dataset.p4TxDel));
+        if (tx && window.KookieTx) await window.KookieTx.deleteTx(tx);
+        return;
+      }
+
       const rdRow = e.target.closest('tr[data-open-rd]');
       if (rdRow && !e.target.closest('button, a') && window.KookieFlow) {
         window.KookieFlow.openRundownDrawer(Number(rdRow.dataset.openRd));
@@ -1546,7 +1580,8 @@
 
   // ==================== MODAL: INPUT TRANSAKSI PRIBADI CERDAS ====================
 
-  function openPersonalTxModal(prefill = {}) {
+  function openPersonalTxModal(prefill = {}, editTx = null) {
+    const isEdit = Boolean(editTx);
     const esc = KookieApp.escapeHtml;
     const planner = getPlanner();
     const dd = KookieApp.store.pengaturan.dropdowns || {};
@@ -1574,7 +1609,7 @@
       <div class="modal-backdrop" id="prbTxBackdrop">
         <div class="modal-card sm">
           <div class="modal-head">
-            <h3>Catat Transaksi Pribadi (Financial Planner)</h3>
+            <h3>${isEdit ? 'Edit Catatan Pribadi (' + esc(editTx.kode) + ')' : 'Catat Transaksi Pribadi (Financial Planner)'}</h3>
             <button type="button" class="icon-btn" id="btnClosePrbTx"><i data-lucide="x"></i></button>
           </div>
           <div class="mode-banner">
@@ -1636,7 +1671,7 @@
             <div class="modal-foot">
               <button type="button" class="btn-pill" id="btnCancelPrbTx">Batal</button>
               <button type="submit" id="btnSavePrbTx" class="btn-primary">
-                <i data-lucide="save"></i><span>Simpan Catatan Pribadi</span>
+                <i data-lucide="save"></i><span>${isEdit ? 'Simpan Perubahan' : 'Simpan Catatan Pribadi'}</span>
               </button>
             </div>
           </form>
@@ -1679,7 +1714,7 @@
       btn.textContent = 'Menyimpan...';
 
       const payload = {
-        kode: KookieApp.generateNextKode('Arus Luar Bisnis'),
+        kode: isEdit ? editTx.kode : KookieApp.generateNextKode('Arus Luar Bisnis'),
         tanggal: document.getElementById('ptxTgl').value,
         kategori_transaksi: 'Arus Luar Bisnis',
         nama_pihak: inpUraian.value.trim(),
@@ -1700,10 +1735,15 @@
 
       try {
         KookieApp.state.pauseRealtime = true;
-        const { error } = await KookieApp.sb.from('transaksi').insert([payload]);
-        if (error) throw error;
+        if (isEdit) {
+          const { error } = await KookieApp.sb.from('transaksi').update(payload).eq('id', editTx.id);
+          if (error) throw error;
+        } else {
+          const { error } = await KookieApp.sb.from('transaksi').insert([payload]);
+          if (error) throw error;
+        }
         close();
-        KookieApp.showToast(`Tercatat: ${payload.nama_produk} (${KookieApp.formatRupiah(payload.nominal)})!`);
+        KookieApp.showToast(isEdit ? `Catatan ${payload.kode} diperbarui!` : `Tercatat: ${payload.nama_produk} (${KookieApp.formatRupiah(payload.nominal)})!`);
         await KookieApp.syncAllData(true);
       } catch (err) {
         KookieApp.showToast('Gagal menyimpan: ' + err.message);

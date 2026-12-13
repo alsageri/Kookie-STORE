@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.3 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
+ * KOOKIE STORE HUB v4.4 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
  * - Sub-tab 1: Kontrol Netflix (1 Akun = 1 Warna, Numbering Profil 1-5 beda warna, Pivot Email×Jenis×Profil, Cara Bayar tampil, Quick PIN, Masa Tenggang, Antrean Expired)
  * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+) + Tracking Asal Usul Nomor HP + Cara Bayar + BEP
  * - Sub-tab 3: Order Supplier (Dual-Expiry + Metode Bayar)
@@ -331,6 +331,26 @@
       } else if (act === 'edit-master') {
         const m = masters.find(x => Number(x.id) === Number(btn.dataset.mid));
         if (m) openMasterNfModal(m);
+      } else if (act === 'del-master') {
+        const m = masters.find(x => Number(x.id) === Number(btn.dataset.mid));
+        if (!m || !confirm(`Hapus akun induk Netflix "${m.email_akun}" dari tabel master_netflix? (Riwayat transaksi tidak ikut terhapus)`)) return;
+        try {
+          KookieApp.state.pauseRealtime = true;
+          const { error } = await KookieApp.sb.from('master_netflix').delete().eq('id', m.id);
+          if (error) throw error;
+          KookieApp.showToast(`Master Netflix ${m.email_akun} dihapus.`);
+          await KookieApp.syncAllData(true);
+        } catch (err) {
+          KookieApp.showToast('Gagal menghapus Master Netflix: ' + err.message);
+        } finally {
+          KookieApp.state.pauseRealtime = false;
+        }
+      } else if (act === 'edit-tx') {
+        const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(btn.dataset.txid));
+        if (tx && window.KookieTx) window.KookieTx.openEdit(tx);
+      } else if (act === 'del-tx') {
+        const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(btn.dataset.txid));
+        if (tx && window.KookieTx) await window.KookieTx.deleteTx(tx);
       } else if (act === 'renew-master') {
         const m = masters.find(x => Number(x.id) === Number(btn.dataset.mid));
         if (m && window.KookieTx) {
@@ -887,6 +907,7 @@
                   <span class="muted">Laba Cash: <b class="sensitive-value">${fmt(labaCash)}</b></span>
                   <button type="button" class="btn-chip sage" data-ak-act="renew-master" data-mid="${m.id}" title="Catat bayar bulanan (otomatis lanjutkan jatuh tempo masa tenggang)"><i data-lucide="calendar-plus"></i> Perpanjang Induk</button>
                   <button type="button" class="btn-chip" data-ak-act="edit-master" data-mid="${m.id}"><i data-lucide="pencil"></i> Edit</button>
+                  <button type="button" class="btn-chip terracotta" data-ak-act="del-master" data-mid="${m.id}" title="Hapus Akun Induk Netflix"><i data-lucide="trash-2"></i></button>
                 </div>
               </div>
             </td>
@@ -927,6 +948,8 @@
                   <button type="button" class="btn-chip sage" data-ak-act="mark-cleared" data-txid="${u.id}" title="Tandai sudah ganti PIN / selesai"><i data-lucide="check"></i> Beres</button>
                   ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA Follow-up"><i data-lucide="message-circle"></i></a>` : ''}
                   <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+                  <button type="button" class="btn-chip" data-ak-act="edit-tx" data-txid="${u.id}" title="Edit Transaksi"><i data-lucide="pencil"></i></button>
+                  <button type="button" class="btn-chip terracotta" data-ak-act="del-tx" data-txid="${u.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i></button>
                 </td>
               </tr>
             `;
@@ -976,6 +999,8 @@
                     <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${u.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
                     ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
                     <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${u.id}">Renew</button>
+                    <button type="button" class="btn-chip" data-ak-act="edit-tx" data-txid="${u.id}" title="Edit Transaksi / Tambah Profil 2"><i data-lucide="pencil"></i></button>
+                    <button type="button" class="btn-chip terracotta" data-ak-act="del-tx" data-txid="${u.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i></button>
                   </td>
                 </tr>
               `;
@@ -1504,6 +1529,8 @@
                       <button type="button" class="btn-chip sage" data-ak-act="remind" data-txid="${a.id}" title="Salin Pengingat"><i data-lucide="bell-ring"></i></button>
                       ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-chip" title="Chat WA"><i data-lucide="message-circle"></i></a>` : ''}
                       <button type="button" class="btn-chip maroon" data-ak-act="renew" data-txid="${a.id}">Renew</button>
+                      <button type="button" class="btn-chip" data-ak-act="edit-tx" data-txid="${a.id}" title="Edit Transaksi"><i data-lucide="pencil"></i></button>
+                      <button type="button" class="btn-chip terracotta" data-ak-act="del-tx" data-txid="${a.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i></button>
                     </td>
                   </tr>
                 `;
@@ -2461,6 +2488,9 @@
     },
     openKontakEdit(kontakObj) {
       openKontakModal(kontakObj);
+    },
+    deleteKontak(kontakObj) {
+      return deleteKontak(kontakObj);
     }
   };
 

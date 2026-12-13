@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.3 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
+ * KOOKIE STORE HUB v4.4 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
  * 1. Slide-Over Drawer Rundown Alur (Order -> Stock -> Replace -> Renewal -> Refund) + Aksi Langsung Lengkap
  * 2. Slide-Over Drawer Profil Kontak (Customer / Supplier) — bisa dibuka dari klik nama di mana saja
  * 3. Slide-Over Drawer Akun Induk (Netflix 5 Profil + Akun Sendiri) — bisa dibuka dari klik email di mana saja
@@ -523,6 +523,7 @@
             <div class="rd-card-foot">
               ${SUB_KATS.has(st.kl) && st.kl !== 'refund customer' ? `<button type="button" class="btn-chip sage" data-rd-act="wa" data-txid="${t.id}"><i data-lucide="copy"></i> WA</button>` : ''}
               <button type="button" class="btn-chip" data-rd-act="edit" data-txid="${t.id}"><i data-lucide="pencil"></i> Edit</button>
+              <button type="button" class="btn-chip terracotta" data-rd-act="delete" data-txid="${t.id}" title="Hapus Transaksi"><i data-lucide="trash-2"></i> Hapus</button>
               ${isPiutang ? `<button type="button" class="btn-chip sage" data-rd-act="lunasi" data-txid="${t.id}"><i data-lucide="check-circle-2"></i> Lunasi</button>` : ''}
             </div>
           </div>
@@ -649,6 +650,8 @@
       closeDrawerAll();
       if (btn.dataset.rdAct === 'edit' && window.KookieTx && window.KookieTx.openEdit) {
         window.KookieTx.openEdit(txObj);
+      } else if (btn.dataset.rdAct === 'delete' && window.KookieTx && window.KookieTx.deleteTx) {
+        window.KookieTx.deleteTx(txObj);
       } else if (btn.dataset.rdAct === 'lunasi' && window.KookieTx && window.KookieTx.openLunasi) {
         window.KookieTx.openLunasi(txObj);
       }
@@ -950,7 +953,7 @@
               <i data-lucide="plus"></i><span>${tipe === 'Supplier' ? '+ Belanja Stok' : '+ Order Baru'}</span>
             </button>
             ${targetWa ? `<a href="https://wa.me/${esc(targetWa)}" target="_blank" rel="noopener" class="btn-chip sage"><i data-lucide="message-circle"></i><span>Chat WA</span></a>` : ''}
-            ${kontakRec ? `<button type="button" class="btn-chip" id="btnCnEdit"><i data-lucide="pencil"></i><span>Edit Kontak</span></button>` : ''}
+            ${kontakRec ? `<button type="button" class="btn-chip" id="btnCnEdit"><i data-lucide="pencil"></i><span>Edit Kontak</span></button><button type="button" class="btn-chip terracotta" id="btnCnDelete"><i data-lucide="trash-2"></i><span>Hapus</span></button>` : ''}
             <button type="button" class="btn-chip" id="btnCnFilterTx"><i data-lucide="search"></i><span>Filter di Transaksi</span></button>
           </div>
         </aside>
@@ -1023,6 +1026,15 @@
       btnEdit.addEventListener('click', () => {
         closeDrawerAll();
         window.KookieMonitor && window.KookieMonitor.openKontakEdit(kontakRec);
+      });
+    }
+    const btnDelCn = document.getElementById('btnCnDelete');
+    if (btnDelCn && kontakRec) {
+      btnDelCn.addEventListener('click', async () => {
+        closeDrawerAll();
+        if (window.KookieMonitor && window.KookieMonitor.deleteKontak) {
+          await window.KookieMonitor.deleteKontak(kontakRec);
+        }
       });
     }
 

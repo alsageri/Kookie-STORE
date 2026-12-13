@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.3 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
+ * KOOKIE STORE HUB v4.4 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -752,6 +752,12 @@
     };
 
     const nfAccounts = getNetflixAccountsForPicker();
+    const isEditingSecondProf = Boolean(isEdit && KookieApp.isSecondProfileTx(editTx));
+    const existingSlot2 = (isEdit && !isEditingSecondProf && editTx.kode)
+      ? ((KookieApp.store.transaksi || []).find(
+          x => String(x.kode || '').trim().toUpperCase() === (String(editTx.kode).trim().toUpperCase() + '-P2')
+        ) || null)
+      : null;
 
     const root = document.getElementById('modalRoot');
     root.innerHTML = `
@@ -896,7 +902,7 @@
             <div id="blkNfMultiProf" class="hidden" style="margin-bottom:10px;padding:9px 12px;border-radius:10px;background:#FDF5F6;border:1px solid #DFB9BE;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                 <label class="checkbox-row" style="font-size:0.79rem;font-weight:700;color:var(--maroon);">
-                  <input id="chkNfTwoProfiles" type="checkbox" />
+                  <input id="chkNfTwoProfiles" type="checkbox" ${existingSlot2 ? 'checked' : ''} />
                   <span id="lblNfTwoProfiles">Aktifkan Profil ke-2 (Akun Sama atau Beda Akun)</span>
                 </label>
                 <span id="badgeNfDeviceRule" class="badge-pill maroon">Private: 2 Profil</span>
@@ -937,15 +943,15 @@
                 <div class="form-grid-3">
                   <div class="field-group">
                     <label for="fEmail2">Email Akun Profil 2</label>
-                    <input id="fEmail2" type="text" placeholder="emailakun2@gmail.com" />
+                    <input id="fEmail2" type="text" value="${esc(existingSlot2 ? (existingSlot2.email_akun || '') : '')}" placeholder="emailakun2@gmail.com" />
                   </div>
                   <div class="field-group">
                     <label for="fProfile2">Profil 2</label>
-                    <input id="fProfile2" type="text" placeholder="Nama Profil 2" />
+                    <input id="fProfile2" type="text" value="${esc(existingSlot2 ? (existingSlot2.profile || '') : '')}" placeholder="Nama Profil 2" />
                   </div>
                   <div class="field-group">
                     <label for="fPin2">PIN Profil 2</label>
-                    <input id="fPin2" type="text" placeholder="4 digit PIN" />
+                    <input id="fPin2" type="text" value="${esc(existingSlot2 ? (existingSlot2.pin || '') : '')}" placeholder="4 digit PIN" />
                   </div>
                 </div>
               </div>
@@ -1115,12 +1121,12 @@
     const syncNfMultiProfileUI = (autoToggleByJenis = false) => {
       if (!blkNfMultiProf || !chkNfTwoProfiles || !blkAkun2) return;
       const katLow = String(fKat.value || '').toLowerCase();
-      const isNfSub = !isEdit && (katLow === 'order' || katLow === 'renewal' || katLow === 'replace') && String(fProd.value || '').toUpperCase() === 'NETFLIX';
+      const isNfSub = !isEditingSecondProf && (katLow === 'order' || katLow === 'renewal' || katLow === 'replace') && String(fProd.value || '').toUpperCase() === 'NETFLIX';
       const jenisLow = String(fJenis.value || '').trim().toLowerCase();
       const isPrivate = jenisLow === 'private';
       const isSemi = jenisLow === 'semi private';
 
-      if (!isNfSub || (!isPrivate && !isSemi)) {
+      if (!isNfSub) {
         blkNfMultiProf.classList.add('hidden');
         blkAkun2.classList.add('hidden');
         chkNfTwoProfiles.checked = false;
@@ -1130,15 +1136,32 @@
 
       blkNfMultiProf.classList.remove('hidden');
       if (isPrivate) {
-        if (autoToggleByJenis && katLow !== 'replace') chkNfTwoProfiles.checked = true;
-        lblNfTwoProfiles.textContent = 'Private Netflix — Aktifkan 2 Profil (Profil 1 + Profil 2)';
-        badgeNfDeviceRule.textContent = 'Private: Wajib 2 Profil';
+        if (autoToggleByJenis && !isEdit && katLow !== 'replace' && !chkNfTwoProfiles.dataset.userTouched) {
+          chkNfTwoProfiles.checked = true;
+        }
+        lblNfTwoProfiles.textContent = isEdit
+          ? (existingSlot2 ? 'Profil ke-2 Aktif (Edit / Matikan untuk hapus Profil 2)' : '+ Tambah Profil ke-2 (Private: Wajib 2 Profil)')
+          : 'Private Netflix — Aktifkan 2 Profil (Profil 1 + Profil 2)';
+        badgeNfDeviceRule.textContent = 'Private: 2 Profil';
         badgeNfDeviceRule.className = 'badge-pill maroon';
-      } else {
-        if (autoToggleByJenis && !chkNfTwoProfiles.dataset.userTouched) chkNfTwoProfiles.checked = false;
-        lblNfTwoProfiles.textContent = 'Tambah Profil ke-2 (Opsional: Akali 2 Device — Akun Sama / Beda Akun)';
+      } else if (isSemi) {
+        if (autoToggleByJenis && !isEdit && !chkNfTwoProfiles.dataset.userTouched) {
+          chkNfTwoProfiles.checked = false;
+        }
+        lblNfTwoProfiles.textContent = isEdit
+          ? (existingSlot2 ? 'Profil ke-2 Aktif (Edit / Matikan untuk hapus Profil 2)' : '+ Tambah Profil ke-2 (Akali 2 Device — Akun Sama / Beda Akun)')
+          : '+ Tambah Profil ke-2 (Opsional: Akali 2 Device — Akun Sama / Beda Akun)';
         badgeNfDeviceRule.textContent = 'Semi Private: 1 Profil (2 Device)';
         badgeNfDeviceRule.className = 'badge-pill butter';
+      } else {
+        if (autoToggleByJenis && !isEdit && !chkNfTwoProfiles.dataset.userTouched) {
+          chkNfTwoProfiles.checked = false;
+        }
+        lblNfTwoProfiles.textContent = isEdit
+          ? (existingSlot2 ? 'Profil ke-2 Aktif (Edit / Matikan untuk hapus Profil 2)' : '+ Tambah Profil ke-2 (Opsional)')
+          : '+ Tambah Profil ke-2 (Opsional)';
+        badgeNfDeviceRule.textContent = 'Opsional 2 Profil';
+        badgeNfDeviceRule.className = 'badge-pill';
       }
 
       const active2 = chkNfTwoProfiles.checked;
@@ -2004,48 +2027,53 @@
         let slot2Payload = null;
         const rowsToInsert = [payload];
 
-        // Mode 2 Profil Netflix (Private wajib 2 profil / Semi Private opsional 2 profil di akun sama atau beda akun)
-        if (!isEdit && isSub && isNetflix && chkNfTwoProfiles && chkNfTwoProfiles.checked) {
-          const em2 = (fEmail2 ? fEmail2.value.trim() : '') || payload.email_akun;
-          const prof2 = fProfile2 ? fProfile2.value.trim() : '';
-          const pin2 = (fPin2 ? fPin2.value.trim() : '') || '-';
-          if (!prof2 || !em2) {
-            KookieApp.showToast('Profil ke-2 aktif: lengkapi Email & Nama Profil ke-2 dulu (atau matikan centang Profil ke-2).');
-            btn.disabled = false;
-            btn.textContent = 'Simpan Transaksi';
-            return;
+        // Mode 2 Profil Netflix (berjalan saat Buat Baru MAUPUN saat Edit!)
+        let shouldDeleteExistingSlot2 = false;
+        if (!isEditingSecondProf && isSub && isNetflix && chkNfTwoProfiles) {
+          if (chkNfTwoProfiles.checked) {
+            const em2 = (fEmail2 ? fEmail2.value.trim() : '') || payload.email_akun;
+            const prof2 = fProfile2 ? fProfile2.value.trim() : '';
+            const pin2 = (fPin2 ? fPin2.value.trim() : '') || '-';
+            if (!prof2 || !em2) {
+              KookieApp.showToast('Profil ke-2 aktif: lengkapi Email & Nama Profil ke-2 dulu (atau matikan centang Profil ke-2).');
+              btn.disabled = false;
+              btn.textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Transaksi';
+              return;
+            }
+            if (em2.toLowerCase() === payload.email_akun.toLowerCase() && prof2.toLowerCase() === payload.profile.toLowerCase()) {
+              KookieApp.showToast('Profil 1 dan Profil 2 tidak boleh memakai Email & Nama Profil yang persis sama.');
+              btn.disabled = false;
+              btn.textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Transaksi';
+              return;
+            }
+            const baseCode = payload.kode;
+            if (!payload.catatan.toLowerCase().includes('2 profil')) {
+              payload.catatan = (payload.catatan ? payload.catatan + ' | ' : '') + `Paket 2 Profil (+ ${prof2}${em2.toLowerCase() !== payload.email_akun.toLowerCase() ? ' @ ' + em2 : ''})`;
+            }
+            slot2Payload = {
+              kode: baseCode + '-P2',
+              tanggal: payload.tanggal,
+              kategori_transaksi: payload.kategori_transaksi,
+              nama_pihak: payload.nama_pihak,
+              no_wa: payload.no_wa,
+              nama_produk: 'NETFLIX',
+              jenis_akun: payload.jenis_akun,
+              durasi: payload.durasi,
+              email_akun: em2,
+              password: payload.password,
+              profile: prof2,
+              pin: pin2,
+              nominal: 0,
+              arus_kas: payload.arus_kas,
+              metode_bayar: '-',
+              tgl_expired: payload.tgl_expired,
+              catatan: `Profil 2 (Paket 2 Profil) [Ref: ${baseCode}]`
+            };
+            if (!isEdit) rowsToInsert.push(slot2Payload);
+            payload._slot2 = slot2Payload;
+          } else if (isEdit && existingSlot2) {
+            shouldDeleteExistingSlot2 = true;
           }
-          if (em2.toLowerCase() === payload.email_akun.toLowerCase() && prof2.toLowerCase() === payload.profile.toLowerCase()) {
-            KookieApp.showToast('Profil 1 dan Profil 2 tidak boleh memakai Email & Nama Profil yang persis sama.');
-            btn.disabled = false;
-            btn.textContent = 'Simpan Transaksi';
-            return;
-          }
-          const baseCode = payload.kode;
-          if (!payload.catatan.toLowerCase().includes('2 profil')) {
-            payload.catatan = (payload.catatan ? payload.catatan + ' | ' : '') + `Paket 2 Profil (+ ${prof2}${em2.toLowerCase() !== payload.email_akun.toLowerCase() ? ' @ ' + em2 : ''})`;
-          }
-          slot2Payload = {
-            kode: baseCode + '-P2',
-            tanggal: payload.tanggal,
-            kategori_transaksi: payload.kategori_transaksi,
-            nama_pihak: payload.nama_pihak,
-            no_wa: payload.no_wa,
-            nama_produk: 'NETFLIX',
-            jenis_akun: payload.jenis_akun,
-            durasi: payload.durasi,
-            email_akun: em2,
-            password: payload.password,
-            profile: prof2,
-            pin: pin2,
-            nominal: 0,
-            arus_kas: payload.arus_kas,
-            metode_bayar: '-',
-            tgl_expired: payload.tgl_expired,
-            catatan: `Profil 2 (Paket 2 Profil) [Ref: ${baseCode}]`
-          };
-          rowsToInsert.push(slot2Payload);
-          payload._slot2 = slot2Payload;
         }
         if (!isEdit && katLow === 'order' && isOneTime && chkPpobAuto && chkPpobAuto.checked) {
           const ppobModal = Math.round(Number(inpPpobModal && inpPpobModal.value) || 0);
@@ -2111,6 +2139,18 @@
         if (isEdit) {
           const { error } = await KookieApp.sb.from('transaksi').update(cleanEditPayload).eq('id', editTx.id);
           if (error) throw error;
+          if (slot2Payload) {
+            if (existingSlot2) {
+              const { error: e2 } = await KookieApp.sb.from('transaksi').update(slot2Payload).eq('id', existingSlot2.id);
+              if (e2) throw e2;
+            } else {
+              const { error: e2 } = await KookieApp.sb.from('transaksi').insert([slot2Payload]);
+              if (e2) throw e2;
+            }
+          } else if (shouldDeleteExistingSlot2 && existingSlot2) {
+            const { error: eDel2 } = await KookieApp.sb.from('transaksi').delete().eq('id', existingSlot2.id);
+            if (eDel2) throw eDel2;
+          }
         } else {
           const { error } = await KookieApp.sb.from('transaksi').insert(cleanRows);
           if (error) throw error;
@@ -2202,7 +2242,7 @@
             }
           }
         }
-        if (!isEdit && slot2Payload && slot2Payload.email_akun && slot2Payload.profile && slot2Payload.pin && slot2Payload.pin !== '-') {
+        if ((!isEdit || !existingSlot2) && slot2Payload && slot2Payload.email_akun && slot2Payload.profile && slot2Payload.pin && slot2Payload.pin !== '-') {
           const found2 = KookieApp.findOwnedMaster('NETFLIX', slot2Payload.email_akun);
           if (found2 && found2.item) {
             for (let i = 1; i <= 5; i++) {
@@ -2279,15 +2319,25 @@
   }
 
   async function deleteTx(tx) {
-    if (!confirm(`Hapus transaksi ${tx.kode} (${tx.nama_pihak} — ${KookieApp.formatRupiah(tx.nominal)})?`)) return;
+    if (!tx) return false;
+    const sibP2 = (tx.kode && !/-P2$/i.test(String(tx.kode)))
+      ? (KookieApp.store.transaksi || []).find(x => String(x.kode || '').trim().toUpperCase() === (String(tx.kode).trim().toUpperCase() + '-P2'))
+      : null;
+    const msg = sibP2
+      ? `Hapus transaksi ${tx.kode} (${tx.nama_pihak} — ${KookieApp.formatRupiah(tx.nominal)}) beserta pasangan Profil 2 (${sibP2.kode})?`
+      : `Hapus transaksi ${tx.kode} (${tx.nama_pihak} — ${KookieApp.formatRupiah(tx.nominal)})?`;
+    if (!confirm(msg)) return false;
     try {
       KookieApp.state.pauseRealtime = true;
-      const { error } = await KookieApp.sb.from('transaksi').delete().eq('id', tx.id);
+      const idsToDel = sibP2 ? [tx.id, sibP2.id] : [tx.id];
+      const { error } = await KookieApp.sb.from('transaksi').delete().in('id', idsToDel);
       if (error) throw error;
-      KookieApp.showToast(`Transaksi ${tx.kode} dihapus.`);
+      KookieApp.showToast(sibP2 ? `Transaksi ${tx.kode} & ${sibP2.kode} dihapus.` : `Transaksi ${tx.kode} dihapus.`);
       await KookieApp.syncAllData(true);
+      return true;
     } catch (err) {
       KookieApp.showToast('Gagal menghapus: ' + err.message);
+      return false;
     } finally {
       KookieApp.state.pauseRealtime = false;
     }
@@ -2379,6 +2429,7 @@
   window.KookieTx = {
     openCreate: (prefill = {}) => openTxModal(null, prefill),
     openEdit: (txObj, prefill = {}) => openTxModal(txObj, prefill),
+    deleteTx: (txObj) => deleteTx(txObj),
     openLunasi: (txObj) => openLunasiPiutangModal(txObj),
     copyFormatWA: (txObj) => copyFormatWA(txObj),
     openFiltered: (opts = {}) => {
