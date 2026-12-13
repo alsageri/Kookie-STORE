@@ -3860,3 +3860,119 @@ html, body {
     max-height: 42dvh;
   }
 }
+
+
+/* ==========================================================================
+   KOOKIE STORE HUB v4.6.0 — CHECKLIST SYARAT GARANSI (SS LOGIN) & SYNC TX
+   ========================================================================== */
+.tx-qsep {
+  color: var(--border-strong);
+  font-size: 0.78rem;
+  margin: 0 3px;
+  user-select: none;
+}
+.ss-inline-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  flex-wrap: wrap;
+}
+.ss-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.65rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.ss-pill:hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+.ss-pill.pending {
+  background: #FFF4D6;
+  border-color: #E2BE63;
+  color: #6B4D0B;
+}
+.ss-pill.done {
+  background: var(--sage-soft);
+  border-color: #B4CCA8;
+  color: #2E4A24;
+}
+.ss-wa-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.63rem;
+  font-weight: 700;
+  background: #E8F5E3;
+  border: 1px solid #B6D4AA;
+  color: #2B5220;
+  text-decoration: none;
+}
+.ss-wa-link:hover {
+  background: var(--sage);
+  color: #FFF;
+}
+
+/* Warranty Check Bar inside Rundown Drawer */
+.warranty-check-bar {
+  padding: 10px 12px;
+  border-radius: 11px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-soft);
+}
+.warranty-check-bar.is-pending {
+  background: #FFF9E8;
+  border-color: #E5C878;
+}
+.warranty-check-bar.is-done {
+  background: #F4FAF2;
+  border-color: #B9D3AE;
+}
+.warranty-check-bar .wc-top {
+  font-size: 0.77rem;
+  line-height: 1.4;
+  color: var(--text-main);
+  margin-bottom: 8px;
+}
+.warranty-check-bar .wc-top strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+}
+.warranty-check-bar .wc-top svg {
+  width: 14px;
+  height: 14px;
+}
+.warranty-check-bar .wc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+/* Master Auto-Sync Stock Box & Replace+Stock Box */
+.master-tx-sync-box {
+  margin-top: 10px;
+  margin-bottom: 4px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #F7FAF5;
+  border: 1px solid #C2D6B8;
+}
+.replace-stock-box {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #FFFBF0;
+  border: 1px solid #E5C878;
+}

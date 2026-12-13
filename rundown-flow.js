@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.5.2 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
+ * KOOKIE STORE HUB v4.6.0 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
  * 1. Slide-Over Drawer Rundown Alur (Order -> Stock -> Replace -> Renewal -> Refund) + Aksi Langsung Lengkap
  * 2. Slide-Over Drawer Profil Kontak (Customer / Supplier) — bisa dibuka dari klik nama di mana saja
  * 3. Slide-Over Drawer Akun Induk (Netflix 5 Profil + Akun Sendiri) — bisa dibuka dari klik email di mana saja
@@ -546,10 +546,15 @@
                     const yti = KookieApp.getYoutubeEmailFamilyInfo(latest.email_akun);
                     return `<span class="badge-pill ${yti.limitReached ? 'terracotta' : 'sage'}">${yti.limitReached ? '⚠ YT Limit Family 2/2 (Wajib Email Baru)' : 'YT Family 1/2'}</span>`;
                   }
+                  const badges = [];
                   if (prLow.includes('canva') && c.countReplace > 0) {
-                    return `<span class="badge-pill ${c.countReplace >= 3 ? 'terracotta' : 'butter'}">${c.countReplace >= 3 ? '⚠ Back Free ' + c.countReplace + '×' : 'Re-invite ' + c.countReplace + '×'}</span>`;
+                    badges.push(`<span class="badge-pill ${c.countReplace >= 3 ? 'terracotta' : 'butter'}">${c.countReplace >= 3 ? '⚠ Back Free ' + c.countReplace + '×' : 'Re-invite ' + c.countReplace + '×'}</span>`);
                   }
-                  return '';
+                  const wiTop = KookieApp.getWarrantyInfo(latest);
+                  if (wiTop.applicable && !wiTop.isWaived) {
+                    badges.push(`<span class="badge-pill ${wiTop.isDone ? 'sage' : 'butter'}">${wiTop.isDone ? '✓ SS Login OK' : '⚠ Belum SS Login'}</span>`);
+                  }
+                  return badges.join(' ');
                 })()}
               </div>
               <h3 class="drawer-title">
@@ -586,6 +591,29 @@
           ` : ''}
 
           <div class="drawer-body" id="rdTimelineBody">
+            ${(() => {
+              const wi = isSubMode ? KookieApp.getWarrantyInfo(latest) : { applicable: false };
+              if (!wi.applicable) return '';
+              const waSsLink = chain.customerWa
+                ? `https://wa.me/${esc(chain.customerWa)}?text=${encodeURIComponent(KookieApp.buildRequestSsWaText(latest))}`
+                : '';
+              return `
+                <div class="warranty-check-bar ${wi.isDone ? 'is-done' : (wi.isWaived ? 'is-waived' : 'is-pending')}">
+                  <div class="wc-top">
+                    <div>
+                      <strong><i data-lucide="${wi.isDone ? 'shield-check' : (wi.isWaived ? 'shield' : 'shield-alert')}"></i> Syarat Garansi (SS Login):</strong>
+                      <span>${wi.isDone ? `Sudah diterima${wi.checkedAt ? ' (' + esc(KookieApp.formatDateID(wi.checkedAt)) + ')' : ''} — Garansi aktif` : (wi.isWaived ? 'Tanpa syarat SS (bebas)' : 'Belum ada bukti SS Login — garansi supplier bisa tidak aktif!')}</span>
+                    </div>
+                  </div>
+                  <div class="wc-actions">
+                    <button type="button" class="btn-chip ${wi.isDone ? 'sage' : ''}" data-rd-ss="done"><i data-lucide="check"></i> Sudah SS</button>
+                    <button type="button" class="btn-chip ${wi.isPending ? 'butter' : ''}" data-rd-ss="pending"><i data-lucide="clock"></i> Belum SS</button>
+                    <button type="button" class="btn-chip" data-rd-ss="waived">Tanpa Syarat</button>
+                    ${waSsLink && wi.isPending ? `<a href="${waSsLink}" target="_blank" rel="noopener" class="btn-chip sage"><i data-lucide="message-circle"></i> Minta SS via WA</a>` : ''}
+                  </div>
+                </div>
+              `;
+            })()}
             <div class="rd-section-label">
               <i data-lucide="git-branch"></i>
               <span>Rundown Kronologis (${chain.steps.length} langkah)</span>
@@ -627,7 +655,23 @@
       });
     }
 
-    document.getElementById('rdTimelineBody').addEventListener('click', (e) => {
+    document.getElementById('rdTimelineBody').addEventListener('click', async (e) => {
+      const ssSetBtn = e.target.closest('[data-rd-ss]');
+      if (ssSetBtn) {
+        const nextSt = ssSetBtn.dataset.rdSs;
+        try {
+          await KookieApp.setWarrantyStatus(latest.id, nextSt);
+          KookieApp.showToast(
+            nextSt === 'done'
+              ? 'Syarat Garansi (SS Login) ditandai SUDAH OK ✓'
+              : (nextSt === 'waived' ? 'Ditandai Tanpa Syarat SS.' : 'Status dikembalikan ke Belum SS Login.')
+          );
+          openRundownDrawer(focusTx, { skipHistory: true });
+        } catch (err) {
+          KookieApp.showToast('Gagal menyimpan status garansi: ' + err.message);
+        }
+        return;
+      }
       const contactBtn = e.target.closest('[data-open-contact]');
       if (contactBtn) {
         openContactDrawer({ nama: contactBtn.dataset.openContact, no_wa: contactBtn.dataset.contactWa || '' }, { prevEntry: currentEntry });
@@ -1195,6 +1239,14 @@
 
           <div class="drawer-body" id="msDrawerBody">
             ${bodyContent}
+            ${(modal > 0 && !KookieApp.findMasterCycleStock(m, isNf)) ? `
+              <div class="alert-banner" style="margin-top:14px;background:var(--terracotta-soft);border-color:#E7B7A8;color:#8F321B;padding:9px 11px;">
+                <div style="font-size:0.76rem;">
+                  <strong>Belum Tercatat di Buku Transaksi:</strong> Siklus aktif (<b>${esc(KookieApp.formatDateID(m.tgl_mulai_siklus))} &rarr; ${esc(KookieApp.formatDateID(m.tgl_exp_induk))}</b>) belum punya baris <code>Stock</code> di Buku Transaksi.
+                </div>
+                <button type="button" class="btn-chip terracotta" id="btnMsRecordCycleTx"><i data-lucide="plus"></i> Catat ke Transaksi</button>
+              </div>
+            ` : ''}
             <div class="rd-section-label" style="margin-top:16px;">
               <i data-lucide="history"></i>
               <span>Riwayat Perpanjangan &amp; Stok Induk (${masterStocks.length})</span>
@@ -1286,6 +1338,28 @@
         openRundownDrawer(Number(rdBtn.dataset.msRd), { prevEntry: currentEntry });
       }
     });
+
+    const btnMsRecCyc = document.getElementById('btnMsRecordCycleTx');
+    if (btnMsRecCyc) {
+      btnMsRecCyc.addEventListener('click', () => {
+        closeDrawerAll();
+        window.KookieTx && window.KookieTx.openCreate({
+          kategori_transaksi: 'Stock',
+          tanggal: m.tgl_mulai_siklus || KookieApp.todayISO(),
+          nama_pihak: isNf ? 'Netflix Induk (Perpanjangan Bulanan)' : `${prodLabel} Induk`,
+          nama_produk: prodLabel,
+          durasi: '1 Bulan',
+          email_akun: m.email_akun,
+          password: '',
+          nominal: modal,
+          arus_kas: 'Keluar',
+          metode_bayar: 'Jago - Kantong Kookies Store',
+          tgl_expired: m.tgl_exp_induk || '',
+          skipCycleShift: true,
+          catatan: `Catat stok/perpanjang ${prodLabel} ${m.email_akun} (Siklus ${KookieApp.formatDateID(m.tgl_mulai_siklus)} -> ${KookieApp.formatDateID(m.tgl_exp_induk)})`
+        });
+      });
+    }
 
     document.getElementById('btnMsRenew').addEventListener('click', () => {
       closeDrawerAll();

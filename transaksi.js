@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.5.3 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
+ * KOOKIE STORE HUB v4.6.0 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -35,6 +35,7 @@
     metodes: [],       // [] = Semua; multi
     arus: 'ALL',       // 'ALL' | 'Masuk' | 'Keluar'
     statusExps: [],    // [] = Semua; multi: ['Aktif', 'Akan Kedaluwarsa', 'Kedaluwarsa', 'NONE']
+    ssFilters: [],     // [] = Semua; multi: ['pending', 'done', 'waived']
     sortRules: [{ col: 'tanggal', dir: 'desc' }], // Multi-level sort!
     openDropdown: null, // ID popover yang sedang terbuka agar tetap terbuka saat centang banyak pilihan
     ddSearch: {},       // mini pencarian di dalam popover multi-pilih
@@ -205,6 +206,14 @@
       if (!opts.ignoreStatusExp && statusSet.size > 0) {
         const expInfo = expCtx.getInfo(t);
         if (!statusSet.has(expInfo.status)) return false;
+      }
+      if (!opts.ignoreSs && txState.ssFilters.length > 0) {
+        const wi = KookieApp.getWarrantyInfo(t);
+        if (!wi.applicable || !txState.ssFilters.includes(wi.status)) return false;
+        if (wi.isPending) {
+          const expInfo = expCtx.getInfo(t);
+          if (expInfo.status === 'Kedaluwarsa') return false;
+        }
       }
       const qSearch = String(txState.search || '').trim().toLowerCase();
       if (qSearch) {
@@ -403,16 +412,29 @@
     const fmt = KookieApp.formatRupiah;
     const dd = KookieApp.store.pengaturan.dropdowns || {};
     const expCtx = buildTxExpiryContext();
-    const baseWithoutStatus = getFilteredTransactions({ ignoreStatusExp: true, expCtx });
+    const baseWithoutStatus = getFilteredTransactions({ ignoreStatusExp: true, ignoreSs: true, expCtx });
     const cntExp = { ALL: baseWithoutStatus.length, Aktif: 0, 'Akan Kedaluwarsa': 0, Kedaluwarsa: 0, NONE: 0 };
+    const cntSs = { pending: 0, done: 0 };
     baseWithoutStatus.forEach(t => {
       const st = expCtx.getInfo(t).status;
       if (cntExp[st] !== undefined) cntExp[st]++;
+      const wi = KookieApp.getWarrantyInfo(t);
+      if (wi.applicable) {
+        if (wi.isPending && st !== 'Kedaluwarsa') cntSs.pending++;
+        else if (wi.isDone) cntSs.done++;
+      }
     });
     const statusSet = new Set(txState.statusExps);
-    const filtered = statusSet.size === 0
-      ? baseWithoutStatus
-      : baseWithoutStatus.filter(t => statusSet.has(expCtx.getInfo(t).status));
+    const filtered = baseWithoutStatus.filter(t => {
+      const st = expCtx.getInfo(t).status;
+      if (statusSet.size > 0 && !statusSet.has(st)) return false;
+      if (txState.ssFilters.length > 0) {
+        const wi = KookieApp.getWarrantyInfo(t);
+        if (!wi.applicable || !txState.ssFilters.includes(wi.status)) return false;
+        if (wi.isPending && st === 'Kedaluwarsa') return false;
+      }
+      return true;
+    });
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / txState.pageSize));
     if (txState.page > totalPages) txState.page = totalPages;
@@ -437,6 +459,7 @@
       txState.metodes.length > 0 ||
       txState.arus !== 'ALL' ||
       txState.statusExps.length > 0 ||
+      txState.ssFilters.length > 0 ||
       String(txState.search || '').trim() !== '' ||
       !isDefaultSortRules();
 
@@ -541,6 +564,10 @@
                 ${quickStatusBtn('Akan Kedaluwarsa', `Akan Kedaluwarsa (${cntExp['Akan Kedaluwarsa']})`, 'st-butter')}
                 ${quickStatusBtn('Kedaluwarsa', `Kedaluwarsa (${cntExp['Kedaluwarsa']})`, 'st-terracotta')}
                 ${quickStatusBtn('NONE', `Tanpa Exp (${cntExp['NONE']})`, '')}
+                <span class="tx-qsep">|</span>
+                <span class="muted" style="font-size:0.72rem;font-weight:700;">Garansi SS:</span>
+                <button type="button" class="vp-fbtn st-butter ${txState.ssFilters.includes('pending') ? 'active' : ''}" data-tx-qss="pending" title="Langganan aktif yang belum kirim SS Login">⚠ Belum SS (${cntSs.pending})</button>
+                <button type="button" class="vp-fbtn st-sage ${txState.ssFilters.includes('done') ? 'active' : ''}" data-tx-qss="done" title="Sudah kirim SS Login (garansi aktif)">✓ SS OK (${cntSs.done})</button>
               </div>
             </div>
             <div class="tx-summary-strip">
@@ -697,6 +724,15 @@
                         ${t.durasi && t.durasi !== '-' ? `<small class="muted">(${esc(t.durasi)})</small>` : ''}
                       </div>
                       ${akunDetail}
+                      ${(() => {
+                        const wi = KookieApp.getWarrantyInfo(t);
+                        if (!wi.applicable || wi.isWaived) return '';
+                        const ei = expCtx.getInfo(t);
+                        if (wi.isPending && ei.status === 'Kedaluwarsa') return '';
+                        return `<div class="ss-inline-wrap">
+                          <button type="button" class="ss-pill ${wi.isDone ? 'done' : 'pending'}" data-tx-ss="${t.id}" title="${wi.isDone ? 'SS Login sudah diterima — klik untuk ubah' : 'Syarat Garansi SS Login belum diceklis — klik jika sudah diterima'}">${wi.isDone ? '✓ SS OK' : '⚠ Belum SS'}</button>
+                        </div>`;
+                      })()}
                     </td>
                     <td>${(() => {
                       if (!t.tgl_expired) return '<span class="muted">-</span>';
@@ -812,6 +848,14 @@
         const val = btn.dataset.txQstatus;
         if (val === 'ALL') txState.statusExps = [];
         else toggleInArray(txState.statusExps, val);
+        txState.page = 1;
+        renderTransaksi();
+      });
+    });
+    // Multi-pilih Status Syarat Garansi (SS Login)
+    container.querySelectorAll('[data-tx-qss]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        toggleInArray(txState.ssFilters, btn.dataset.txQss);
         txState.page = 1;
         renderTransaksi();
       });
@@ -974,6 +1018,7 @@
         txState.metodes = [];
         txState.arus = 'ALL';
         txState.statusExps = [];
+        txState.ssFilters = [];
         txState.sortRules = [{ col: 'tanggal', dir: 'desc' }];
         txState.openDropdown = null;
         txState.ddSearch = {};
@@ -1014,7 +1059,13 @@
       });
     }
 
-    document.getElementById('txTableBody').addEventListener('click', (e) => {
+    document.getElementById('txTableBody').addEventListener('click', async (e) => {
+      const ssBtn = e.target.closest('[data-tx-ss]');
+      if (ssBtn) {
+        e.stopPropagation();
+        await KookieApp.toggleWarrantyQuick(ssBtn.dataset.txSs);
+        return;
+      }
       const cBtn = e.target.closest('[data-tx-contact]');
       if (cBtn) {
         e.stopPropagation();
@@ -1130,6 +1181,11 @@
       lines.push(`Password : ${pwTrim}`);
     }
     lines.push(`Expired  : ${tx.tgl_expired ? KookieApp.formatDateID(tx.tgl_expired) : '-'}`);
+    const wiWa = KookieApp.getWarrantyInfo(tx);
+    if (!isNetflix && (!wiWa.applicable || wiWa.isPending)) {
+      lines.push('');
+      lines.push('⚠️ *Syarat Garansi:* Mohon kirim *screenshot (SS) bukti berhasil login* setelah masuk akun ya kak agar garansi aktif sepenuhnya.');
+    }
     lines.push('Terima kasih sudah order di Kookie Store!');
     return lines.join('\n');
   }
@@ -1393,7 +1449,7 @@
               `}
             </div>
 
-            <!-- PILIHAN 1A: VISUAL SLOT PICKER NETFLIX + DAFTAR PROFIL TERPILIH TERPADU (v4.5.3) -->
+            <!-- PILIHAN 1A: VISUAL SLOT PICKER NETFLIX + DAFTAR PROFIL TERPILIH TERPADU (v4.6.0) -->
             <div id="blkNetflixVisualPicker" class="nf-vpicker hidden">
               <div class="nf-vp-head">
                 <div class="nf-vp-title">
@@ -1560,9 +1616,64 @@
               </div>
             </div>
 
-            <div class="field-group">
-              <label for="fCatatan">Catatan</label>
-              <input id="fCatatan" type="text" value="${esc(isEdit ? editTx.catatan : (prefill.catatan || ''))}" placeholder="Keterangan tambahan (opsional)" />
+            <!-- Panel 1-Klik Replace + Beli Ulang Garansi ke Supplier (mis. Cust lupa SS login) -->
+            <div id="blkReplaceAutoStock" class="hidden replace-stock-box">
+              <label class="checkbox-row" style="font-size:0.79rem;font-weight:700;color:#6B4D0B;margin-bottom:6px;">
+                <input id="chkReplaceAutoStock" type="checkbox" />
+                <span>Sekaligus catat Stock beli ulang ke Supplier (Garansi keluar modal / Cust lupa SS login)</span>
+              </label>
+              <div class="muted" style="font-size:0.71rem;padding-left:22px;margin-bottom:6px;">
+                Biarkan tidak dicentang jika ganti/re-invite gratis dari supplier. Jika dicentang, sistem otomatis membuat <b>Replace (Rp 0, Exp customer tetap)</b> + <b>Stock (-Modal beli ulang)</b> dalam 1 klik.
+              </div>
+              <div id="repStockFields" class="hidden">
+                <div class="form-grid-4" style="margin-bottom:4px;">
+                  <div class="field-group">
+                    <label for="fRepSuppName">Nama Supplier Beli Ulang</label>
+                    <input id="fRepSuppName" type="text" list="dlRepSuppliers" placeholder="Ketik nama supplier..." />
+                    <datalist id="dlRepSuppliers">
+                      ${(KookieApp.store.kontak || []).filter(k => k.tipe === 'Supplier').map(k => `<option value="${esc(k.nama)}"></option>`).join('')}
+                    </datalist>
+                  </div>
+                  <div class="field-group">
+                    <label for="fRepSuppModal">Modal Beli Ulang (Rp)</label>
+                    <input id="fRepSuppModal" type="number" min="0" step="1" placeholder="Mis. 12000" />
+                  </div>
+                  <div class="field-group">
+                    <label for="fRepSuppBank">Metode Bayar Modal</label>
+                    <select id="fRepSuppBank">
+                      ${(dd.metode_bayar || [])
+                        .filter(mt => !KookieApp.isPiutangMethod(mt) && !KookieApp.isDepositCustomerMethod(mt) && !KookieApp.isTransitAccount(mt))
+                        .map(mt => `<option value="${esc(mt)}" ${mt === 'Jago - Kantong Kookies Store' ? 'selected' : ''}>${esc(mt)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label for="fRepSuppExp">Exp Stok Baru (Supplier)</label>
+                    <input id="fRepSuppExp" type="date" value="${esc(KookieApp.calcExpiredDate(initTgl, '1 Bulan'))}" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-grid-2" style="margin-bottom:8px;">
+              <div class="field-group">
+                <label for="fCatatan">Catatan</label>
+                <input id="fCatatan" type="text" value="${esc(isEdit ? editTx.catatan : (prefill.catatan || ''))}" placeholder="Keterangan tambahan (opsional)" />
+              </div>
+              <div class="field-group" id="wrapWarrantyStatus">
+                <label for="fWarranty">Syarat Garansi (SS Login)</label>
+                ${(() => {
+                  const initW = isEdit
+                    ? KookieApp.getWarrantyInfo(editTx).status
+                    : (String(initProd || '').toUpperCase() === 'NETFLIX' ? 'waived' : 'pending');
+                  return `
+                    <select id="fWarranty">
+                      <option value="pending" ${initW === 'pending' ? 'selected' : ''}>⚠ Belum SS Login (Aktifkan Pengingat)</option>
+                      <option value="done" ${initW === 'done' ? 'selected' : ''}>✓ Sudah SS Login (Garansi Aktif)</option>
+                      <option value="waived" ${initW === 'waived' ? 'selected' : ''}>— Tanpa Syarat SS (Bebas)</option>
+                    </select>
+                  `;
+                })()}
+              </div>
             </div>
 
             <div class="modal-foot">
@@ -1601,6 +1712,22 @@
     const fMetode = document.getElementById('fMetode');
     const fExp = document.getElementById('fExp');
     const fCatatan = document.getElementById('fCatatan');
+    const fWarranty = document.getElementById('fWarranty');
+    if (fWarranty) {
+      fWarranty.addEventListener('change', () => { fWarranty.dataset.userEdited = '1'; });
+    }
+    const chkReplaceAutoStock = document.getElementById('chkReplaceAutoStock');
+    const repStockFields = document.getElementById('repStockFields');
+    if (chkReplaceAutoStock && repStockFields) {
+      chkReplaceAutoStock.addEventListener('change', () => {
+        repStockFields.classList.toggle('hidden', !chkReplaceAutoStock.checked);
+        const fRepExp = document.getElementById('fRepSuppExp');
+        if (chkReplaceAutoStock.checked && fRepExp && !fRepExp.value) {
+          fRepExp.value = KookieApp.calcExpiredDate(fTgl.value || KookieApp.todayISO(), '1 Bulan');
+        }
+        KookieApp.refreshDatePreviews(root);
+      });
+    }
     const wrapCustomDurasi = document.getElementById('wrapCustomDurasi');
     const fDurasiCustom = document.getElementById('fDurasiCustom');
     const chkSaveCustomDur = document.getElementById('chkSaveCustomDur');
@@ -1925,6 +2052,21 @@
       if (blkPoHelper) {
         const showPo = !isOneTime && (katLow === 'order' || katLow === 'renewal') && (!isEdit || Boolean(prefill.fulfillPo) || !editTx.email_akun || !editTx.tgl_expired);
         blkPoHelper.classList.toggle('hidden', !showPo);
+      }
+      const wrapW = document.getElementById('wrapWarrantyStatus');
+      const fW = document.getElementById('fWarranty');
+      if (wrapW) {
+        const showW = isSub && !isOneTime;
+        wrapW.classList.toggle('hidden', !showW);
+        if (showW && !isEdit && fW && !fW.dataset.userEdited) {
+          const isOwnedNf = isNetflix && Boolean(KookieApp.findOwnedMaster('NETFLIX', fEmail.value || ''));
+          fW.value = (isNetflix || isOwnedNf) ? 'waived' : 'pending';
+        }
+      }
+      const blkRepStk = document.getElementById('blkReplaceAutoStock');
+      if (blkRepStk) {
+        const showRepStk = !isEdit && katLow === 'replace' && !isOneTime;
+        blkRepStk.classList.toggle('hidden', !showRepStk);
       }
 
       if (!isEdit) {
@@ -2767,6 +2909,45 @@
           }
         }
 
+        // 1-Klik Replace + Beli Ulang Garansi (Stock ke Supplier)
+        let repAutoStockCreated = false;
+        let repAutoSuppName = '';
+        if (!isEdit && katLow === 'replace' && !isOneTime && chkReplaceAutoStock && chkReplaceAutoStock.checked) {
+          const repModal = Math.round(Number(document.getElementById('fRepSuppModal').value) || 0);
+          const repSupp = (document.getElementById('fRepSuppName').value || '').trim() || 'Supplier Garansi';
+          const repBank = document.getElementById('fRepSuppBank').value || 'Jago - Kantong Kookies Store';
+          const repExp = document.getElementById('fRepSuppExp').value || KookieApp.calcExpiredDate(payload.tanggal, '1 Bulan') || null;
+          if (repModal <= 0) {
+            KookieApp.showToast('Isi Modal Beli Ulang (Rp) > 0, atau hapus centang Stock beli ulang.');
+            btn.disabled = false;
+            btn.textContent = 'Simpan Transaksi';
+            return;
+          }
+          // Pastikan baris Replace customer sendiri Rp 0 agar modal tidak terhitung dobel
+          payload.nominal = 0;
+          repAutoStockCreated = true;
+          repAutoSuppName = repSupp;
+          rowsToInsert.push({
+            kode: KookieApp.generateNextKode('Stock'),
+            tanggal: payload.tanggal,
+            kategori_transaksi: 'Stock',
+            nama_pihak: repSupp,
+            no_wa: '',
+            nama_produk: prod,
+            jenis_akun: '-',
+            durasi: '1 Bulan',
+            email_akun: payload.email_akun,
+            password: payload.password,
+            profile: '-',
+            pin: '-',
+            nominal: repModal,
+            arus_kas: 'Keluar',
+            metode_bayar: repBank,
+            tgl_expired: repExp,
+            catatan: `Beli ulang garansi (ganti stok / cust lupa SS) untuk ${payload.nama_pihak || '-'} [Ref: ${payload.kode}]`
+          });
+        }
+
         KookieApp.state.pauseRealtime = true;
 
         const cleanRows = rowsToInsert.map(r => {
@@ -2776,6 +2957,8 @@
         });
         const cleanEditPayload = Object.assign({}, payload);
         delete cleanEditPayload._extraSlots;
+
+        let primaryTxId = isEdit ? editTx.id : null;
 
         if (isEdit) {
           const { error } = await KookieApp.sb.from('transaksi').update(cleanEditPayload).eq('id', editTx.id);
@@ -2803,8 +2986,28 @@
             }
           }
         } else {
-          const { error } = await KookieApp.sb.from('transaksi').insert(cleanRows);
+          const { data: insertedRows, error } = await KookieApp.sb.from('transaksi').insert(cleanRows).select('id, kode');
           if (error) throw error;
+          if (Array.isArray(insertedRows) && insertedRows.length > 0) {
+            const hit = insertedRows.find(r => String(r.kode || '') === String(payload.kode || '')) || insertedRows[0];
+            primaryTxId = hit ? hit.id : null;
+          }
+        }
+
+        // Simpan status Syarat Garansi (SS Login) jika langganan non-PPOB
+        if (primaryTxId && isSub && !isOneTime && fWarranty && !document.getElementById('wrapWarrantyStatus').classList.contains('hidden')) {
+          const wVal = fWarranty.value;
+          const nextWMap = Object.assign({}, KookieApp.store.warrantyChecks || {});
+          nextWMap[String(primaryTxId)] = {
+            status: wVal,
+            checked_at: wVal === 'pending' ? '' : KookieApp.todayISO(),
+            note: (nextWMap[String(primaryTxId)] && nextWMap[String(primaryTxId)].note) || ''
+          };
+          await KookieApp.savePengaturanKey('warranty_checks', nextWMap);
+        }
+
+        if (repAutoStockCreated && repAutoSuppName) {
+          await KookieApp.upsertContactIfNew({ nama: repAutoSuppName, no_wa: '', tipe: 'Supplier' });
         }
 
         // Jika memakai Durasi Custom dan centang Simpan Permanen aktif, simpan ke dropdowns.durasi
@@ -2832,7 +3035,7 @@
 
         // Auto-sync siklus Akun Induk HANYA untuk transaksi baru (!isEdit) agar edit transaksi lama tidak menimpa siklus aktif
         // Menghormati Mode Masa Tenggang: tgl_mulai_siklus mengikuti jatuh tempo lama bila dicentang!
-        if (!isEdit && isStock && payload.email_akun) {
+        if (!isEdit && isStock && payload.email_akun && !(prefill && prefill.skipCycleShift)) {
           const grace = getGraceAnchorDate();
           const useGraceAnchor = Boolean(!isEdit && grace && !blkGraceAnchor.classList.contains('hidden') && chkUseGraceAnchor.checked);
           const siklusMulai = useGraceAnchor ? grace.oldExp : payload.tanggal;
@@ -2952,7 +3155,7 @@
           KookieApp.showToast(
             isOneTime
               ? `Transaksi PPOB ${payload.kode}${ppobAutoStockCreated ? ' (+ Modal' + (rowsToInsert.length > 2 ? ' & Admin' : '') + ')' : ''} tersimpan & Struk WA disalin!`
-              : `Transaksi ${payload.kode} tersimpan & Format WA disalin!`,
+              : (repAutoStockCreated ? `Replace ${payload.kode} (+ Stock Beli Ulang Garansi) tersimpan & Format WA disalin!` : `Transaksi ${payload.kode} tersimpan & Format WA disalin!`),
             toastActions.length ? { actions: toastActions, duration: 10000 } : null
           );
         } else {
@@ -3114,6 +3317,7 @@
       txState.metodes = normalizeMultiArg(opts.metodes !== undefined ? opts.metodes : opts.metode);
       txState.arus = opts.arus !== undefined ? opts.arus : 'ALL';
       txState.statusExps = normalizeMultiArg(opts.statusExps !== undefined ? opts.statusExps : opts.statusExp);
+      txState.ssFilters = normalizeMultiArg(opts.ssFilters !== undefined ? opts.ssFilters : opts.ssFilter);
       txState.openDropdown = null;
       txState.search = opts.search !== undefined ? opts.search : '';
       txState.page = 1;
@@ -3136,6 +3340,7 @@
       txState.jeniss = [];
       txState.durasis = [];
       txState.statusExps = [];
+      txState.ssFilters = [];
       txState.arus = 'ALL';
       txState.search = '';
       txState.metodes = ['Piutang (Belum Bayar)'];

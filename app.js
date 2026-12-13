@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.5.2 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v4.6.0 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -212,6 +212,7 @@ window.KookieApp = {
     masterLain: [],
     masterMeta: {},
     pinCleared: {},
+    warrantyChecks: {},
     personalPlanner: JSON.parse(JSON.stringify(DEFAULT_PERSONAL_PLANNER)),
     crmTiers: JSON.parse(JSON.stringify(DEFAULT_CRM_TIERS)),
     pengaturan: JSON.parse(JSON.stringify(DEFAULT_SETTINGS))
@@ -422,6 +423,7 @@ window.KookieApp = {
       let loadedMasterLain = [];
       let loadedMasterMeta = {};
       let loadedPinCleared = {};
+      let loadedWarrantyChecks = {};
       let loadedPersonalPlanner = null;
       let loadedCrmTiers = null;
       let hiddenMetodes = [];
@@ -481,6 +483,8 @@ window.KookieApp = {
             loadedMasterMeta = row.nilai;
           } else if (row.kunci === 'pin_cleared' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
             loadedPinCleared = row.nilai;
+          } else if (row.kunci === 'warranty_checks' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
+            loadedWarrantyChecks = row.nilai;
           } else if (row.kunci === 'personal_planner' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
             loadedPersonalPlanner = row.nilai;
           } else if (row.kunci === 'crm_tiers' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
@@ -497,6 +501,7 @@ window.KookieApp = {
       this.store.masterLain = loadedMasterLain;
       this.store.masterMeta = loadedMasterMeta;
       this.store.pinCleared = loadedPinCleared;
+      this.store.warrantyChecks = loadedWarrantyChecks;
       this.store.personalPlanner = this.mergePersonalPlanner(loadedPersonalPlanner);
       this.store.crmTiers = this.mergeCrmTiers(loadedCrmTiers);
       this.state.isLoaded = true;
@@ -700,12 +705,124 @@ window.KookieApp = {
     if (kunci === 'master_lain') this.store.masterLain = nilai;
     if (kunci === 'master_meta') this.store.masterMeta = nilai;
     if (kunci === 'pin_cleared') this.store.pinCleared = nilai;
+    if (kunci === 'warranty_checks') this.store.warrantyChecks = nilai;
     if (kunci === 'personal_planner') this.store.personalPlanner = this.mergePersonalPlanner(nilai);
     if (kunci === 'crm_tiers') this.store.crmTiers = this.mergeCrmTiers(nilai);
     if (kunci === 'saldo_awal') this.store.pengaturan.saldo_awal = nilai;
     if (kunci === 'parameter') this.store.pengaturan.parameter = nilai;
     if (kunci === 'dropdowns') this.store.pengaturan.dropdowns = nilai;
     this.invalidateCache();
+  },
+
+  /**
+   * Checklist Syarat Garansi (SS Login) — disimpan di pengaturan.warranty_checks tanpa ALTER TABLE
+   */
+  getWarrantyInfo(tx) {
+    if (!tx) return { applicable: false, status: 'na', isDone: false, isPending: false, isWaived: false, label: '', cls: '', checkedAt: '', note: '' };
+    const kl = String(tx.kategori_transaksi || '').toLowerCase();
+    const isSub = (kl === 'order' || kl === 'renewal' || kl === 'replace') && !this.isOneTimeProduct(tx.nama_produk);
+    if (!isSub) {
+      return { applicable: false, status: 'na', isDone: false, isPending: false, isWaived: false, label: '', cls: '', checkedAt: '', note: '' };
+    }
+    const map = this.store.warrantyChecks || {};
+    const rec = map[String(tx.id)];
+    let status = '';
+    if (rec && (rec.status === 'done' || rec.status === 'pending' || rec.status === 'waived')) {
+      status = rec.status;
+    } else {
+      // Default: Netflix milik sendiri tidak wajib SS ke supplier; produk supplier & akun lain default Wajib SS (pending)
+      const isOwnedNf = String(tx.nama_produk || '').trim().toUpperCase() === 'NETFLIX' && Boolean(this.findOwnedMaster('NETFLIX', tx.email_akun));
+      status = isOwnedNf ? 'waived' : 'pending';
+    }
+    return {
+      applicable: true,
+      status,
+      isDone: status === 'done',
+      isPending: status === 'pending',
+      isWaived: status === 'waived',
+      label: status === 'done' ? 'SS OK' : (status === 'waived' ? 'Tanpa SS' : 'Belum SS'),
+      cls: status === 'done' ? 'sage' : (status === 'waived' ? '' : 'butter'),
+      checkedAt: (rec && rec.checked_at) || '',
+      note: (rec && rec.note) || ''
+    };
+  },
+
+  async setWarrantyStatus(txId, status, note = '') {
+    const idKey = String(txId || '').trim();
+    if (!idKey) return;
+    const valid = ['done', 'pending', 'waived'].includes(status) ? status : 'pending';
+    const nextMap = Object.assign({}, this.store.warrantyChecks || {});
+    nextMap[idKey] = {
+      status: valid,
+      checked_at: valid === 'pending' ? '' : this.todayISO(),
+      note: String(note || (nextMap[idKey] && nextMap[idKey].note) || '').trim()
+    };
+    await this.savePengaturanKey('warranty_checks', nextMap);
+    this.renderActiveTab();
+  },
+
+  async toggleWarrantyQuick(txId) {
+    const tx = (this.store.transaksi || []).find(x => String(x.id) === String(txId));
+    if (!tx) return;
+    const cur = this.getWarrantyInfo(tx);
+    const nextStatus = cur.isDone ? 'pending' : 'done';
+    try {
+      await this.setWarrantyStatus(tx.id, nextStatus);
+      this.showToast(
+        nextStatus === 'done'
+          ? `Syarat garansi ${tx.kode} (${tx.nama_pihak || '-'}) ditandai SUDAH SS Login ✓`
+          : `Status SS Login ${tx.kode} dikembalikan ke Belum SS.`
+      );
+    } catch (err) {
+      this.showToast('Gagal menyimpan status SS Login: ' + err.message);
+    }
+  },
+
+  buildRequestSsWaText(tx) {
+    const nama = (tx && tx.nama_pihak) ? tx.nama_pihak : 'Kak';
+    const prod = (tx && tx.nama_produk) ? tx.nama_produk : 'layanan premium';
+    const email = (tx && tx.email_akun) ? `\nAkun: ${tx.email_akun}` : '';
+    return `Halo kak ${nama}, izin mengingatkan untuk kirim *screenshot (SS) bukti berhasil login* akun *${prod}* ya kak agar *garansi aktif* sepenuhnya.${email}\nTerima kasih banyak kak! 🙏`;
+  },
+
+  /**
+   * Cek apakah siklus aktif Akun Induk (Netflix / Akun Sendiri) sudah punya baris Stock di tabel transaksi
+   */
+  findMasterCycleStock(m, isNf = false) {
+    if (!m || !m.email_akun) return null;
+    const ek = String(m.email_akun || '').trim().toLowerCase();
+    const pk = isNf ? 'netflix' : String(m.produk || '').trim().toLowerCase();
+    const txs = this.store.transaksi || [];
+
+    const parseMs = (iso) => iso ? new Date(String(iso).trim() + 'T00:00:00').getTime() : NaN;
+    const startMs = parseMs(m.tgl_mulai_siklus);
+    const expStr = String(m.tgl_exp_induk || '').trim();
+
+    const stocks = txs.filter(t => {
+      if (String(t.kategori_transaksi || '').toLowerCase() !== 'stock') return false;
+      if (String(t.email_akun || '').trim().toLowerCase() !== ek) return false;
+      if (!isNf && String(t.nama_produk || '').trim().toLowerCase() !== pk) return false;
+      return true;
+    }).sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')) || (Number(b.id) - Number(a.id)));
+
+    if (!stocks.length) return null;
+
+    // 1. Cocok tepat pada tgl_expired induk
+    if (expStr) {
+      const exactExp = stocks.find(st => String(st.tgl_expired || '').trim() === expStr);
+      if (exactExp) return exactExp;
+    }
+    // 2. Cocok di rentang tanggal mulai siklus (±5 hari) atau setelah mulai siklus
+    if (!isNaN(startMs)) {
+      const DAY_MS = 86400000;
+      const inCycle = stocks.find(st => {
+        const tMs = parseMs(st.tanggal);
+        return !isNaN(tMs) && tMs >= (startMs - 5 * DAY_MS);
+      });
+      if (inCycle) return inCycle;
+      return null;
+    }
+    return stocks[0];
   },
 
   findOwnedMaster(produk, email) {

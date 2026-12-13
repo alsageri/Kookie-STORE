@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.5.3 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
+ * KOOKIE STORE HUB v4.6.0 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
  * - Sub-tab 1: Kontrol Netflix (1 Akun = 1 Warna, Numbering Profil 1-5 beda warna, Pivot Email×Jenis×Profil, Cara Bayar tampil, Quick PIN, Masa Tenggang, Antrean Expired)
  * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+) + Tracking Asal Usul Nomor HP + Cara Bayar + BEP
  * - Sub-tab 3: Order Supplier (Dual-Expiry + Metode Bayar)
@@ -298,6 +298,13 @@
         renderMonitorAkun();
       });
     }
+    const btnPendSs = document.getElementById('btnFilterPendingSs');
+    if (btnPendSs) {
+      btnPendSs.addEventListener('click', () => {
+        akunState.statusFilter = 'PENDING_SS';
+        renderMonitorAkun();
+      });
+    }
 
     // Delegasi tombol aksi & cross-link di dalam tabel
     document.getElementById('akunSubContent').addEventListener('click', async (e) => {
@@ -350,6 +357,47 @@
           KookieApp.showToast('Gagal menghapus Master Netflix: ' + err.message);
         } finally {
           KookieApp.state.pauseRealtime = false;
+        }
+      } else if (act === 'toggle-ss') {
+        await KookieApp.toggleWarrantyQuick(btn.dataset.txid);
+      } else if (act === 'record-master-lain-tx') {
+        const m = mastersLain.find(x => String(x.id) === String(btn.dataset.mid));
+        if (m && window.KookieTx) {
+          window.KookieTx.openCreate({
+            kategori_transaksi: 'Stock',
+            tanggal: m.tgl_mulai_siklus || KookieApp.todayISO(),
+            nama_pihak: `${m.produk} Induk`,
+            nama_produk: m.produk,
+            durasi: '1 Bulan',
+            email_akun: m.email_akun,
+            password: '',
+            nominal: Number(m.modal_siklus) || 0,
+            arus_kas: 'Keluar',
+            metode_bayar: mapPayMethodToDropdown(m.cara_bayar || m.catatan),
+            tgl_expired: m.tgl_exp_induk || '',
+            skipCycleShift: true,
+            catatan: `Catat stok/perpanjang akun sendiri ${m.produk} ${m.email_akun} (Siklus ${KookieApp.formatDateID(m.tgl_mulai_siklus)} -> ${KookieApp.formatDateID(m.tgl_exp_induk)})`
+          });
+        }
+      } else if (act === 'record-master-nf-tx') {
+        const m = masters.find(x => Number(x.id) === Number(btn.dataset.mid));
+        if (m && window.KookieTx) {
+          const payInfo = getMasterPayInfo(m);
+          window.KookieTx.openCreate({
+            kategori_transaksi: 'Stock',
+            tanggal: m.tgl_mulai_siklus || KookieApp.todayISO(),
+            nama_pihak: 'Netflix Induk (Perpanjangan Bulanan)',
+            nama_produk: 'NETFLIX',
+            durasi: '1 Bulan',
+            email_akun: m.email_akun,
+            password: '',
+            nominal: Number(m.modal_siklus) || 186000,
+            arus_kas: 'Keluar',
+            metode_bayar: mapPayMethodToDropdown(payInfo.displayPay),
+            tgl_expired: m.tgl_exp_induk || '',
+            skipCycleShift: true,
+            catatan: `Catat stok/perpanjang Netflix ${m.email_akun} (Siklus ${KookieApp.formatDateID(m.tgl_mulai_siklus)} -> ${KookieApp.formatDateID(m.tgl_exp_induk)})`
+          });
         }
       } else if (act === 'edit-tx') {
         const tx = (KookieApp.store.transaksi || []).find(x => Number(x.id) === Number(btn.dataset.txid));
@@ -884,6 +932,7 @@
                   <span>Siklus: <b>${esc(KookieApp.formatDateID(m.tgl_mulai_siklus))}</b> &rarr; <b>${esc(KookieApp.formatDateID(m.tgl_exp_induk))}</b></span>
                   <span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value" title="${esc(bepTooltip)}">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>
                   <span class="muted">Laba Cash: <b class="sensitive-value">${fmt(labaCash)}</b></span>
+                  ${(modal > 0 && !KookieApp.findMasterCycleStock(m, true)) ? `<button type="button" class="btn-chip terracotta" data-ak-act="record-master-nf-tx" data-mid="${m.id}" title="Siklus aktif ini belum tercatat di Buku Transaksi — klik untuk mencatat Stock"><i data-lucide="alert-circle"></i> Belum di Transaksi</button>` : ''}
                   <button type="button" class="btn-chip sage" data-ak-act="renew-master" data-mid="${m.id}" title="Catat bayar bulanan (otomatis lanjutkan jatuh tempo masa tenggang)"><i data-lucide="calendar-plus"></i> Perpanjang Induk</button>
                   <button type="button" class="btn-chip" data-ak-act="edit-master" data-mid="${m.id}"><i data-lucide="pencil"></i> Edit</button>
                   <button type="button" class="btn-chip terracotta" data-ak-act="del-master" data-mid="${m.id}" title="Hapus Akun Induk Netflix"><i data-lucide="trash-2"></i></button>
@@ -969,7 +1018,18 @@
                   </td>
                   <td>${esc(u.jenis_akun || '-')} &bull; ${esc(u.durasi || '-')}</td>
                   <td>${esc(KookieApp.formatDateID(u.tgl_expired))}</td>
-                  <td><span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span></td>
+                  <td>
+                <span class="badge-pill ${stCls}">${u.sisaHari === 0 ? 'Hari ini' : `Sisa ${u.sisaHari}h`}</span>
+                ${(() => {
+                  const wi = KookieApp.getWarrantyInfo(u);
+                  if (!wi.applicable || wi.isWaived) return '';
+                  const waSs = (wi.isPending && u.no_wa) ? `https://wa.me/${esc(u.no_wa)}?text=${encodeURIComponent(KookieApp.buildRequestSsWaText(u))}` : '';
+                  return `<div class="ss-inline-wrap">
+                    <button type="button" class="ss-pill ${wi.isDone ? 'done' : 'pending'}" data-ak-act="toggle-ss" data-txid="${u.id}" title="${wi.isDone ? 'Syarat Garansi SS Login sudah diterima — klik untuk ubah' : 'Syarat Garansi SS Login BELUM diterima — klik jika customer sudah kirim SS'}">${wi.isDone ? '✓ SS OK' : '⚠ Belum SS'}</button>
+                    ${waSs ? `<a href="${waSs}" target="_blank" rel="noopener" class="ss-wa-link" title="Kirim WA pengingat minta SS Login ke customer">WA SS</a>` : ''}
+                  </div>`;
+                })()}
+              </td>
                   <td><small class="muted">${esc(u.no_wa || '-')}</small></td>
                   <td class="num" style="white-space:nowrap;">
                     <button type="button" class="btn-chip" data-ak-act="open-rundown" data-txid="${u.id}" title="Lihat Rundown Alur"><i data-lucide="git-branch"></i></button>
@@ -1229,6 +1289,7 @@
                 <span>Siklus: <b>${esc(KookieApp.formatDateID(m.tgl_mulai_siklus))}</b> &rarr; <b>${esc(KookieApp.formatDateID(m.tgl_exp_induk))}</b></span>
                 ${modal > 0 ? `<span class="badge-pill ${isBep ? 'sage' : 'terracotta'} sensitive-value" title="${esc(bepTooltip)}">${isBep ? 'BEP +' + fmt(selisihBep) : 'Kurang BEP ' + fmt(Math.abs(selisihBep))}</span>` : ''}
                 <span class="muted" title="${esc(bepTooltip)}">Laba Total: <b class="${labaCash >= 0 ? 'text-sage' : 'text-terracotta'} sensitive-value">${fmt(labaCash)}</b></span>
+                ${(modal > 0 && !KookieApp.findMasterCycleStock(m, false)) ? `<button type="button" class="btn-chip terracotta" data-ak-act="record-master-lain-tx" data-mid="${esc(m.id)}" title="Siklus aktif ini belum tercatat di Buku Transaksi — klik untuk mencatat Stock"><i data-lucide="alert-circle"></i> Belum di Transaksi</button>` : ''}
                 <button type="button" class="btn-chip maroon" data-ak-act="fill-other-slot" data-mid="${esc(m.id)}"><i data-lucide="plus"></i> Isi User</button>
                 <button type="button" class="btn-chip sage" data-ak-act="renew-master-lain" data-mid="${esc(m.id)}" title="Catat bayar bulanan & lanjutkan jatuh tempo"><i data-lucide="calendar-plus"></i> Perpanjang</button>
                 <button type="button" class="btn-chip" data-ak-act="edit-master-lain" data-mid="${esc(m.id)}" title="Edit Akun Induk"><i data-lucide="pencil"></i></button>
@@ -1387,6 +1448,10 @@
         if (!s.needsReorder) return false;
       } else if (akunState.statusFilter === 'PARTIAL') {
         if (!s.isPartialSupplier || s.status === 'Kedaluwarsa') return false;
+      } else if (akunState.statusFilter === 'PENDING_SS') {
+        if (s.status === 'Kedaluwarsa' || !KookieApp.getWarrantyInfo(s).isPending) return false;
+      } else if (akunState.statusFilter === 'SS_DONE') {
+        if (!KookieApp.getWarrantyInfo(s).isDone) return false;
       } else if (akunState.statusFilter !== 'ALL' && s.status !== akunState.statusFilter) {
         return false;
       }
@@ -1415,6 +1480,7 @@
 
     const reorderCount = list.filter(s => s.needsReorder).length;
     const partialCount = list.filter(s => s.isPartialSupplier && s.status !== 'Kedaluwarsa').length;
+    const pendingSsCount = list.filter(s => s.status !== 'Kedaluwarsa' && KookieApp.getWarrantyInfo(s).isPending).length;
 
     return `
       ${reorderCount > 0 ? `
@@ -1424,6 +1490,16 @@
           </div>
           <button type="button" class="btn-chip terracotta" id="btnFilterOnlyReorder">
             <i data-lucide="package-plus"></i><span>Tampilkan Wajib Re-order (${reorderCount})</span>
+          </button>
+        </div>
+      ` : ''}
+      ${pendingSsCount > 0 ? `
+        <div class="alert-banner" style="background:#FFF8E6;border-color:#E6C97A;color:#6B4D0B;">
+          <div>
+            <strong>Pengingat Syarat Garansi (SS Login):</strong> Ada <b>${pendingSsCount} customer aktif</b> yang belum ditandai kirim <b>SS bukti login</b> (garansi supplier bisa hangus jika belum SS).
+          </div>
+          <button type="button" class="btn-chip butter" id="btnFilterPendingSs">
+            <i data-lucide="shield-alert"></i><span>Tampilkan Belum SS (${pendingSsCount})</span>
           </button>
         </div>
       ` : ''}
@@ -1438,6 +1514,8 @@
             <option value="ALL" ${akunState.statusFilter === 'ALL' ? 'selected' : ''}>Semua Status</option>
             <option value="REORDER" ${akunState.statusFilter === 'REORDER' ? 'selected' : ''}>Wajib Re-order Supplier (${reorderCount})</option>
             <option value="PARTIAL" ${akunState.statusFilter === 'PARTIAL' ? 'selected' : ''}>Bertahap / Exp Supp &lt; Cust (${partialCount})</option>
+            <option value="PENDING_SS" ${akunState.statusFilter === 'PENDING_SS' ? 'selected' : ''}>⚠ Belum SS Login (${pendingSsCount})</option>
+            <option value="SS_DONE" ${akunState.statusFilter === 'SS_DONE' ? 'selected' : ''}>✓ Sudah SS Login</option>
             <option value="Akan Kedaluwarsa" ${akunState.statusFilter === 'Akan Kedaluwarsa' ? 'selected' : ''}>Exp Customer (&le; 3 Hari)</option>
             <option value="Aktif" ${akunState.statusFilter === 'Aktif' ? 'selected' : ''}>Aktif</option>
             <option value="Kedaluwarsa" ${akunState.statusFilter === 'Kedaluwarsa' ? 'selected' : ''}>Kedaluwarsa</option>
@@ -1483,6 +1561,16 @@
                       <small class="muted">${esc(a.durasi || '-')}</small>
                       ${a.isYoutube && a.status !== 'Kedaluwarsa' ? `<div style="margin-top:3px;"><span class="badge-pill ${a.ytLimitReached ? 'terracotta' : 'sage'}" title="${a.ytLimitReached ? 'Limit pindah family Google 2/2 sudah mentok — wajib email baru jika komplain lagi!' : 'Baru 1x family (sisa 1x re-invite di email ini)'}">${a.ytLimitReached ? '⚠ YT Limit 2/2' : 'YT Family 1/2'}</span></div>` : ''}
                       ${a.isCanva && a.reinviteCount > 0 ? `<div style="margin-top:3px;"><span class="badge-pill ${a.reinviteCount >= 3 ? 'terracotta' : 'butter'}">${a.reinviteCount >= 3 ? '⚠ Back Free ' + a.reinviteCount + '×' : 'Re-invite ' + a.reinviteCount + '×'}</span></div>` : ''}
+                      ${(() => {
+                        if (a.status === 'Kedaluwarsa') return '';
+                        const wi = KookieApp.getWarrantyInfo(a);
+                        if (!wi.applicable || wi.isWaived) return '';
+                        const waSs = (wi.isPending && a.no_wa) ? `https://wa.me/${esc(a.no_wa)}?text=${encodeURIComponent(KookieApp.buildRequestSsWaText(a))}` : '';
+                        return `<div class="ss-inline-wrap">
+                          <button type="button" class="ss-pill ${wi.isDone ? 'done' : 'pending'}" data-ak-act="toggle-ss" data-txid="${a.id}" title="${wi.isDone ? 'Syarat Garansi SS Login sudah diterima — klik untuk ubah' : 'BELUM kirim SS Login — klik jika customer sudah kirim SS'}">${wi.isDone ? '✓ SS OK' : '⚠ Belum SS'}</button>
+                          ${waSs ? `<a href="${waSs}" target="_blank" rel="noopener" class="ss-wa-link" title="Kirim WA pengingat minta SS Login ke customer">WA SS</a>` : ''}
+                        </div>`;
+                      })()}
                     </td>
                     <td>
                       <div class="font-bold">
@@ -1766,6 +1854,35 @@
               ${PAY_SUGGESTIONS.map(p => `<option value="${esc(p)}"></option>`).join('')}
             </datalist>
 
+            <div class="master-tx-sync-box" id="mlTxSyncBox">
+              <label class="checkbox-row" style="font-size:0.8rem;font-weight:700;color:#2E4823;">
+                <input id="chkMlRecordTx" type="checkbox" ${!isEdit ? 'checked' : ''} />
+                <span id="lblMlRecordTx">Sekaligus catat pengeluaran ke Buku Transaksi (Stock)</span>
+              </label>
+              <div id="mlTxSyncHint" class="muted" style="font-size:0.72rem;margin-top:3px;padding-left:22px;">
+                Otomatis tercentang saat tambah akun baru atau saat tanggal Exp Induk dimajukan (perpanjangan), agar semua transaksi pasti masuk ke Buku Transaksi &amp; Kas.
+              </div>
+              <div id="mlTxSyncFields" class="${!isEdit ? '' : 'hidden'}" style="margin-top:8px;">
+                <div class="form-grid-3">
+                  <div class="field-group">
+                    <label for="mlTxTgl">Tgl Transaksi Kas</label>
+                    <input id="mlTxTgl" type="date" value="${esc(today)}" />
+                  </div>
+                  <div class="field-group">
+                    <label for="mlTxSupp">Nama Supplier / Pihak</label>
+                    <input id="mlTxSupp" type="text" value="${esc(m.sumber_nomor || (m.produk ? m.produk + ' Induk' : 'Akun Induk'))}" placeholder="Mis. Geri / Ney Sup" />
+                  </div>
+                  <div class="field-group">
+                    <label for="mlTxMetode">Metode Bayar (Kas)</label>
+                    <select id="mlTxMetode">
+                      ${((KookieApp.store.pengaturan && KookieApp.store.pengaturan.dropdowns && KookieApp.store.pengaturan.dropdowns.metode_bayar) || ['Jago - Kantong Kookies Store', 'Bank Jago', 'BCA', 'BSI Geri', 'Seabank', 'Tunai', 'Arsip Lama (Non-Kas)'])
+                        .map(mt => `<option value="${esc(mt)}" ${mt === mapPayMethodToDropdown(m.cara_bayar || m.catatan) ? 'selected' : ''}>${esc(mt)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div class="modal-foot">
               <button type="button" class="btn-pill" id="btnCancelMl">Batal</button>
               <button type="submit" id="btnSaveMl" class="btn-primary"><i data-lucide="save"></i><span>Simpan Akun Sendiri</span></button>
@@ -1801,6 +1918,57 @@
     }
     document.getElementById('btnCancelMl').addEventListener('click', close);
     document.getElementById('mlBackdrop').addEventListener('click', (e) => { if (e.target.id === 'mlBackdrop') KookieApp.nudgeModal('mlBackdrop'); });
+
+    const chkMlRecordTx = document.getElementById('chkMlRecordTx');
+    const mlTxSyncFields = document.getElementById('mlTxSyncFields');
+    const mlTxSyncHint = document.getElementById('mlTxSyncHint');
+    const origMlExp = String(m.tgl_exp_induk || '');
+    const origMlMulai = String(m.tgl_mulai_siklus || '');
+    let mlUserToggledTx = false;
+
+    const refreshMlTxSyncState = () => {
+      const prodVal = document.getElementById('mlProd').value.trim().toUpperCase();
+      const emailVal = document.getElementById('mlEmail').value.trim();
+      const mulaiVal = document.getElementById('mlMulai').value || '';
+      const expVal = document.getElementById('mlExp').value || '';
+      const modalVal = Math.round(Number(document.getElementById('mlModal').value) || 0);
+      const existingStk = emailVal ? KookieApp.findMasterCycleStock({ produk: prodVal, email_akun: emailVal, tgl_mulai_siklus: mulaiVal, tgl_exp_induk: expVal }, false) : null;
+
+      if (!mlUserToggledTx) {
+        const expExtended = isEdit && ((expVal && origMlExp && expVal > origMlExp) || (mulaiVal && origMlMulai && mulaiVal > origMlMulai));
+        if (existingStk) {
+          chkMlRecordTx.checked = false;
+        } else if ((!isEdit && modalVal > 0) || (expExtended && modalVal > 0)) {
+          chkMlRecordTx.checked = true;
+        } else if (!isEdit && modalVal === 0) {
+          chkMlRecordTx.checked = false;
+        }
+      }
+
+      mlTxSyncFields.classList.toggle('hidden', !chkMlRecordTx.checked);
+      if (existingStk) {
+        mlTxSyncHint.innerHTML = `<span class="text-sage"><b>Sudah ada transaksi Stock (${esc(existingStk.kode)}, ${esc(KookieApp.formatDateID(existingStk.tanggal))})</b> untuk siklus ini. Biarkan tidak dicentang agar tidak dobel.</span>`;
+      } else if (chkMlRecordTx.checked) {
+        mlTxSyncHint.innerHTML = `Saat disimpan, sistem otomatis membuat baris <b>Stock</b> (<b>${KookieApp.formatRupiah(modalVal)}</b>) di <b>Buku Transaksi</b> &amp; memotong saldo metode bayar yang dipilih.`;
+      } else {
+        mlTxSyncHint.textContent = 'Centang jika pembelian / perpanjangan akun ini belum dicatat di Buku Transaksi.';
+      }
+    };
+
+    chkMlRecordTx.addEventListener('change', () => { mlUserToggledTx = true; refreshMlTxSyncState(); });
+    ['mlProd', 'mlEmail', 'mlMulai', 'mlExp', 'mlModal'].forEach(fid => {
+      const el = document.getElementById(fid);
+      if (el) el.addEventListener('change', refreshMlTxSyncState);
+      if (el && (fid === 'mlModal' || fid === 'mlEmail')) el.addEventListener('input', refreshMlTxSyncState);
+    });
+    const mlCaraEl = document.getElementById('mlCaraBayar');
+    if (mlCaraEl) {
+      mlCaraEl.addEventListener('change', () => {
+        const metSel = document.getElementById('mlTxMetode');
+        if (metSel) metSel.value = mapPayMethodToDropdown(mlCaraEl.value);
+      });
+    }
+    refreshMlTxSyncState();
 
     document.getElementById('formMasterLain').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1840,8 +2008,55 @@
           else list.push(rec);
         }
         await KookieApp.savePengaturanKey('master_lain', list);
+
+        let createdKode = '';
+        if (chkMlRecordTx && chkMlRecordTx.checked) {
+          const stkKode = KookieApp.generateNextKode('Stock');
+          const suppNama = (document.getElementById('mlTxSupp').value || '').trim() || `${rec.produk} Induk`;
+          const txTgl = document.getElementById('mlTxTgl').value || rec.tgl_mulai_siklus || today;
+          const txMet = document.getElementById('mlTxMetode').value || mapPayMethodToDropdown(rec.cara_bayar);
+          const { error: txErr } = await KookieApp.sb.from('transaksi').insert([{
+            kode: stkKode,
+            tanggal: txTgl,
+            kategori_transaksi: 'Stock',
+            nama_pihak: suppNama,
+            no_wa: '',
+            nama_produk: rec.produk,
+            jenis_akun: '-',
+            durasi: '1 Bulan',
+            email_akun: rec.email_akun,
+            password: '',
+            profile: '-',
+            pin: '-',
+            nominal: rec.modal_siklus,
+            arus_kas: 'Keluar',
+            metode_bayar: txMet,
+            tgl_expired: rec.tgl_exp_induk || null,
+            catatan: `${isEdit ? 'Perpanjang' : 'Beli'} akun sendiri ${rec.produk} ${rec.email_akun}`
+          }]);
+          if (txErr) throw txErr;
+          createdKode = stkKode;
+          if (suppNama) {
+            await KookieApp.upsertContactIfNew({ nama: suppNama, no_wa: '', tipe: 'Supplier' });
+          }
+        }
+
         close();
-        KookieApp.showToast(`Akun Induk ${rec.produk} (${rec.email_akun}) tersimpan!`);
+        if (createdKode) {
+          KookieApp.showToast(
+            `Akun Induk ${rec.produk} tersimpan & otomatis masuk Buku Transaksi (${createdKode})!`,
+            {
+              duration: 7500,
+              actions: [{
+                label: 'Lihat di Transaksi',
+                variant: 'sage',
+                onClick: () => window.KookieTx && window.KookieTx.openFiltered({ search: createdKode })
+              }]
+            }
+          );
+        } else {
+          KookieApp.showToast(`Akun Induk ${rec.produk} (${rec.email_akun}) tersimpan!`);
+        }
         await KookieApp.syncAllData(true);
       } catch (err) {
         KookieApp.showToast('Gagal menyimpan: ' + err.message);
@@ -1940,6 +2155,35 @@
               ${PAY_SUGGESTIONS.map(p => `<option value="${esc(p)}"></option>`).join('')}
             </datalist>
 
+            <div class="master-tx-sync-box" id="nfTxSyncBox">
+              <label class="checkbox-row" style="font-size:0.8rem;font-weight:700;color:#2E4823;">
+                <input id="chkNfRecordTx" type="checkbox" ${!isEdit ? 'checked' : ''} />
+                <span>Sekaligus catat pengeluaran ke Buku Transaksi (Stock Netflix Induk)</span>
+              </label>
+              <div id="nfTxSyncHint" class="muted" style="font-size:0.72rem;margin-top:3px;padding-left:22px;">
+                Otomatis tercentang saat tambah akun baru atau saat tanggal Exp Induk dimajukan (perpanjangan), agar pasti tercatat di Buku Transaksi &amp; Kas.
+              </div>
+              <div id="nfTxSyncFields" class="${!isEdit ? '' : 'hidden'}" style="margin-top:8px;">
+                <div class="form-grid-3">
+                  <div class="field-group">
+                    <label for="nfTxTgl">Tgl Transaksi Kas</label>
+                    <input id="nfTxTgl" type="date" value="${esc(today)}" />
+                  </div>
+                  <div class="field-group">
+                    <label for="nfTxSupp">Nama Pihak / Supplier</label>
+                    <input id="nfTxSupp" type="text" value="Netflix Induk (Perpanjangan Bulanan)" />
+                  </div>
+                  <div class="field-group">
+                    <label for="nfTxMetode">Metode Bayar (Kas)</label>
+                    <select id="nfTxMetode">
+                      ${((KookieApp.store.pengaturan && KookieApp.store.pengaturan.dropdowns && KookieApp.store.pengaturan.dropdowns.metode_bayar) || ['Jago - Kantong Kookies Store', 'Bank Jago', 'BCA', 'BSI Geri', 'Seabank', 'Tunai', 'Arsip Lama (Non-Kas)'])
+                        .map(mt => `<option value="${esc(mt)}" ${mt === mapPayMethodToDropdown(payInfo.displayPay) ? 'selected' : ''}>${esc(mt)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div class="modal-foot">
               <button type="button" class="btn-pill" id="btnCancelNf">Batal</button>
               <button type="submit" id="btnSaveNf" class="btn-primary"><i data-lucide="save"></i><span>Simpan Master Netflix</span></button>
@@ -1975,6 +2219,51 @@
     }
     document.getElementById('btnCancelNf').addEventListener('click', close);
     document.getElementById('nfBackdrop').addEventListener('click', (e) => { if (e.target.id === 'nfBackdrop') KookieApp.nudgeModal('nfBackdrop'); });
+
+    const chkNfRecordTx = document.getElementById('chkNfRecordTx');
+    const nfTxSyncFields = document.getElementById('nfTxSyncFields');
+    const nfTxSyncHint = document.getElementById('nfTxSyncHint');
+    const origNfExp = String(m.tgl_exp_induk || '');
+    const origNfMulai = String(m.tgl_mulai_siklus || '');
+    let nfUserToggledTx = false;
+
+    const refreshNfTxSyncState = () => {
+      const emailVal = document.getElementById('nfEmail').value.trim();
+      const mulaiVal = document.getElementById('nfMulai').value || '';
+      const expVal = document.getElementById('nfExp').value || '';
+      const modalVal = Math.round(Number(document.getElementById('nfModal').value) || 0);
+      const existingStk = emailVal ? KookieApp.findMasterCycleStock({ email_akun: emailVal, tgl_mulai_siklus: mulaiVal, tgl_exp_induk: expVal }, true) : null;
+
+      if (!nfUserToggledTx) {
+        const expExtended = isEdit && ((expVal && origNfExp && expVal > origNfExp) || (mulaiVal && origNfMulai && mulaiVal > origNfMulai));
+        if (existingStk) chkNfRecordTx.checked = false;
+        else if ((!isEdit && modalVal > 0) || (expExtended && modalVal > 0)) chkNfRecordTx.checked = true;
+      }
+
+      nfTxSyncFields.classList.toggle('hidden', !chkNfRecordTx.checked);
+      if (existingStk) {
+        nfTxSyncHint.innerHTML = `<span class="text-sage"><b>Sudah ada transaksi Stock (${esc(existingStk.kode)}, ${esc(KookieApp.formatDateID(existingStk.tanggal))})</b> untuk siklus ini. Biarkan tidak dicentang agar tidak dobel.</span>`;
+      } else if (chkNfRecordTx.checked) {
+        nfTxSyncHint.innerHTML = `Saat disimpan, sistem otomatis membuat baris <b>Stock</b> (<b>${KookieApp.formatRupiah(modalVal)}</b>) di <b>Buku Transaksi</b> &amp; memotong saldo metode bayar yang dipilih.`;
+      } else {
+        nfTxSyncHint.textContent = 'Centang jika pembelian / perpanjangan Netflix ini belum dicatat di Buku Transaksi.';
+      }
+    };
+
+    chkNfRecordTx.addEventListener('change', () => { nfUserToggledTx = true; refreshNfTxSyncState(); });
+    ['nfEmail', 'nfMulai', 'nfExp', 'nfModal'].forEach(fid => {
+      const el = document.getElementById(fid);
+      if (el) el.addEventListener('change', refreshNfTxSyncState);
+      if (el && (fid === 'nfModal' || fid === 'nfEmail')) el.addEventListener('input', refreshNfTxSyncState);
+    });
+    const nfCaraEl = document.getElementById('nfCaraBayar');
+    if (nfCaraEl) {
+      nfCaraEl.addEventListener('change', () => {
+        const metSel = document.getElementById('nfTxMetode');
+        if (metSel) metSel.value = mapPayMethodToDropdown(nfCaraEl.value);
+      });
+    }
+    refreshNfTxSyncState();
 
     document.getElementById('formMasterNf').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -2015,8 +2304,51 @@
         nextMeta[ek] = Object.assign({}, nextMeta[ek] || {}, { cara_bayar: caraBayarVal });
         await KookieApp.savePengaturanKey('master_meta', nextMeta);
 
+        let createdKode = '';
+        if (chkNfRecordTx && chkNfRecordTx.checked) {
+          const stkKode = KookieApp.generateNextKode('Stock');
+          const suppNama = (document.getElementById('nfTxSupp').value || '').trim() || 'Netflix Induk (Perpanjangan Bulanan)';
+          const txTgl = document.getElementById('nfTxTgl').value || payload.tgl_mulai_siklus || today;
+          const txMet = document.getElementById('nfTxMetode').value || mapPayMethodToDropdown(caraBayarVal);
+          const { error: txErr } = await KookieApp.sb.from('transaksi').insert([{
+            kode: stkKode,
+            tanggal: txTgl,
+            kategori_transaksi: 'Stock',
+            nama_pihak: suppNama,
+            no_wa: '',
+            nama_produk: 'NETFLIX',
+            jenis_akun: '-',
+            durasi: '1 Bulan',
+            email_akun: emailVal,
+            password: '',
+            profile: '-',
+            pin: '-',
+            nominal: payload.modal_siklus,
+            arus_kas: 'Keluar',
+            metode_bayar: txMet,
+            tgl_expired: payload.tgl_exp_induk || null,
+            catatan: `${isEdit ? 'Perpanjang' : 'Beli'} siklus Netflix ${emailVal}`
+          }]);
+          if (txErr) throw txErr;
+          createdKode = stkKode;
+        }
+
         close();
-        KookieApp.showToast('Master Netflix & cara pembayaran tersimpan!');
+        if (createdKode) {
+          KookieApp.showToast(
+            `Master Netflix tersimpan & otomatis masuk Buku Transaksi (${createdKode})!`,
+            {
+              duration: 7500,
+              actions: [{
+                label: 'Lihat di Transaksi',
+                variant: 'sage',
+                onClick: () => window.KookieTx && window.KookieTx.openFiltered({ search: createdKode })
+              }]
+            }
+          );
+        } else {
+          KookieApp.showToast('Master Netflix & cara pembayaran tersimpan!');
+        }
         await KookieApp.syncAllData(true);
       } catch (err) {
         KookieApp.showToast('Gagal menyimpan Master Netflix: ' + err.message);
