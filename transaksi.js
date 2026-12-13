@@ -536,8 +536,7 @@
       lines.push(`Status   : ${isPiutang ? 'Belum Bayar (Piutang)' : 'Lunas'}`);
       if (tx.catatan) lines.push(`Catatan  : ${tx.catatan}`);
       lines.push('Terima kasih sudah transaksi di Kookie Store!');
-      return lines.join('
-');
+      return lines.join('\n');
     }
 
     const isNetflix = String(tx.nama_produk || '').toUpperCase() === 'NETFLIX';
