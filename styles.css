@@ -3582,3 +3582,281 @@ html, body {
 .clay-table td.num a.btn-chip + .btn-chip {
   margin-left: 2px;
 }
+
+
+/* ==========================================================================
+   KOOKIE STORE HUB v4.5.3 — MULTI-SELECT DROPDOWN & MULTI-LEVEL SORT
+   ========================================================================== */
+.ms-dd {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.ms-dd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 210px;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.ms-dd-btn:hover {
+  border-color: var(--maroon);
+}
+.ms-dd-btn.has-val {
+  background: #FDF5F6;
+  border-color: var(--maroon);
+  color: var(--maroon);
+}
+.ms-dd-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-dd-caret {
+  font-size: 0.72rem;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+.ms-dd-panel {
+  display: none;
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 60;
+  min-width: 225px;
+  max-width: 290px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(45, 35, 32, 0.16);
+  padding: 9px 10px;
+}
+.ms-dd-panel-wide {
+  min-width: 295px;
+  max-width: 340px;
+}
+.ms-dd.open > .ms-dd-panel {
+  display: block;
+}
+.ms-dd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.75rem;
+  color: var(--maroon);
+}
+.ms-dd-clear {
+  border: none;
+  background: var(--terracotta-soft);
+  color: #8F321B;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ms-dd-search {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  font-size: 0.76rem;
+  margin-bottom: 6px;
+  background: var(--bg-cream);
+  outline: none;
+}
+.ms-dd-search:focus {
+  border-color: var(--maroon);
+  background: #FFF;
+}
+.ms-dd-list {
+  max-height: 230px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ms-dd-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  font-size: 0.77rem;
+  cursor: pointer;
+  color: var(--text-main);
+  transition: background 0.12s ease;
+}
+.ms-dd-item:hover {
+  background: var(--bg-soft);
+}
+.ms-dd-item.checked {
+  background: #FDF5F6;
+  color: var(--maroon);
+  font-weight: 700;
+}
+.ms-dd-item input[type="checkbox"] {
+  accent-color: var(--maroon);
+  flex-shrink: 0;
+}
+.ms-dd-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+}
+.ms-dd-foot .btn-chip {
+  margin-left: auto;
+}
+
+/* Multi-Sort Popover Rows & Active Sort Chips */
+.ms-sort-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 0.76rem;
+}
+.ms-sort-row:hover {
+  background: var(--bg-soft);
+}
+.ms-sort-row.checked {
+  background: #FDF5F6;
+  border-color: #E5C5CA;
+}
+.ms-sort-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-main);
+  min-width: 0;
+}
+.ms-sort-check input[type="checkbox"] {
+  accent-color: var(--maroon);
+}
+.ms-sort-prio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--maroon);
+  color: #FFF;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+.ms-sort-ctrls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.ms-sort-dir,
+.ms-sort-up {
+  border: 1px solid var(--border-strong);
+  background: #FFF;
+  color: var(--maroon);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ms-sort-dir:hover,
+.ms-sort-up:hover {
+  border-color: var(--maroon);
+  background: #FDF5F6;
+}
+
+.tx-active-sorts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: #FDF8F5;
+  border: 1px dashed #DEC2C6;
+}
+.tx-sort-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: #FFF;
+  border: 1px solid #DFB9BE;
+  overflow: hidden;
+}
+.tx-sort-chip-main {
+  border: none;
+  background: transparent;
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--maroon);
+  cursor: pointer;
+}
+.tx-sort-chip-main:hover {
+  background: #FDF5F6;
+}
+.tx-sort-chip-rm {
+  border: none;
+  border-left: 1px solid #EBD3D6;
+  background: transparent;
+  padding: 3px 7px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--terracotta);
+  cursor: pointer;
+}
+.tx-sort-chip-rm:hover {
+  background: var(--terracotta-soft);
+}
+
+@media (max-width: 640px) {
+  .filter-bar .ms-dd {
+    width: 100%;
+  }
+  .filter-bar .ms-dd-btn {
+    width: 100%;
+    max-width: none;
+    font-size: 0.78rem;
+    padding: 8px 9px;
+  }
+  .ms-dd.open > .ms-dd-panel {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    top: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: 68dvh;
+    z-index: 95;
+    box-shadow: 0 -8px 32px rgba(45, 35, 32, 0.24);
+  }
+  .ms-dd.open > .ms-dd-panel .ms-dd-list {
+    max-height: 42dvh;
+  }
+}

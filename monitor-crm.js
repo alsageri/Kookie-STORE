@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.5.2 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
+ * KOOKIE STORE HUB v4.5.3 — MONITOR AKUN & CRM KONTAK (DD-MM-YYYY + GARANSI CANVA/YT) (UNIVERSAL SORT + CROSS-LINK HUB + 1-KLIK LUNASI)
  * - Sub-tab 1: Kontrol Netflix (1 Akun = 1 Warna, Numbering Profil 1-5 beda warna, Pivot Email×Jenis×Profil, Cara Bayar tampil, Quick PIN, Masa Tenggang, Antrean Expired)
  * - Sub-tab 2: Akun Induk Sendiri (VIDIO, WE TV, MAXSTREAM, VISION+) + Tracking Asal Usul Nomor HP + Cara Bayar + BEP
  * - Sub-tab 3: Order Supplier (Dual-Expiry + Metode Bayar)
@@ -1686,6 +1686,12 @@
             <h3>${isEdit ? 'Edit Akun Induk Sendiri' : 'Tambah Akun Induk Sendiri (Vidio/WeTV/Maxstream/Vision+)'}</h3>
             <button type="button" class="icon-btn" id="btnCloseMl"><i data-lucide="x"></i></button>
           </div>
+          ${isEdit ? `
+            <div class="mode-banner" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <span><b>Catatan:</b> Edit di sini hanya mengubah profil akun induk (<b>tidak membuat transaksi</b>). Untuk perpanjang bulanan yang masuk ke Buku Transaksi &amp; Kas:</span>
+              <button type="button" class="btn-chip sage" id="btnMlJumpRenew"><i data-lucide="calendar-plus"></i> Catat Perpanjang ke Transaksi</button>
+            </div>
+          ` : ''}
           <form id="formMasterLain">
             <div class="form-grid-3" style="margin-bottom:10px;">
               <div class="field-group">
@@ -1771,6 +1777,28 @@
 
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseMl').addEventListener('click', close);
+    const btnMlJumpRenew = document.getElementById('btnMlJumpRenew');
+    if (btnMlJumpRenew && isEdit) {
+      btnMlJumpRenew.addEventListener('click', () => {
+        close();
+        const anchor = m.tgl_exp_induk || KookieApp.todayISO();
+        const nextExp = KookieApp.calcExpiredDate(anchor, '1 Bulan');
+        window.KookieTx && window.KookieTx.openCreate({
+          kategori_transaksi: 'Stock',
+          nama_pihak: `${m.produk} Induk (Perpanjangan Bulanan)`,
+          nama_produk: m.produk,
+          durasi: '1 Bulan',
+          email_akun: m.email_akun,
+          password: '',
+          nominal: Number(m.modal_siklus) || 0,
+          arus_kas: 'Keluar',
+          metode_bayar: mapPayMethodToDropdown(m.cara_bayar || m.catatan),
+          anchorMulai: m.tgl_exp_induk || '',
+          tgl_expired: nextExp,
+          catatan: `Perpanjang akun sendiri ${m.produk} ${m.email_akun}`
+        });
+      });
+    }
     document.getElementById('btnCancelMl').addEventListener('click', close);
     document.getElementById('mlBackdrop').addEventListener('click', (e) => { if (e.target.id === 'mlBackdrop') KookieApp.nudgeModal('mlBackdrop'); });
 
@@ -1846,6 +1874,12 @@
             <h3>${isEdit ? 'Edit Akun Induk Netflix' : 'Tambah Akun Induk Netflix'}</h3>
             <button type="button" class="icon-btn" id="btnCloseNf"><i data-lucide="x"></i></button>
           </div>
+          ${isEdit ? `
+            <div class="mode-banner" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <span><b>Catatan:</b> Edit di sini hanya mengubah profil Master Netflix (<b>tidak membuat transaksi</b>). Untuk perpanjang bulanan yang masuk ke Buku Transaksi &amp; Kas:</span>
+              <button type="button" class="btn-chip sage" id="btnNfJumpRenew"><i data-lucide="calendar-plus"></i> Catat Perpanjang ke Transaksi</button>
+            </div>
+          ` : ''}
           <form id="formMasterNf">
             <div class="form-grid-2" style="margin-bottom:10px;">
               <div class="field-group">
@@ -1917,6 +1951,28 @@
 
     const close = () => { root.innerHTML = ''; };
     document.getElementById('btnCloseNf').addEventListener('click', close);
+    const btnNfJumpRenew = document.getElementById('btnNfJumpRenew');
+    if (btnNfJumpRenew && isEdit) {
+      btnNfJumpRenew.addEventListener('click', () => {
+        close();
+        const anchor = m.tgl_exp_induk || KookieApp.todayISO();
+        const nextExp = KookieApp.calcExpiredDate(anchor, '1 Bulan');
+        window.KookieTx && window.KookieTx.openCreate({
+          kategori_transaksi: 'Stock',
+          nama_pihak: 'Netflix Induk (Perpanjangan Bulanan)',
+          nama_produk: 'NETFLIX',
+          durasi: '1 Bulan',
+          email_akun: m.email_akun,
+          password: '',
+          nominal: Number(m.modal_siklus) || 186000,
+          arus_kas: 'Keluar',
+          metode_bayar: mapPayMethodToDropdown(payInfo.displayPay),
+          anchorMulai: m.tgl_exp_induk || '',
+          tgl_expired: nextExp,
+          catatan: `Perpanjang siklus ${m.email_akun} (jatuh tempo ${KookieApp.formatDateID(anchor)} -> ${KookieApp.formatDateID(nextExp)})`
+        });
+      });
+    }
     document.getElementById('btnCancelNf').addEventListener('click', close);
     document.getElementById('nfBackdrop').addEventListener('click', (e) => { if (e.target.id === 'nfBackdrop') KookieApp.nudgeModal('nfBackdrop'); });
 
