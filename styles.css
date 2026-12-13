@@ -3350,3 +3350,141 @@ html, body {
     gap: 6px;
   }
 }
+
+
+/* ==========================================================================
+   KOOKIE STORE HUB v4.5 — UNIFIED NETFLIX PROFILE CART (KERANJANG PROFIL)
+   ========================================================================== */
+.vp-picked-num {
+  margin-left: auto;
+  background: var(--maroon);
+  color: #FFF;
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.nf-cart-box {
+  background: #FFFDF9;
+  border: 1.5px solid #DFB9BE;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.nf-cart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.nf-cart-items {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.nf-cart-empty {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--bg-soft);
+  border: 1px dashed var(--border-strong);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+.nf-cart-item {
+  background: #FFF;
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--maroon);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nf-cart-item-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.nf-cart-num {
+  background: var(--maroon);
+  color: #FFF;
+  font-size: 0.67rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.nf-cart-summary {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.76rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-main);
+}
+.nf-cart-rm {
+  padding: 2px 8px !important;
+  min-height: 24px !important;
+  font-size: 0.9rem !important;
+  line-height: 1;
+}
+.nf-cart-inputs {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 0.65fr;
+  gap: 6px;
+}
+.nf-cart-inputs input {
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  font-size: 0.77rem;
+  background: var(--bg-cream);
+  min-width: 0;
+}
+.nf-cart-inputs input:focus {
+  outline: none;
+  border-color: var(--maroon);
+  background: #FFF;
+}
+.nf-cart-pass-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.nf-cart-pass-row label {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.nf-cart-pass-row input {
+  flex: 1;
+  padding: 5px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  font-size: 0.78rem;
+  background: #FFF;
+}
+
+@media (max-width: 640px) {
+  .nf-cart-inputs {
+    grid-template-columns: 1fr 1fr;
+  }
+  .nf-cart-inputs input:first-child {
+    grid-column: 1 / -1;
+  }
+  .nf-cart-pass-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+}

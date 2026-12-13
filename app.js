@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.4 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v4.5 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -286,7 +286,7 @@ window.KookieApp = {
     if (!tx) return false;
     const kode = String(tx.kode || '').trim().toUpperCase();
     const cat = String(tx.catatan || '').toLowerCase();
-    return /-P2$/i.test(kode) || cat.includes('profil 2 (paket 2 profil)');
+    return /-P[2-9]\d*$/i.test(kode) || /profil\s+[2-9]\d*\s*\(paket/i.test(cat);
   },
 
   getDefaultPersonalPlanner() {
