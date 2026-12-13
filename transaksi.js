@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.5 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
+ * KOOKIE STORE HUB v4.5.1 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -23,6 +23,7 @@
     durasi: 'ALL',     // Durasi (1 Hari, 1 Bulan, 1 Tahun, dll.)
     metode: 'ALL',
     arus: 'ALL',       // 'ALL' | 'Masuk' | 'Keluar'
+    statusExp: 'ALL',  // 'ALL' | 'Aktif' | 'Akan Kedaluwarsa' | 'Kedaluwarsa' | 'NONE'
     sortBy: 'tanggal_desc',
     search: '',
     page: 1,
@@ -38,7 +39,90 @@
     return 'Pribadi';
   }
 
-  function getFilteredTransactions() {
+  function buildTxExpiryContext() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayMs = today.getTime();
+
+    const slots = (typeof KookieApp.getLatestAccountSlots === 'function')
+      ? KookieApp.getLatestAccountSlots()
+      : [];
+    const slotById = {};
+    const latestIdByKey = {};
+
+    slots.forEach(s => {
+      const sid = Number(s.id);
+      slotById[sid] = s;
+      const isNf = String(s.nama_produk || '').toUpperCase() === 'NETFLIX';
+      const em = String(s.email_akun || '').trim().toLowerCase();
+      const prof = String(s.profile || '-').trim().toLowerCase();
+      const cust = String(s.nama_pihak || '').trim().toLowerCase();
+      const pr = String(s.nama_produk || '').trim().toLowerCase();
+      const key = isNf ? `${em}|${prof}|${cust}|${pr}` : `${em}|${cust}|${pr}`;
+      latestIdByKey[key] = sid;
+    });
+
+    const getInfo = (t) => {
+      if (!t || !t.tgl_expired) {
+        return { status: 'NONE', label: '', cls: '', sisaHari: null };
+      }
+      const expD = new Date(String(t.tgl_expired).trim() + 'T00:00:00');
+      if (isNaN(expD.getTime())) {
+        return { status: 'NONE', label: '', cls: '', sisaHari: null };
+      }
+      const sisaHari = Math.round((expD.getTime() - todayMs) / 86400000);
+      const kl = String(t.kategori_transaksi || '').toLowerCase();
+      const isSub = (kl === 'order' || kl === 'renewal' || kl === 'replace') && !KookieApp.isOneTimeProduct(t.nama_produk);
+
+      if (isSub) {
+        const slot = slotById[Number(t.id)];
+        if (slot) {
+          if (slot.wasReplaced) {
+            return { status: 'Kedaluwarsa', label: 'Digantikan', cls: 'terracotta', sisaHari };
+          }
+          if (slot.wasRefunded) {
+            return { status: 'Kedaluwarsa', label: 'Refund', cls: 'terracotta', sisaHari };
+          }
+          if (slot.status === 'Aktif') {
+            return { status: 'Aktif', label: `Aktif • ${sisaHari}h`, cls: 'sage', sisaHari };
+          }
+          if (slot.status === 'Akan Kedaluwarsa') {
+            return { status: 'Akan Kedaluwarsa', label: sisaHari === 0 ? 'Exp Hari Ini' : `Akan Exp • ${sisaHari}h`, cls: 'butter', sisaHari };
+          }
+          return { status: 'Kedaluwarsa', label: `Exp ${Math.abs(sisaHari)}h lalu`, cls: 'terracotta', sisaHari };
+        }
+        // Cek apakah sudah digantikan oleh transaksi yang lebih baru pada slot email/produk/customer yang sama
+        const isNf = String(t.nama_produk || '').toUpperCase() === 'NETFLIX';
+        const em = String(t.email_akun || '').trim().toLowerCase();
+        const prof = String(t.profile || '-').trim().toLowerCase();
+        const cust = String(t.nama_pihak || '').trim().toLowerCase();
+        const pr = String(t.nama_produk || '').trim().toLowerCase();
+        const key = isNf ? `${em}|${prof}|${cust}|${pr}` : `${em}|${cust}|${pr}`;
+        if (latestIdByKey[key] && latestIdByKey[key] !== Number(t.id)) {
+          return {
+            status: 'Kedaluwarsa',
+            label: sisaHari >= 0 ? 'Diperpanjang' : `Exp ${Math.abs(sisaHari)}h lalu`,
+            cls: 'terracotta',
+            sisaHari
+          };
+        }
+      }
+
+      // Untuk Stock atau transaksi lain yang memiliki Tgl Expired
+      if (sisaHari > 3) {
+        return { status: 'Aktif', label: `Aktif • ${sisaHari}h`, cls: 'sage', sisaHari };
+      }
+      if (sisaHari >= 0) {
+        return { status: 'Akan Kedaluwarsa', label: sisaHari === 0 ? 'Exp Hari Ini' : `Akan Exp • ${sisaHari}h`, cls: 'butter', sisaHari };
+      }
+      return { status: 'Kedaluwarsa', label: `Exp ${Math.abs(sisaHari)}h lalu`, cls: 'terracotta', sisaHari };
+    };
+
+    return { getInfo };
+  }
+
+  function getFilteredTransactions(opts = {}) {
+    const expCtx = opts.expCtx || buildTxExpiryContext();
     const list = (KookieApp.store.transaksi || []).filter(t => {
       const tgl = String(t.tanggal || '');
       const y = tgl.length >= 4 ? Number(tgl.slice(0, 4)) : 0;
@@ -62,6 +146,10 @@
       if (txState.durasi !== 'ALL' && String(t.durasi || '-').trim().toLowerCase() !== txState.durasi.toLowerCase()) return false;
       if (txState.metode !== 'ALL' && String(t.metode_bayar || '').toLowerCase() !== txState.metode.toLowerCase()) return false;
       if (txState.arus !== 'ALL' && String(t.arus_kas || '').toLowerCase() !== txState.arus.toLowerCase()) return false;
+      if (!opts.ignoreStatusExp && txState.statusExp !== 'ALL') {
+        const expInfo = expCtx.getInfo(t);
+        if (expInfo.status !== txState.statusExp) return false;
+      }
       const qSearch = String(txState.search || '').trim().toLowerCase();
       if (qSearch) {
         const hay = `${t.kode} ${t.nama_pihak} ${t.no_wa} ${t.nama_produk} ${t.jenis_akun} ${t.durasi} ${t.email_akun} ${t.profile} ${t.metode_bayar} ${t.catatan}`.toLowerCase();
@@ -126,7 +214,16 @@
     const esc = KookieApp.escapeHtml;
     const fmt = KookieApp.formatRupiah;
     const dd = KookieApp.store.pengaturan.dropdowns || {};
-    const filtered = getFilteredTransactions();
+    const expCtx = buildTxExpiryContext();
+    const baseWithoutStatus = getFilteredTransactions({ ignoreStatusExp: true, expCtx });
+    const cntExp = { ALL: baseWithoutStatus.length, Aktif: 0, 'Akan Kedaluwarsa': 0, Kedaluwarsa: 0, NONE: 0 };
+    baseWithoutStatus.forEach(t => {
+      const st = expCtx.getInfo(t).status;
+      if (cntExp[st] !== undefined) cntExp[st]++;
+    });
+    const filtered = txState.statusExp === 'ALL'
+      ? baseWithoutStatus
+      : baseWithoutStatus.filter(t => expCtx.getInfo(t).status === txState.statusExp);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / txState.pageSize));
     if (txState.page > totalPages) txState.page = totalPages;
@@ -234,6 +331,13 @@
                 ${quickKatBtn('Deposit Supplier', 'Dep. Supp')}
                 ${quickKatBtn('Titipan BCA', 'Titipan BCA')}
               </div>
+              <div class="tx-qstatus-row">
+                <span class="muted" style="font-size:0.72rem;font-weight:700;">Status Expired:</span>
+                <button type="button" class="vp-fbtn ${txState.statusExp === 'ALL' ? 'active' : ''}" data-tx-qstatus="ALL">Semua (${cntExp.ALL})</button>
+                <button type="button" class="vp-fbtn st-sage ${txState.statusExp === 'Aktif' ? 'active' : ''}" data-tx-qstatus="Aktif">Aktif (${cntExp['Aktif']})</button>
+                <button type="button" class="vp-fbtn st-butter ${txState.statusExp === 'Akan Kedaluwarsa' ? 'active' : ''}" data-tx-qstatus="Akan Kedaluwarsa">Akan Kedaluwarsa (${cntExp['Akan Kedaluwarsa']})</button>
+                <button type="button" class="vp-fbtn st-terracotta ${txState.statusExp === 'Kedaluwarsa' ? 'active' : ''}" data-tx-qstatus="Kedaluwarsa">Kedaluwarsa (${cntExp['Kedaluwarsa']})</button>
+              </div>
             </div>
             <div class="tx-summary-strip">
               <span>Terfilter: <b>${filtered.length.toLocaleString('id-ID')}</b> baris</span>
@@ -261,6 +365,13 @@
             <option value="Masuk" ${txState.arus === 'Masuk' ? 'selected' : ''}>Arus: Masuk</option>
             <option value="Keluar" ${txState.arus === 'Keluar' ? 'selected' : ''}>Arus: Keluar</option>
           </select>
+          <select id="txStatusExp" class="clay-select" aria-label="Filter Status Expired">
+            <option value="ALL" ${txState.statusExp === 'ALL' ? 'selected' : ''}>Semua Status Expired</option>
+            <option value="Aktif" ${txState.statusExp === 'Aktif' ? 'selected' : ''}>Aktif (&gt; 3 Hari)</option>
+            <option value="Akan Kedaluwarsa" ${txState.statusExp === 'Akan Kedaluwarsa' ? 'selected' : ''}>Akan Kedaluwarsa (&le; 3 Hari)</option>
+            <option value="Kedaluwarsa" ${txState.statusExp === 'Kedaluwarsa' ? 'selected' : ''}>Kedaluwarsa / Diganti</option>
+            <option value="NONE" ${txState.statusExp === 'NONE' ? 'selected' : ''}>Tanpa Tgl Expired</option>
+          </select>
           <select id="txSort" class="clay-select" aria-label="Urutkan Transaksi">
             <option value="tanggal_desc" ${txState.sortBy === 'tanggal_desc' ? 'selected' : ''}>Urut: Terbaru Dulu</option>
             <option value="tanggal_asc" ${txState.sortBy === 'tanggal_asc' ? 'selected' : ''}>Urut: Terlama Dulu</option>
@@ -274,7 +385,7 @@
             <option value="kategori_asc" ${txState.sortBy === 'kategori_asc' ? 'selected' : ''}>Urut: Kategori A–Z</option>
             <option value="metode_asc" ${txState.sortBy === 'metode_asc' ? 'selected' : ''}>Urut: Metode A–Z</option>
           </select>
-          ${(txState.unit !== 'ALL' || txState.tahun !== 'ALL' || txState.bulan !== 'ALL' || txState.kategori !== 'ALL' || txState.produk !== 'ALL' || txState.jenis !== 'ALL' || txState.durasi !== 'ALL' || txState.metode !== 'ALL' || txState.arus !== 'ALL' || String(txState.search || '').trim() !== '' || txState.sortBy !== 'tanggal_desc')
+          ${(txState.unit !== 'ALL' || txState.tahun !== 'ALL' || txState.bulan !== 'ALL' || txState.kategori !== 'ALL' || txState.produk !== 'ALL' || txState.jenis !== 'ALL' || txState.durasi !== 'ALL' || txState.metode !== 'ALL' || txState.arus !== 'ALL' || txState.statusExp !== 'ALL' || String(txState.search || '').trim() !== '' || txState.sortBy !== 'tanggal_desc')
             ? `<button type="button" id="btnTxResetFilter" class="btn-chip terracotta" title="Reset semua filter & urutan"><i data-lucide="rotate-ccw"></i> Reset</button>`
             : ''}
         </div>
@@ -335,7 +446,14 @@
                       </div>
                       ${akunDetail}
                     </td>
-                    <td>${t.tgl_expired ? esc(KookieApp.formatDateID(t.tgl_expired)) : '<span class="muted">-</span>'}</td>
+                    <td>${(() => {
+                      if (!t.tgl_expired) return '<span class="muted">-</span>';
+                      const ei = expCtx.getInfo(t);
+                      return `
+                        <div style="white-space:nowrap;">${esc(KookieApp.formatDateID(t.tgl_expired))}</div>
+                        ${ei.label ? `<span class="badge-pill ${ei.cls}" style="margin-top:2px;font-size:0.64rem;padding:1px 6px;">${esc(ei.label)}</span>` : ''}
+                      `;
+                    })()}</td>
                     <td>${isPiutang ? '<span class="badge-pill terracotta">Belum Bayar</span>' : (KookieApp.isArchiveMethod(t.metode_bayar) ? '<span class="badge-pill">Arsip (Non-Kas)</span>' : (KookieApp.isDepositCustomerMethod(t.metode_bayar) ? '<span class="badge-pill sage">Potong Dep. Cust</span>' : (KookieApp.isDepositSupplierMethod(t.metode_bayar) ? '<span class="badge-pill butter">Potong Dep. Supp</span>' : `<small>${esc(t.metode_bayar || '-')}</small>`)))}</td>
                     <td class="num font-bold ${isIn ? 'text-sage' : 'text-terracotta'} sensitive-value">
                       ${isIn ? '+' : '-'}${fmt(t.nominal)}
@@ -423,6 +541,14 @@
         renderTransaksi();
       });
     });
+    container.querySelectorAll('[data-tx-qstatus]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.txQstatus;
+        txState.statusExp = (val !== 'ALL' && txState.statusExp === val) ? 'ALL' : val;
+        txState.page = 1;
+        renderTransaksi();
+      });
+    });
 
     document.getElementById('txBulan').addEventListener('change', (e) => { txState.bulan = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); txState.page = 1; renderTransaksi(); });
     document.getElementById('txTahun').addEventListener('change', (e) => { txState.tahun = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); txState.page = 1; renderTransaksi(); });
@@ -432,6 +558,7 @@
     document.getElementById('txDurasi').addEventListener('change', (e) => { txState.durasi = e.target.value; txState.page = 1; renderTransaksi(); });
     document.getElementById('txMetode').addEventListener('change', (e) => { txState.metode = e.target.value; txState.page = 1; renderTransaksi(); });
     document.getElementById('txArus').addEventListener('change', (e) => { txState.arus = e.target.value; txState.page = 1; renderTransaksi(); });
+    document.getElementById('txStatusExp').addEventListener('change', (e) => { txState.statusExp = e.target.value; txState.page = 1; renderTransaksi(); });
     document.getElementById('txSort').addEventListener('change', (e) => { txState.sortBy = e.target.value; txState.page = 1; renderTransaksi(); });
 
     document.getElementById('txPrev').addEventListener('click', () => { if (txState.page > 1) { txState.page--; renderTransaksi(); } });
@@ -449,6 +576,7 @@
         txState.durasi = 'ALL';
         txState.metode = 'ALL';
         txState.arus = 'ALL';
+        txState.statusExp = 'ALL';
         txState.search = '';
         txState.sortBy = 'tanggal_desc';
         txState.page = 1;
@@ -862,7 +990,7 @@
               `}
             </div>
 
-            <!-- PILIHAN 1A: VISUAL SLOT PICKER NETFLIX + DAFTAR PROFIL TERPILIH TERPADU (v4.5) -->
+            <!-- PILIHAN 1A: VISUAL SLOT PICKER NETFLIX + DAFTAR PROFIL TERPILIH TERPADU (v4.5.1) -->
             <div id="blkNetflixVisualPicker" class="nf-vpicker hidden">
               <div class="nf-vp-head">
                 <div class="nf-vp-title">
@@ -2564,6 +2692,7 @@
       txState.durasi = opts.durasi !== undefined ? opts.durasi : 'ALL';
       txState.metode = opts.metode !== undefined ? opts.metode : 'ALL';
       txState.arus = opts.arus !== undefined ? opts.arus : 'ALL';
+      txState.statusExp = opts.statusExp !== undefined ? opts.statusExp : 'ALL';
       txState.search = opts.search !== undefined ? opts.search : '';
       txState.page = 1;
       KookieApp.switchTab('transaksi');

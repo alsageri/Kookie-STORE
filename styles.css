@@ -3488,3 +3488,59 @@ html, body {
     gap: 4px;
   }
 }
+
+
+/* ==========================================================================
+   KOOKIE STORE HUB v4.5.1 — FILTER STATUS EXPIRED DI TAB TRANSAKSI
+   ========================================================================== */
+.tx-qstatus-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.vp-fbtn.st-sage {
+  border-color: #B8CEAE;
+  color: #3D5B32;
+}
+.vp-fbtn.st-sage.active {
+  background: var(--sage);
+  border-color: var(--sage);
+  color: #FFF;
+}
+.vp-fbtn.st-butter {
+  border-color: #E2BE63;
+  color: #6B4D0B;
+}
+.vp-fbtn.st-butter.active {
+  background: #C99116;
+  border-color: #C99116;
+  color: #FFF;
+}
+.vp-fbtn.st-terracotta {
+  border-color: #E3A796;
+  color: #8F321B;
+}
+.vp-fbtn.st-terracotta.active {
+  background: var(--terracotta);
+  border-color: var(--terracotta);
+  color: #FFF;
+}
+
+@media (max-width: 640px) {
+  .tx-qstatus-row {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 3px;
+    width: 100%;
+  }
+  .tx-qstatus-row::-webkit-scrollbar {
+    display: none;
+  }
+  .tx-qstatus-row .vp-fbtn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}

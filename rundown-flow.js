@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.4 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
+ * KOOKIE STORE HUB v4.5.1 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
  * 1. Slide-Over Drawer Rundown Alur (Order -> Stock -> Replace -> Renewal -> Refund) + Aksi Langsung Lengkap
  * 2. Slide-Over Drawer Profil Kontak (Customer / Supplier) — bisa dibuka dari klik nama di mana saja
  * 3. Slide-Over Drawer Akun Induk (Netflix 5 Profil + Akun Sendiri) — bisa dibuka dari klik email di mana saja
@@ -1444,7 +1444,9 @@
     const countChained = allChains.filter(ch => ch.items.length > 1).length;
     const countReplace = allChains.filter(ch => ch.counts.countReplace > 0).length;
     const countRenewal = allChains.filter(ch => ch.counts.countRenewal > 0).length;
-    const countActive = allChains.filter(ch => ch.latestStatus === 'Aktif' || ch.latestStatus === 'Akan Kedaluwarsa').length;
+    const countActive = allChains.filter(ch => ch.latestStatus === 'Aktif').length;
+    const countExpiring = allChains.filter(ch => ch.latestStatus === 'Akan Kedaluwarsa').length;
+    const countExpired = allChains.filter(ch => ch.latestStatus === 'Kedaluwarsa').length;
     const countRefund = allChains.filter(ch => ch.counts.countRefundCust + ch.counts.countRefundSupp > 0).length;
 
     const q = String(flowState.search || '').trim().toLowerCase();
@@ -1452,7 +1454,9 @@
       if (flowState.filter === 'CHAINED' && ch.items.length <= 1) return false;
       if (flowState.filter === 'REPLACE' && ch.counts.countReplace === 0) return false;
       if (flowState.filter === 'RENEWAL' && ch.counts.countRenewal === 0) return false;
-      if (flowState.filter === 'ACTIVE' && ch.latestStatus !== 'Aktif' && ch.latestStatus !== 'Akan Kedaluwarsa') return false;
+      if (flowState.filter === 'ACTIVE' && ch.latestStatus !== 'Aktif') return false;
+      if (flowState.filter === 'EXPIRING' && ch.latestStatus !== 'Akan Kedaluwarsa') return false;
+      if (flowState.filter === 'EXPIRED' && ch.latestStatus !== 'Kedaluwarsa') return false;
       if (flowState.filter === 'REFUND' && (ch.counts.countRefundCust + ch.counts.countRefundSupp) === 0) return false;
 
       if (flowState.produk !== 'ALL' && String(ch.produk || '').toLowerCase() !== flowState.produk.toLowerCase()) return false;
@@ -1514,7 +1518,9 @@
           ${pillBtn('CHAINED', 'Berantai (>1 tahap)', countChained)}
           ${pillBtn('REPLACE', 'Pernah Replace', countReplace)}
           ${pillBtn('RENEWAL', 'Langganan Berulang', countRenewal)}
-          ${pillBtn('ACTIVE', 'Sedang Aktif', countActive)}
+          ${pillBtn('ACTIVE', 'Aktif', countActive)}
+          ${pillBtn('EXPIRING', 'Akan Kedaluwarsa', countExpiring)}
+          ${pillBtn('EXPIRED', 'Kedaluwarsa', countExpired)}
           ${pillBtn('REFUND', 'Ada Refund', countRefund)}
           ${pillBtn('ALL', 'Semua Order', allChains.length)}
         </div>
