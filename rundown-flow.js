@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.1 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
+ * KOOKIE STORE HUB v4.2 — UNIFIED CROSS-FEATURE HUB (DD-MM-YYYY + GARANSI + 3 PILAR KAS) & RUNDOWN ALUR (O(N) INDEXED)
  * 1. Slide-Over Drawer Rundown Alur (Order -> Stock -> Replace -> Renewal -> Refund) + Aksi Langsung Lengkap
  * 2. Slide-Over Drawer Profil Kontak (Customer / Supplier) — bisa dibuka dari klik nama di mana saja
  * 3. Slide-Over Drawer Akun Induk (Netflix 5 Profil + Akun Sendiri) — bisa dibuka dari klik email di mana saja
@@ -330,6 +330,8 @@
       } else if (kl === 'refund supplier') {
         countRefundSupp++;
         totalModalNet -= nom;
+      } else if (kl === 'operasional') {
+        totalModalNet += nom;
       }
 
       if (SUB_KATS.has(kl)) {
@@ -1296,6 +1298,7 @@
     const dNow = KookieApp.computeAnalytics({ tahun: 'ALL', bulan: 'ALL' });
     const quickActions = [
       { id: 'act-order', label: 'Tambah Order Baru', sub: 'Buka Form Transaksi Cerdas + Visual Slot Picker', icon: 'plus', run: () => window.KookieTx && window.KookieTx.openCreate({ kategori_transaksi: 'Order' }) },
+      { id: 'act-ppob', label: 'Catat Penjualan PPOB (Pulsa / Data / Listrik)', sub: 'Mode Sekali Putus + Modal E-Wallet & Admin 1-Klik', icon: 'zap', run: () => window.KookieTx && window.KookieTx.openCreate({ kategori_transaksi: 'Order', nama_produk: 'PULSA' }) },
       { id: 'act-stock', label: 'Catat Belanja Stok Supplier', sub: 'Mode Dual-Expiry / Perpanjang Induk', icon: 'package-plus', run: () => window.KookieTx && window.KookieTx.openCreate({ kategori_transaksi: 'Stock', metode_bayar: 'Jago - Kantong Kookies Store' }) },
       { id: 'act-qris-kk', label: `Cairkan QRIS Kookie (${fmt(dNow.highlights.saldoTransitKookie)})`, sub: 'Settlement QRIS Kookies Store → Bank Jago + MDR', icon: 'arrow-right-left', run: () => window.KookieKas && window.KookieKas.openSettlementModal('kookie', dNow.highlights.saldoTransitKookie) },
       { id: 'act-qris-ib', label: `Cairkan QRIS Ibu (${fmt(dNow.highlights.saldoTransitIbu)})`, sub: 'Settlement QRIS Nasi Kuning → BSI Intan + MDR', icon: 'arrow-right-left', run: () => window.KookieKas && window.KookieKas.openSettlementModal('ibu', dNow.highlights.saldoTransitIbu) },

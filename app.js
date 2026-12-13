@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.1 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
+ * KOOKIE STORE HUB v4.2 — CORE ENGINE (3 PILAR KAS + DD-MM-YYYY + GARANSI CANVA/YT + NOTIF GLOBAL) (CACHED ANALYTICS + UNIVERSAL SORT + CROSS-LINK HUB)
  * Zero-lag tab switching, live 2-device sync, shared accounting & QRIS Transit logic.
  */
 
@@ -63,7 +63,7 @@ const DEFAULT_SETTINGS = {
     produk: [
       'NETFLIX', 'VIDIO', 'WE TV', 'MAXSTREAM', 'VISION+',
       'CAPCUT', 'CANVA PRO', 'YOUTUBE', 'VIU', 'SPOTIFY',
-      'CHAT GPT PRO', 'TURNITIN', 'NOKOS', 'Naskun'
+      'CHAT GPT PRO', 'PULSA', 'PAKET DATA', 'TOKEN LISTRIK', 'TAGIHAN LISTRIK', 'TOP UP E-WALLET', 'TURNITIN', 'NOKOS', 'Naskun'
     ],
     jenis_akun: ['Private', 'Semi Private', 'Sharing Silver', 'Sharing Copper', 'Sharing', '-'],
     durasi: ['1 Hari', '3 Hari', '4 Hari', '7 Hari', '14 Hari', '1 Bulan', '2 Bulan', '3 Bulan', '6 Bulan', '1 Tahun'],
@@ -388,6 +388,11 @@ window.KookieApp = {
             ensureIn(merged.dropdowns.produk, 'WE TV', hiddenProdLow);
             ensureIn(merged.dropdowns.produk, 'MAXSTREAM', hiddenProdLow);
             ensureIn(merged.dropdowns.produk, 'VISION+', hiddenProdLow);
+            ensureIn(merged.dropdowns.produk, 'PULSA', hiddenProdLow);
+            ensureIn(merged.dropdowns.produk, 'PAKET DATA', hiddenProdLow);
+            ensureIn(merged.dropdowns.produk, 'TOKEN LISTRIK', hiddenProdLow);
+            ensureIn(merged.dropdowns.produk, 'TAGIHAN LISTRIK', hiddenProdLow);
+            ensureIn(merged.dropdowns.produk, 'TOP UP E-WALLET', hiddenProdLow);
           } else if (row.kunci === 'master_lain' && Array.isArray(row.nilai)) {
             loadedMasterLain = row.nilai;
           } else if (row.kunci === 'master_meta' && typeof row.nilai === 'object' && !Array.isArray(row.nilai)) {
@@ -564,6 +569,17 @@ window.KookieApp = {
   isNonCashMethod(metode) {
     return this.isPiutangMethod(metode) || this.isArchiveMethod(metode) ||
       this.isDepositCustomerMethod(metode) || this.isDepositSupplierMethod(metode);
+  },
+
+  isOneTimeProduct(produk) {
+    const p = String(produk || '').trim().toLowerCase();
+    if (!p || p === '-') return false;
+    return [
+      'pulsa', 'paket data', 'paketdata', 'kuota',
+      'token listrik', 'tagihan listrik', 'listrik', 'pln',
+      'top up', 'topup', 'e-wallet', 'ewallet',
+      'nokos', 'turnitin', 'preset', 'ppob'
+    ].some(kw => p.includes(kw));
   },
 
   extractRefCodes(catatan) {
@@ -961,7 +977,7 @@ window.KookieApp = {
       const kl = String(t.kategori_transaksi || '').toLowerCase();
       if (kl !== 'order' && kl !== 'renewal') return;
       const prLow = String(t.nama_produk || '').trim().toLowerCase();
-      if (prLow === 'naskun' || prLow === 'jualan ibu intan') return;
+      if (prLow === 'naskun' || prLow === 'jualan ibu intan' || this.isOneTimeProduct(t.nama_produk)) return;
       const catLow = String(t.catatan || '').toLowerCase();
       if (catLow.includes('pelunasan dp')) return;
       const hasEmail = Boolean(String(t.email_akun || '').trim());
@@ -1292,6 +1308,7 @@ window.KookieApp = {
     txs.forEach(t => {
       const katLow = String(t.kategori_transaksi || '').toLowerCase();
       if (katLow !== 'order' && katLow !== 'renewal' && katLow !== 'replace') return;
+      if (this.isOneTimeProduct(t.nama_produk)) return;
       if (!t.email_akun && !t.tgl_expired) return;
 
       const isNetflix = String(t.nama_produk || '').toUpperCase() === 'NETFLIX';

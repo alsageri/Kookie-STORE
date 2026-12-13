@@ -506,7 +506,7 @@
 
     document.getElementById('btnBackupAllJson').addEventListener('click', () => {
       KookieApp.downloadJson(`KookieStore_FullBackup_${KookieApp.todayISO()}.json`, {
-        version: '4.1',
+        version: '4.2',
         exportedAt: new Date().toISOString(),
         transaksi: KookieApp.store.transaksi,
         db_kontak: KookieApp.store.kontak,

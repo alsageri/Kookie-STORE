@@ -1,5 +1,5 @@
 /**
- * KOOKIE STORE HUB v4.1 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
+ * KOOKIE STORE HUB v4.2 — BUKU TRANSAKSI (DD-MM-YYYY + PERINGATAN YT/CANVA + KAS PRIBADI) (UNIVERSAL SORT + CROSS-LINK HUB + SLOT PICKER 1A)
  * - Kode Transaksi otomatis per kategori
  * - Dropdown pencarian db_kontak (Customer / Supplier) + Auto-isi No WA + Auto-simpan kontak baru
  * - Tanggal Expired otomatis penuh dari Tanggal + Durasi
@@ -52,6 +52,8 @@
         if (kl !== 'refund customer' && kl !== 'refund supplier') return false;
       } else if (txState.kategori === '__TRANSFER__') {
         if (kl !== 'settlement qris' && kl !== 'pindah kantong jago' && kl !== 'transfer antar kas') return false;
+      } else if (txState.kategori === '__PPOB__') {
+        if (!KookieApp.isOneTimeProduct(t.nama_produk)) return false;
       } else if (txState.kategori !== 'ALL' && kl !== txState.kategori.toLowerCase()) {
         return false;
       }
@@ -224,6 +226,7 @@
                 ${quickKatBtn('Renewal', 'Renewal')}
                 ${quickKatBtn('Replace', 'Replace')}
                 ${quickKatBtn('Stock', 'Stock')}
+                ${quickKatBtn('__PPOB__', 'PPOB / Sekali Putus')}
                 ${quickKatBtn('__REFUND__', 'Refund')}
                 ${quickKatBtn('__TRANSFER__', 'Transfer / QRIS')}
                 ${quickKatBtn('Arus Luar Bisnis', 'Luar Bisnis')}
@@ -517,6 +520,26 @@
   // ==================== FORMAT SALIN WA 1-KLIK ====================
 
   function buildFormatWAText(tx) {
+    if (KookieApp.isOneTimeProduct(tx.nama_produk)) {
+      const isPiutang = KookieApp.isPiutangMethod(tx.metode_bayar);
+      const snTrim = String(tx.password || '').trim();
+      const lines = [
+        '*KOOKIE STORE — STRUK TRANSAKSI*',
+        `Kode     : ${tx.kode || '-'}`,
+        `Tanggal  : ${KookieApp.formatDateID(tx.tanggal)}`,
+        `Customer : ${tx.nama_pihak || '-'}`,
+        `Produk   : ${tx.nama_produk || '-'}`,
+        `Tujuan   : ${tx.email_akun || '-'}`
+      ];
+      if (snTrim) lines.push(`Token/SN : ${snTrim}`);
+      lines.push(`Nominal  : ${KookieApp.formatRupiah(tx.nominal)}`);
+      lines.push(`Status   : ${isPiutang ? 'Belum Bayar (Piutang)' : 'Lunas'}`);
+      if (tx.catatan) lines.push(`Catatan  : ${tx.catatan}`);
+      lines.push('Terima kasih sudah transaksi di Kookie Store!');
+      return lines.join('
+');
+    }
+
     const isNetflix = String(tx.nama_produk || '').toUpperCase() === 'NETFLIX';
     const pwTrim = String(tx.password || '').trim();
     const isOtpLogin = isNetflix && (!pwTrim || /otp|send|kode/i.test(pwTrim));
@@ -830,7 +853,7 @@
                   <input id="fEmail" type="text" value="${esc(isEdit ? editTx.email_akun : (prefill.email_akun || ''))}" placeholder="email@domain.com" />
                 </div>
                 <div class="field-group">
-                  <label for="fPass">Password Akun</label>
+                  <label for="fPass" id="lblPass">Password Akun</label>
                   <input id="fPass" type="text" value="${esc(isEdit ? editTx.password : (prefill.password || ''))}" placeholder="Password login" />
                 </div>
               </div>
@@ -857,6 +880,50 @@
                 </label>
                 <div id="subGraceAnchor" class="muted" style="font-size:0.72rem;margin-top:3px;padding-left:22px;">
                   Tanggal kas tetap tercatat di tanggal bayar aktual agar saldo m-banking tetap akurat.
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel Cepat PPOB / Produk Sekali Putus: Catat Modal E-Wallet + Admin Top-Up 1-Klik -->
+            <div id="blkPpobModal" class="hidden" style="margin-bottom:10px;padding:10px 12px;border-radius:11px;background:#F7FAF5;border:1px solid #C2D6B8;">
+              <label class="checkbox-row" style="font-size:0.79rem;font-weight:700;color:#2E4823;margin-bottom:8px;">
+                <input id="chkPpobAutoStock" type="checkbox" checked />
+                <span>Sekaligus catat Modal Beli (Stock) &amp; Biaya Admin Top-Up E-Wallet (1-Klik)</span>
+              </label>
+              <div id="ppobStockFields">
+                <div class="form-grid-4" style="margin-bottom:8px;">
+                  <div class="field-group">
+                    <label for="fPpobModal">Harga Modal (Rp)</label>
+                    <input id="fPpobModal" type="number" min="0" step="1" placeholder="Mis. 19500" />
+                  </div>
+                  <div class="field-group">
+                    <label for="fPpobBank">Sumber Bank Modal</label>
+                    <select id="fPpobBank">
+                      ${(dd.metode_bayar || [])
+                        .filter(m => !KookieApp.isPiutangMethod(m) && !KookieApp.isArchiveMethod(m) && !KookieApp.isDepositCustomerMethod(m) && !KookieApp.isTransitAccount(m))
+                        .map(m => `<option value="${esc(m)}" ${m === 'Jago - Kantong Kookies Store' ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label for="fPpobWallet">Via E-Wallet Promo</label>
+                    <input id="fPpobWallet" type="text" list="dlPpobWallet" value="GoPay" placeholder="GoPay / ShopeePay / OVO" />
+                    <datalist id="dlPpobWallet">
+                      <option value="GoPay"></option>
+                      <option value="ShopeePay"></option>
+                      <option value="OVO"></option>
+                      <option value="DANA"></option>
+                      <option value="LinkAja"></option>
+                      <option value="Seabank Langsung"></option>
+                      <option value="Bank Jago Langsung"></option>
+                    </datalist>
+                  </div>
+                  <div class="field-group">
+                    <label for="fPpobAdmin">Admin Top-Up (Rp)</label>
+                    <input id="fPpobAdmin" type="number" min="0" step="1" value="0" placeholder="0 jika gratis" />
+                  </div>
+                </div>
+                <div id="ppobProfitPrev" style="font-size:0.75rem;color:#36522C;font-weight:600;">
+                  Isi Harga Jual &amp; Harga Modal untuk melihat estimasi laba bersih.
                 </div>
               </div>
             </div>
@@ -996,10 +1063,31 @@
       const lblEmail = document.getElementById('lblEmail');
       const banner = document.getElementById('txModeBanner');
 
-      const otherSuggs = (!isNetflix && isSub) ? getOwnedOtherSuggestions(fProd.value) : [];
+      const isOneTime = KookieApp.isOneTimeProduct(fProd.value);
+      const lblPass = document.getElementById('lblPass');
+      const blkPpobModal = document.getElementById('blkPpobModal');
+      const otherSuggs = (!isNetflix && !isOneTime && isSub) ? getOwnedOtherSuggestions(fProd.value) : [];
       const lblSlotPicker = document.getElementById('lblSlotPicker');
 
-      if (isSub) {
+      if (blkPpobModal) {
+        blkPpobModal.classList.toggle('hidden', !(!isEdit && katLow === 'order' && isOneTime));
+      }
+
+      if (isSub && isOneTime) {
+        blkProduk.classList.remove('hidden');
+        wrapJenis.classList.add('hidden');
+        wrapDurasi.classList.add('hidden');
+        document.getElementById('blkNetflixVisualPicker').classList.add('hidden');
+        blkSlotPicker.classList.add('hidden');
+        blkAkun.classList.remove('hidden');
+        blkProfilPin.classList.add('hidden');
+        wrapExpired.classList.add('hidden');
+        lblEmail.textContent = 'No. HP Tujuan / ID Meter PLN / Tujuan';
+        fEmail.placeholder = '08xxxxxxxxxx / ID Pelanggan PLN';
+        if (lblPass) lblPass.textContent = 'No. Token / SN / Keterangan (Opsional)';
+        fPass.placeholder = 'Nomor token listrik / SN transaksi (opsional)';
+        banner.innerHTML = `<strong>Mode PPOB / Sekali Putus (${esc(prodUpper)}):</strong> Tanpa durasi &amp; tidak masuk Monitor Akun/PO. Bisa langsung catat <b>Modal + Sumber Bank (Jago/Seabank) + Via E-Wallet Promo + Admin Top-Up</b> dalam 1 klik!`;
+      } else if (isSub) {
         blkProduk.classList.remove('hidden');
         wrapJenis.classList.remove('hidden');
         wrapDurasi.classList.remove('hidden');
@@ -1025,6 +1113,8 @@
 
         blkProfilPin.classList.toggle('hidden', !isNetflix);
         lblEmail.textContent = isNetflix ? 'Email Akun Induk Netflix' : 'Email / No. HP Akun';
+        fEmail.placeholder = 'email@domain.com';
+        if (lblPass) lblPass.textContent = 'Password Akun';
         fPass.placeholder = isNetflix ? 'OTP (Send Code) — password induk tidak dikirim ke cust' : 'Password login';
         banner.innerHTML = isNetflix
           ? `<strong>Mode ${esc(kat)} Netflix (Send OTP):</strong> Password induk aman tidak disalin ke format WA. Jika ubah PIN profil harian di sini, Master Netflix bisa ikut ter-update otomatis.`
@@ -1034,17 +1124,20 @@
       } else if (isStock) {
         blkProduk.classList.remove('hidden');
         wrapJenis.classList.add('hidden');
-        wrapDurasi.classList.remove('hidden');
+        wrapDurasi.classList.toggle('hidden', isOneTime);
         document.getElementById('blkNetflixVisualPicker').classList.add('hidden');
         blkSlotPicker.classList.add('hidden');
         blkAkun.classList.remove('hidden');
         blkProfilPin.classList.add('hidden');
-        wrapExpired.classList.remove('hidden');
+        wrapExpired.classList.toggle('hidden', isOneTime);
         const matchedMaster = KookieApp.findOwnedMaster(fProd.value, fEmail.value);
-        lblEmail.textContent = (isNetflix || matchedMaster)
-          ? `Email / ID Akun Induk ${prodUpper} (Auto-update siklus)`
-          : 'Email / ID Akun Customer (Kunci Dual-Expiry Supplier)';
-        fPass.placeholder = (isNetflix || matchedMaster) ? 'Kosongkan jika password induk tidak berubah' : 'Password (opsional)';
+        lblEmail.textContent = isOneTime
+          ? 'No. HP Tujuan / ID PLN (Opsional)'
+          : ((isNetflix || matchedMaster)
+              ? `Email / ID Akun Induk ${prodUpper} (Auto-update siklus)`
+              : 'Email / ID Akun Customer (Kunci Dual-Expiry Supplier)');
+        if (lblPass) lblPass.textContent = isOneTime ? 'No. Token / SN (Opsional)' : 'Password Akun';
+        fPass.placeholder = isOneTime ? 'SN / Ref (opsional)' : ((isNetflix || matchedMaster) ? 'Kosongkan jika password induk tidak berubah' : 'Password (opsional)');
         banner.innerHTML = (isNetflix || matchedMaster)
           ? `<strong>Mode Perpanjangan Akun Induk (${esc(prodUpper)}):</strong> Mendukung <b>Masa Tenggang</b> — tanggal transaksi kas tetap sesuai hari bayar, sementara siklus induk tetap mengikuti jatuh tempo lama.`
           : `<strong>Mode Belanja Stok Supplier (Dual-Expiry):</strong> Isi <b>Email Akun</b> &amp; <b>Durasi</b> (mis. 3/6 Bulan) agar Monitor Akun otomatis memberi alarm saat stok supplier habis sebelum masa aktif customer selesai.`;
@@ -1088,7 +1181,7 @@
 
       const blkPoHelper = document.getElementById('blkPoHelper');
       if (blkPoHelper) {
-        const showPo = (katLow === 'order' || katLow === 'renewal') && (!isEdit || Boolean(prefill.fulfillPo) || !editTx.email_akun || !editTx.tgl_expired);
+        const showPo = !isOneTime && (katLow === 'order' || katLow === 'renewal') && (!isEdit || Boolean(prefill.fulfillPo) || !editTx.email_akun || !editTx.tgl_expired);
         blkPoHelper.classList.toggle('hidden', !showPo);
       }
 
@@ -1255,7 +1348,7 @@
 
     const recalculateExpired = () => {
       const katLow = fKat.value.toLowerCase();
-      const needExp = (katLow === 'order' || katLow === 'renewal' || katLow === 'replace' || katLow === 'stock');
+      const needExp = !KookieApp.isOneTimeProduct(fProd.value) && (katLow === 'order' || katLow === 'renewal' || katLow === 'replace' || katLow === 'stock');
       if (!needExp) {
         fExp.value = '';
         refreshGraceAndPinUI();
@@ -1309,10 +1402,46 @@
       }
     };
 
+    const chkPpobAuto = document.getElementById('chkPpobAutoStock');
+    const ppobFieldsWrap = document.getElementById('ppobStockFields');
+    const inpPpobModal = document.getElementById('fPpobModal');
+    const inpPpobAdmin = document.getElementById('fPpobAdmin');
+    const selPpobBank = document.getElementById('fPpobBank');
+    const inpPpobWallet = document.getElementById('fPpobWallet');
+    const ppobProfitEl = document.getElementById('ppobProfitPrev');
+
+    const updatePpobProfitPreview = () => {
+      if (!ppobProfitEl) return;
+      const jual = Number(fNom.value) || 0;
+      const modal = Number(inpPpobModal && inpPpobModal.value) || 0;
+      const admin = Number(inpPpobAdmin && inpPpobAdmin.value) || 0;
+      if (jual === 0 && modal === 0) {
+        ppobProfitEl.textContent = 'Isi Harga Jual & Harga Modal untuk melihat estimasi laba bersih.';
+        ppobProfitEl.style.color = '#36522C';
+        return;
+      }
+      const laba = jual - modal - admin;
+      const bankTxt = selPpobBank ? selPpobBank.value : 'Bank';
+      const walTxt = (inpPpobWallet && inpPpobWallet.value.trim()) || 'E-Wallet';
+      ppobProfitEl.style.color = laba >= 0 ? '#2E4823' : '#993D25';
+      ppobProfitEl.innerHTML = `Laba Bersih: <b>${KookieApp.formatRupiah(laba)}</b> (Jual ${KookieApp.formatRupiah(jual)} &minus; Modal ${KookieApp.formatRupiah(modal)}${admin > 0 ? ' &minus; Admin ' + KookieApp.formatRupiah(admin) : ' • Admin Gratis'}) &bull; Dana keluar dari <b>${esc(bankTxt)}</b> via <b>${esc(walTxt)}</b>`;
+    };
+
+    if (chkPpobAuto && ppobFieldsWrap) {
+      chkPpobAuto.addEventListener('change', () => {
+        ppobFieldsWrap.classList.toggle('hidden', !chkPpobAuto.checked);
+      });
+    }
+    [inpPpobModal, inpPpobAdmin, selPpobBank, inpPpobWallet].forEach(el => {
+      if (el) el.addEventListener('input', updatePpobProfitPreview);
+      if (el) el.addEventListener('change', updatePpobProfitPreview);
+    });
+
     fNom.addEventListener('input', () => {
       fNom.dataset.userEdited = '1';
       if (fNomHint) fNomHint.classList.add('hidden');
       refreshMetodeHint();
+      updatePpobProfitPreview();
     });
     fExp.addEventListener('input', () => { fExp.dataset.userEdited = '1'; });
     chkUseGraceAnchor.addEventListener('change', () => {
@@ -1629,6 +1758,7 @@
         const preservedJenis = isEdit ? (editTx.jenis_akun || '-') : (prefill.jenis_akun || '-');
         const prod = (isSub || isStock || isRefund) ? fProd.value : (isIbu ? 'Naskun' : (isPribadiTx ? preservedProd : '-'));
         const isNetflix = String(prod).toUpperCase() === 'NETFLIX';
+        const isOneTime = KookieApp.isOneTimeProduct(prod);
 
         const payload = {
           kode: fKode.value.trim() || KookieApp.generateNextKode(kat),
@@ -1637,8 +1767,8 @@
           nama_pihak: fNama.value.trim(),
           no_wa: KookieApp.cleanPhone(fWa.value),
           nama_produk: prod,
-          jenis_akun: isSub ? (fJenis.value || '-') : (isPribadiTx ? preservedJenis : '-'),
-          durasi: (isSub || isStock) ? (fDurasi.value || '-') : '-',
+          jenis_akun: (isSub && !isOneTime) ? (fJenis.value || '-') : (isPribadiTx ? preservedJenis : '-'),
+          durasi: ((isSub || isStock) && !isOneTime) ? (fDurasi.value || '-') : '-',
           email_akun: (isSub || isStock || isRefund) ? fEmail.value.trim() : '',
           password: (isSub || isStock) ? fPass.value.trim() : '',
           profile: (isSub && isNetflix) ? (fProfile.value.trim() || '-') : '-',
@@ -1646,9 +1776,62 @@
           nominal: Math.round(Number(fNom.value) || 0),
           arus_kas: fArus.value,
           metode_bayar: fMetode.value,
-          tgl_expired: ((isSub || isStock) && fExp.value) ? fExp.value : null,
+          tgl_expired: ((isSub || isStock) && !isOneTime && fExp.value) ? fExp.value : null,
           catatan: fCatatan.value.trim()
         };
+
+        let ppobAutoStockCreated = false;
+        const rowsToInsert = [payload];
+        if (!isEdit && katLow === 'order' && isOneTime && chkPpobAuto && chkPpobAuto.checked) {
+          const ppobModal = Math.round(Number(inpPpobModal && inpPpobModal.value) || 0);
+          const ppobAdmin = Math.round(Number(inpPpobAdmin && inpPpobAdmin.value) || 0);
+          const ppobBank = (selPpobBank && selPpobBank.value) || 'Jago - Kantong Kookies Store';
+          const ppobWallet = (inpPpobWallet && inpPpobWallet.value.trim()) || 'E-Wallet';
+
+          if (ppobModal > 0) {
+            ppobAutoStockCreated = true;
+            rowsToInsert.push({
+              kode: KookieApp.generateNextKode('Stock'),
+              tanggal: payload.tanggal,
+              kategori_transaksi: 'Stock',
+              nama_pihak: `E-Wallet: ${ppobWallet}`,
+              no_wa: '',
+              nama_produk: prod,
+              jenis_akun: '-',
+              durasi: '-',
+              email_akun: payload.email_akun,
+              password: payload.password,
+              profile: '-',
+              pin: '-',
+              nominal: ppobModal,
+              arus_kas: 'Keluar',
+              metode_bayar: ppobBank,
+              tgl_expired: null,
+              catatan: `Modal ${prod} via ${ppobWallet} untuk ${payload.nama_pihak} [Ref: ${payload.kode}]`
+            });
+          }
+          if (ppobAdmin > 0) {
+            rowsToInsert.push({
+              kode: KookieApp.generateNextKode('Operasional'),
+              tanggal: payload.tanggal,
+              kategori_transaksi: 'Operasional',
+              nama_pihak: `Admin Top-Up ${ppobWallet}`,
+              no_wa: '',
+              nama_produk: prod,
+              jenis_akun: '-',
+              durasi: '-',
+              email_akun: '',
+              password: '',
+              profile: '-',
+              pin: '-',
+              nominal: ppobAdmin,
+              arus_kas: 'Keluar',
+              metode_bayar: ppobBank,
+              tgl_expired: null,
+              catatan: `Biaya admin top-up ${ppobWallet} (${prod}) [Ref: ${payload.kode}]`
+            });
+          }
+        }
 
         KookieApp.state.pauseRealtime = true;
 
@@ -1656,7 +1839,7 @@
           const { error } = await KookieApp.sb.from('transaksi').update(payload).eq('id', editTx.id);
           if (error) throw error;
         } else {
-          const { error } = await KookieApp.sb.from('transaksi').insert([payload]);
+          const { error } = await KookieApp.sb.from('transaksi').insert(rowsToInsert);
           if (error) throw error;
         }
 
@@ -1750,7 +1933,7 @@
               variant: 'sage'
             });
           }
-          const isSupplierOrder = (katLow === 'order' || katLow === 'renewal') && !isNetflix && !KookieApp.findOwnedMaster(prod, payload.email_akun);
+          const isSupplierOrder = (katLow === 'order' || katLow === 'renewal') && !isNetflix && !ppobAutoStockCreated && !KookieApp.findOwnedMaster(prod, payload.email_akun);
           if (isSupplierOrder) {
             toastActions.push({
               label: '+ Catat Stok Supplier',
@@ -1770,7 +1953,9 @@
             KookieApp.celebratePetals();
           }
           KookieApp.showToast(
-            `Transaksi ${payload.kode} tersimpan & Format WA disalin!`,
+            isOneTime
+              ? `Transaksi PPOB ${payload.kode}${ppobAutoStockCreated ? ' (+ Modal' + (rowsToInsert.length > 2 ? ' & Admin' : '') + ')' : ''} tersimpan & Struk WA disalin!`
+              : `Transaksi ${payload.kode} tersimpan & Format WA disalin!`,
             toastActions.length ? { actions: toastActions, duration: 10000 } : null
           );
         } else {
